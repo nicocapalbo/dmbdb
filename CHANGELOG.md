@@ -1,5 +1,88 @@
 # Changelog
 
+## [1.92.0](https://github.com/nicocapalbo/dmbdb/compare/v1.91.0...v1.92.0) (2026-11-30)
+
+
+### ✨ Features
+
+* add selected-service backup and restore controls ([6bbf57d](https://github.com/nicocapalbo/dmbdb/commit/6bbf57d0af29fc32d12b8424d8c841ac39aa8ae7))
+* **audiobookshelf:** add dashboard support and onboarding categories ([4b9c009](https://github.com/nicocapalbo/dmbdb/commit/4b9c00962b43f7a9ea27334838c1cd946809ca0d))
+* **backups:** add direct start and reconcile job status ([a0799f3](https://github.com/nicocapalbo/dmbdb/commit/a0799f3e6e9941595ee4b570928db4bae7fb0ada))
+* **backups:** add guarded destination management client ([7ac2318](https://github.com/nicocapalbo/dmbdb/commit/7ac2318095ba6e2e39f65ffb500a6940f6dd65da))
+* **backups:** add installation backup and restore controls ([3479bbd](https://github.com/nicocapalbo/dmbdb/commit/3479bbd6f485ca56fd211124da22f48f16ca74cc))
+* **backups:** expose preview progress and archive format controls ([9cb34e0](https://github.com/nicocapalbo/dmbdb/commit/9cb34e041c83c8a2b13f35030dc2656c9ae55d8e))
+* **backups:** manage registered destinations in backup settings ([0143aa5](https://github.com/nicocapalbo/dmbdb/commit/0143aa58a86c13a5d8b5684e2d60b53182fbb415))
+* **backups:** select registered storage for symlink snapshots ([ecae2c3](https://github.com/nicocapalbo/dmbdb/commit/ecae2c3cf47a64e914594ff90e5dde7a04a52596))
+* **backups:** show cancellation, progress and saved archive receipts ([83d7c6b](https://github.com/nicocapalbo/dmbdb/commit/83d7c6b62501f494d1a021686e2051b7f09a533c))
+* **backups:** simplify installation backup and restore settings ([7842568](https://github.com/nicocapalbo/dmbdb/commit/7842568f7f418147ba0f3768b18d9da3fe92fa41))
+* **backups:** track operations and validate archive reviews ([8cf76ed](https://github.com/nicocapalbo/dmbdb/commit/8cf76ed5a220f60eda333971644333cb5a040a0a))
+* **clyde:** support native setup and preserve legacy configuration ([7b4ff62](https://github.com/nicocapalbo/dmbdb/commit/7b4ff62a25e634db0b9fee1ae46933f2528c8459))
+* embed InfiniDysk v2 and dismiss completed migration notices ([ead2bbd](https://github.com/nicocapalbo/dmbdb/commit/ead2bbdbfa095427e7f1d3615691141c9cc4f5b8))
+* **frontend:** show installed development source in the sidebar ([a8eb1ea](https://github.com/nicocapalbo/dmbdb/commit/a8eb1ea7a94bfeab6fe11df3c29647e71e8ebc6f))
+* **infinidysk:** add archive storage and v1 retirement controls ([55329d8](https://github.com/nicocapalbo/dmbdb/commit/55329d814ffa01092856f6ef9db5d14bd617be13))
+* **infinidysk:** guide external blob staging migrations ([f485c56](https://github.com/nicocapalbo/dmbdb/commit/f485c56344425cf2d45bf5f92a309f6532c2ce26))
+* **infinidysk:** guide low-space migration and skipped-item review ([9f29507](https://github.com/nicocapalbo/dmbdb/commit/9f295078ad3b83e540f8b6002694772e867460c2))
+* **infinidysk:** offer reviewed omission of queued downloads ([663d8a3](https://github.com/nicocapalbo/dmbdb/commit/663d8a358e291e33a9f357c1db110a08bfa14264))
+* **infinidysk:** prepare once and activate reviewed candidate ([f670c7d](https://github.com/nicocapalbo/dmbdb/commit/f670c7d49cd7ae2374761e32785d1ca663f60172))
+* **infinidysk:** reconnect asynchronous migration previews ([05bba28](https://github.com/nicocapalbo/dmbdb/commit/05bba28697522abb4b3e7b13a4e9b31d371108bb))
+* **infinidysk:** report migration I/O progress and integrity checks ([55495e8](https://github.com/nicocapalbo/dmbdb/commit/55495e8be646ecb0e79824afab43ad03f52ecdcb))
+* **infinidysk:** retain provider diagnostics in migration results ([10ea6dd](https://github.com/nicocapalbo/dmbdb/commit/10ea6ddafced991b51b9378d3c6081b33987631e))
+* **infinidysk:** show live migration stages and storage costs ([dd1a7c5](https://github.com/nicocapalbo/dmbdb/commit/dd1a7c5b08de0ca775ec15c24409fac3b0eb05eb))
+* **infinidysk:** show measured scan estimates ([6ece7f9](https://github.com/nicocapalbo/dmbdb/commit/6ece7f9c31a803c464d4303fcb28783c4a9a666d))
+* **infinidysk:** show migration storage requirements ([896fd54](https://github.com/nicocapalbo/dmbdb/commit/896fd541837e677e5da4a15e0c2a6a7fa5013870))
+* **infinidysk:** validate migration recovery and omission reviews ([f0f02f5](https://github.com/nicocapalbo/dmbdb/commit/f0f02f5b87c6ff293d2dea42ea396b7f3828dcaa))
+* **onboarding:** guide app connections after installation ([836c92e](https://github.com/nicocapalbo/dmbdb/commit/836c92e776b0b9c12aa2c8423aad51520d9f5b5a))
+* **settings:** add remembered sections and service utility shortcuts ([dde6eb7](https://github.com/nicocapalbo/dmbdb/commit/dde6eb7c03a87a7e8522911ccb0da34e23814134))
+* **setup:** add retained checklists and native runtime handoff ([7d84a59](https://github.com/nicocapalbo/dmbdb/commit/7d84a59b20f208efc187a05ad9cb26856bca4dbd))
+* **versioning:** calculate frontend dev versions from stable releases ([3bf4882](https://github.com/nicocapalbo/dmbdb/commit/3bf4882adb4d3c44d77e0a8781728ad5d3d6a075))
+* **versioning:** synchronize frontend dev source metadata ([1308092](https://github.com/nicocapalbo/dmbdb/commit/1308092c86ff212188ec719e07103ecb2927a08c))
+
+
+### 🐛 Bug Fixes
+
+* **auth:** bound token refresh during backend recovery ([dfeb599](https://github.com/nicocapalbo/dmbdb/commit/dfeb59988bf2e01e6a6134c6611eef143adf8b3c))
+* **auth:** constrain post-login redirects to the dashboard origin ([855c9d6](https://github.com/nicocapalbo/dmbdb/commit/855c9d6e5c688892320a3b909329f9424c04f3d1))
+* **backups:** expose defaults and retain storage errors ([627aec4](https://github.com/nicocapalbo/dmbdb/commit/627aec497a850f581fdd5742ac68cb9723e3c7dd))
+* **backups:** wait for complete backup and restore admission ([c06bfe0](https://github.com/nicocapalbo/dmbdb/commit/c06bfe0ac406eab067eaef19842b1294c2e3e6e3))
+* **frontend:** identify development builds in About ([ce5c073](https://github.com/nicocapalbo/dmbdb/commit/ce5c07332538a22e6029a1f93977c13f5779df4e))
+* **infinidysk:** clarify when database conversion awaits approval ([b7c858a](https://github.com/nicocapalbo/dmbdb/commit/b7c858a4c60f621144a90c8bb2b83eb7cb2449f4))
+* **infinidysk:** describe automatic restoration neutrally ([1776a9e](https://github.com/nicocapalbo/dmbdb/commit/1776a9e90eee63bad63c4a2f397da37ae2f48afc))
+* **infinidysk:** explain enforced compatibility authentication ([3455904](https://github.com/nicocapalbo/dmbdb/commit/34559044d82c4adc5e7baa3b5f5a554482780011))
+* **infinidysk:** expose guarded cancellation and clear recovery progress ([5e90dc3](https://github.com/nicocapalbo/dmbdb/commit/5e90dc38b88a8c4f14ed2cd35582b70bdb172041))
+* **infinidysk:** format fractional migration transfer rates ([603b61e](https://github.com/nicocapalbo/dmbdb/commit/603b61eab55fec56d4d7efc01fd30c526f22e2e8))
+* **infinidysk:** guide retained v2 and database recovery ([5e11f75](https://github.com/nicocapalbo/dmbdb/commit/5e11f75e977e49173de63d23bdd75d6f87ce215f))
+* **infinidysk:** honor backend rehearsal states ([cb71929](https://github.com/nicocapalbo/dmbdb/commit/cb719298d6a0a0e177509651ed687d08ce2abea6))
+* **infinidysk:** prepare managed databases and restore embedded routing ([0c41021](https://github.com/nicocapalbo/dmbdb/commit/0c410216149c1424f32aa17fba3f5c6969513241))
+* **infinidysk:** refresh and reconcile migration progress ([a287edd](https://github.com/nicocapalbo/dmbdb/commit/a287edd0c72f533b6000da9e80d4e6d854f33276))
+* **infinidysk:** reveal migration progress and clarify results ([cb83802](https://github.com/nicocapalbo/dmbdb/commit/cb83802c0f9f65f563e374ca3d08b34a20fbc9fe))
+* **infinidysk:** review omissions and retry paused migration steps ([9a6a3be](https://github.com/nicocapalbo/dmbdb/commit/9a6a3bef193746178c47e118f5603490f10f77c1))
+* **infinidysk:** show database conversion progress after timeouts ([add3368](https://github.com/nicocapalbo/dmbdb/commit/add33689f71073d5c52d8eb7e33d9ec26ffd7496))
+* **infinidysk:** show safe request failure details ([b8bf27d](https://github.com/nicocapalbo/dmbdb/commit/b8bf27dedeccd99d5a21417a83bb3b39e5bfcc4a))
+* **infinidysk:** suppress unreliable snapshot estimates ([62705fc](https://github.com/nicocapalbo/dmbdb/commit/62705fc11fe85b6fd26667ad3d54f6f904e6136a))
+* **logs:** parse InfiniDysk v2 tracing records ([5c117d0](https://github.com/nicocapalbo/dmbdb/commit/5c117d02183b6965e1ea1b0d171992b77026cf89))
+* make InfiniDysk 2 upgrade invitations dismissible ([a220206](https://github.com/nicocapalbo/dmbdb/commit/a220206ccd9d8832740b0dcb379386349846a1bb))
+* **proxy:** retain InfiniDysk v1 embedding on stable DUMB ([1b33797](https://github.com/nicocapalbo/dmbdb/commit/1b33797c40223a998d1880527c2484351e92f4e0))
+* **settings:** prefer GHCR for DUMB container link ([1e4f821](https://github.com/nicocapalbo/dmbdb/commit/1e4f82145329d936845277ff3388a24bc2ccb66e))
+* **setup:** collapse and organize the saved setup checklist ([b1e1ddf](https://github.com/nicocapalbo/dmbdb/commit/b1e1ddf344bbbed293f6497c00b47c11b8f3bce5))
+* **setup:** explain unavailable checklists and startup readiness ([dbc0fe1](https://github.com/nicocapalbo/dmbdb/commit/dbc0fe1602f7e04f312a83a71270bc2dd5f62b84))
+* **setup:** preserve checklist state during backup holds ([f0339cc](https://github.com/nicocapalbo/dmbdb/commit/f0339cc59e920f42e55e259d90f75a1e7b1ea637))
+* show post-import migration verification progress ([b95f895](https://github.com/nicocapalbo/dmbdb/commit/b95f89589d475dc572ae98a0e76f113757a01d53))
+* **startup:** distinguish prepared migration maintenance ([dd64fe5](https://github.com/nicocapalbo/dmbdb/commit/dd64fe597593044772d8e658f844715aecd86214))
+* **status:** reconcile service availability during backups ([3335831](https://github.com/nicocapalbo/dmbdb/commit/3335831326d61ac4eafe22a1c4c85ed739e5711a))
+* **updates:** hide stale stable frontend notices ([924e4e0](https://github.com/nicocapalbo/dmbdb/commit/924e4e0a0a53fdc613c1563d3ebafe6d7fda5072))
+* use standard release controls for InfiniDysk v2 ([2f3a52a](https://github.com/nicocapalbo/dmbdb/commit/2f3a52a75a5e65dbf1c70bc41bdb6d7223324051))
+
+
+### 🤡 Other Changes
+
+* **deps:** bump the github-actions group with 2 updates ([#293](https://github.com/nicocapalbo/dmbdb/issues/293)) ([c95785c](https://github.com/nicocapalbo/dmbdb/commit/c95785cf6d287a61dd4d622adbf70e7142f3342b))
+* **deps:** bump the github-actions group with 2 updates ([#296](https://github.com/nicocapalbo/dmbdb/issues/296)) ([85cf657](https://github.com/nicocapalbo/dmbdb/commit/85cf65711ef23ca70701e0bd457598e26d23c927))
+* **deps:** bump the npm-minor-and-patch group with 6 updates ([#294](https://github.com/nicocapalbo/dmbdb/issues/294)) ([9218d9f](https://github.com/nicocapalbo/dmbdb/commit/9218d9f6ed9cd7194a90340c8cef0c699c903fd7))
+* **deps:** bump the npm-minor-and-patch group with 7 updates ([0d92702](https://github.com/nicocapalbo/dmbdb/commit/0d92702e6e7248b72bff0046b87fb06ab82e83b4))
+* **deps:** bump the npm-minor-and-patch group with 7 updates ([#297](https://github.com/nicocapalbo/dmbdb/issues/297)) ([560e0be](https://github.com/nicocapalbo/dmbdb/commit/560e0be5b0c1bc79ec247f1644c1aab5df798c2d))
+* **deps:** merge reviewed frontend dependency updates ([#295](https://github.com/nicocapalbo/dmbdb/issues/295)) ([e1e7a19](https://github.com/nicocapalbo/dmbdb/commit/e1e7a198962b5752610f79fa849f6fdc57aa0c6d))
+* **dev:** track next release 1.92.0 ([878c367](https://github.com/nicocapalbo/dmbdb/commit/878c3672c506f3c947c6042ed60365ad0db2bde9))
+
 ## [1.91.0](https://github.com/nicocapalbo/dmbdb/compare/v1.90.0...v1.91.0) (2026-11-09)
 
 
