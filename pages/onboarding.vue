@@ -88,7 +88,7 @@ const debridEntry = computed(() => store.debridCoreServices[store.currentWizardS
 const nextBlocked = computed(() => (
   (!supportsOptionalOnly.value && step.value === 1 && coreServices.value.length === 0)
   || (store.currentWizardStep.id === 'preflight' && store.preflightHasBlockingIssues)
-  || (store.currentWizardStep.component === 'provider' && (!debridEntry.value?.debrid_service || !debridEntry.value?.debrid_key))
+  || (store.currentWizardStep.component === 'provider' && !store.providerStepReady(debridEntry.value))
   || (store.currentWizardStep.id === 'arrangement' && !store.arrangementGuideReady)
   || store._instanceNameBlocked
   || !rivenFrontendOrigin.value || !cloudflaredTunnelTokenEntered.value

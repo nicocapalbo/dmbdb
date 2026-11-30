@@ -171,6 +171,26 @@ function fieldTitle(key, desc) {
   return clean
 }
 
+function choicesForField(key, currentValue) {
+  if (typeof currentValue !== 'string') return null
+  const raw = store.currentServiceOptions.choices?.[key]
+  if (!Array.isArray(raw)) return null
+  const seen = new Set()
+  const choices = []
+  for (const option of raw) {
+    if (!option || typeof option.value !== 'string'
+      || typeof option.label !== 'string' || !option.label.trim()
+      || seen.has(option.value)) continue
+    seen.add(option.value)
+    choices.push({ value: option.value, label: option.label })
+  }
+  if (!choices.length) return null
+  if (!choices.some(option => option.value === currentValue)) {
+    choices.unshift({ value: currentValue, label: `Saved selection: ${currentValue || '(blank)'}`, retained: true })
+  }
+  return choices
+}
+
 // ------------------------------------
 // Service-specific flags
 // ------------------------------------
@@ -183,7 +203,6 @@ const isPlex = computed(() => serviceKey.value === 'plex')
 const plexToken = ref('')
 
 const isCliDebrid = computed(() => serviceKey.value === 'cli_debrid')
-const usePreRelease = ref()
 
 const isRivenFrontend = computed(() => serviceKey.value === 'riven_frontend')
 const rivenFrontendOrigin = ref('')
@@ -270,7 +289,7 @@ const logLevelChoicesFor = (value) => {
 }
 const displayServiceName = computed(() => {
   const base = (serviceKey.value || parentName.value || 'service').split('::', 1)[0]
-  return base
+  return base === 'cli_debrid' ? 'Clyde (formerly CLI Debrid)' : base
 })
 const displayInstanceName = computed(() => {
   const key = serviceKey.value || parentName.value || ''
@@ -346,18 +365,6 @@ async function savePlexToken() {
   }
 }
 
-watch(usePreRelease, (yes) => {
-  if (!isCliDebrid.value) return
-  if (yes) {
-    d('cli_debrid prerelease on', { instKey: instKey.value })
-    store.setUserServiceOptions(instKey.value, { release_version_enabled: true, release_version: 'prerelease' })
-  } else {
-    const def = rawMetadata.value.defaults.release_version || ''
-    d('cli_debrid prerelease off', { instKey: instKey.value, def })
-    store.setUserServiceOptions(instKey.value, { release_version_enabled: false, release_version: def })
-  }
-})
-
 watch(rivenFrontendOrigin, (val) => {
   if (!isRivenFrontend.value || !val) return
   d('riven_frontend origin change', { instKey: instKey.value, origin: val })
@@ -369,10 +376,7 @@ watch(instKey, () => {
     useSponsored.value = metadata.value.repo_name === 'zurg'
     useNightly.value = metadata.value.release_version === 'nightly'
   }
-  if (isCliDebrid.value) {
-    usePreRelease.value = metadata.value.release_version === 'prerelease'
-  }
-  d('instKey switched', { instKey: instKey.value, zurg: { useSponsored: useSponsored.value, useNightly: useNightly.value }, cli_debrid: { usePreRelease: usePreRelease.value } })
+  d('instKey switched', { instKey: instKey.value, zurg: { useSponsored: useSponsored.value, useNightly: useNightly.value } })
 }, { immediate: true })
 
 watch(instKey, () => {
@@ -600,22 +604,17 @@ const mountTypeOptions = [
             </div>
         </template>
 
-        <!-- CLI Debrid-specific controls -->
+        <!-- InfiniDysk-specific controls -->
         <div v-if="['infinidysk', 'nzbdav'].includes(serviceKey)" class="mb-4 rounded border border-sky-500/40 bg-sky-950/20 p-3 text-sm text-sky-100">
           <p v-if="store.coreUsesNativeRuntime(serviceKey)">This native installation keeps its admitted runtime, source and delivery owner. Setup does not reapply legacy source or mount options. Provider, account and Arr configuration remain manual in the native interface until a verified adapter is available.</p>
           <p v-else-if="setupInfiniDyskRuntimeSupported(store._capabilities)">InfiniDysk 1 remains the default. Review server-advertised runtime and mount choices in <strong>Connections and choices</strong>. InfiniDysk 2 installation or migration still uses its separate guarded wizard before setup can continue. Existing native topology and paths are preserved.</p>
           <p v-else>InfiniDysk 1 remains the default here. Fresh InfiniDysk 2 installation and existing-data upgrades use <strong>Service tools → InfiniDysk 2 migration</strong>, where the backend verifies eligibility and you review mount, backup and recovery requirements. Changing generation in raw configuration does not migrate data.</p>
         </div>
 
-        <!-- CLI Debrid-specific controls -->
-        <template v-if="isCliDebrid">
-        <div class="mb-4">
-            <label class="flex items-center space-x-2">
-            <input type="checkbox" v-model="usePreRelease" class="h-5 w-5" title="Use prerelease builds for CLI Debrid." />
-            <span>Use PreRelease Version?</span>
-            </label>
+        <div v-if="isCliDebrid" class="mb-4 rounded border border-sky-500/40 bg-sky-950/20 p-3 text-sm text-sky-100">
+          <p>Clyde is the new name for CLI Debrid. Keep your current source selection, or use the release, branch and exact commit controls below when DUMB provides them.</p>
+          <p v-if="'mount_backend' in metadata" class="mt-2">Mount choices select the support DUMB manages. They do not change the mount configuration inside Clyde.</p>
         </div>
-        </template>
 
         <!-- Riven Frontend-specific controls -->
         <template v-if="isRivenFrontend">
@@ -737,6 +736,12 @@ const mountTypeOptions = [
                       </select>
                     </template>
 
+                    <template v-else-if="choicesForField(key, val)">
+                      <select :value="val" :aria-label="fieldTitle(key, sharedDescriptions[key]) + ' for ' + inst.instance_name" @change="onFieldChangeFor(inst.instance_name, key, $event.target.value)" class="w-full px-3 py-2 bg-gray-800 border border-gray-600 text-white rounded">
+                        <option v-for="option in choicesForField(key, val)" :key="option.value" :value="option.value" :disabled="option.retained === true">{{ option.label }}</option>
+                      </select>
+                    </template>
+
                     <template v-else-if="isLogLevelKey(key)">
                       <select :value="val || ''" @change="onFieldChangeFor(inst.instance_name, key, $event.target.value)" class="w-full px-3 py-2 bg-gray-800 border border-gray-600 text-white rounded">
                         <option v-for="level in logLevelChoicesFor(val)" :key="level" :value="level">
@@ -812,6 +817,12 @@ const mountTypeOptions = [
                     <option v-for="option in whisparrVersionOptions" :key="option.value" :value="option.value">
                       {{ option.label }}
                     </option>
+                  </select>
+                </template>
+
+                <template v-else-if="choicesForField(key, key in edits ? edits[key] : metadata[key])">
+                  <select :value="key in edits ? edits[key] : metadata[key]" :aria-label="fieldTitle(key, descriptions[key])" @change="onFieldChange(key, $event.target.value)" class="w-full px-3 py-2 bg-gray-800 border border-gray-600 text-white rounded">
+                    <option v-for="option in choicesForField(key, key in edits ? edits[key] : metadata[key])" :key="option.value" :value="option.value" :disabled="option.retained === true">{{ option.label }}</option>
                   </select>
                 </template>
 

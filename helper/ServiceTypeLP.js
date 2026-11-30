@@ -5,6 +5,7 @@ import { parseMaintainerrLogs } from "~/helper/maintainerrLogsParser.js";
 import { parseMediaStormLogs } from "~/helper/mediastormLogsParser.js";
 import { parseAioStreamsLogs } from "~/helper/aiostreamsLogsParser.js";
 import { parseAudiobookshelfLogs } from "~/helper/audiobookshelfLogsParser.js";
+import { parseClydeLogs } from "~/helper/clydeLogsParser.js";
 import {
   parseNeutArrLogs,
   parseInfiniDyskLogs,
@@ -56,6 +57,10 @@ export function serviceTypeLP({ logsRaw, serviceKey, processName, projectName })
     || ['infinidysk', 'nzbdav'].includes(normalizedProcess)
   ) {
     return parseInfiniDyskLogs(logsRaw, processName)
+  }
+  if (normalizedServiceKey === SERVICE_KEY.CLI_DEBRID
+    || ['clyde', 'cli debrid', 'cli-debrid'].includes(normalizedProcess.replace(/\s+subprocess$/, ''))) {
+    return parseClydeLogs(logsRaw, processName)
   }
   if (typeof logsRaw === 'string' && logsRaw.includes('Rclone') && logsRaw.includes('subprocess')) {
     return parseWebdavLogs(logsRaw, processName)
@@ -122,7 +127,6 @@ export function serviceTypeLP({ logsRaw, serviceKey, processName, projectName })
   if (['sonarr', 'radarr', 'prowlarr', 'lidarr', 'whisparr'].includes(String(serviceKey).toLowerCase())) {
     return parseArrLogs(logsRaw, processName)
   }
-  if (serviceKey === SERVICE_KEY.CLI_DEBRID) return parseCliDebridLogs(logsRaw, processName)
   if (serviceKey === SERVICE_KEY.CLI_BATTERY) return parseCliBatteryLogs(logsRaw, processName)
   if (serviceKey === SERVICE_KEY.PLEX) return parsePlexLogs(logsRaw, processName)
   if (serviceKey === SERVICE_KEY.DECYPHARR) return parseDecypharrLogs(logsRaw, processName);
@@ -998,36 +1002,6 @@ const parseWebdavLogs = (logText, processName) => {
   if (currentEntry) parsedLogs.push(currentEntry);
   return parsedLogs;
 }
-
-const parseCliDebridLogs = (logsRaw, processName) => {
-  const lines = logsRaw.trim().split('\n');
-  const parsedLogs = [];
-
-  const logLineRegex = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}),\d+ - ([^:]+):([^:]+):(\d+) - (\w+) - (.*)$/;
-  let currentEntry = null;
-
-  for (const line of lines) {
-    const match = line.match(logLineRegex);
-    if (match) {
-      if (currentEntry) parsedLogs.push(currentEntry);
-
-      const [, timestampStr, file, func, lineNum, level, message] = match;
-      const timePart = timestampStr.split(' ')[1]; // extract HH:MM:SS
-
-      currentEntry = {
-        timestamp: timePart,
-        level: level.trim(),
-        process: processName.trim().replace(' subprocess', ''),
-        message: message.trim(),
-      };
-    } else if (currentEntry) {
-      currentEntry.message += '\n' + line;
-    }
-  }
-
-  if (currentEntry) parsedLogs.push(currentEntry);
-  return parsedLogs;
-};
 
 const parseCliBatteryLogs = (logsRaw, processName) => {
   const lines = logsRaw.trim().split('\n');

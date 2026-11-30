@@ -8,7 +8,7 @@ export const SETTINGS_UTILITY_IDS = Object.freeze([
   'seerr-sync', 'plex-status',
 ])
 const utilityIds = new Set(SETTINGS_UTILITY_IDS)
-const symlinkKeys = new Set(['decypharr', 'infinidysk', 'nzbdav', 'clidebrid', 'rivenbackend'])
+const symlinkKeys = new Set(['decypharr', 'infinidysk', 'nzbdav', 'clidebrid', 'clyde', 'rivenbackend'])
 const healthDefaults = ['infinidysk', 'nzbdav', 'sonarr', 'radarr', 'lidarr', 'prowlarr', 'whisparr', 'bazarr', 'plex']
 const defaultRoots = new Set([
   '/mnt/debrid/decypharr_symlinks', '/mnt/debrid/infinidysk-symlinks',
@@ -73,7 +73,7 @@ const symlinkPolicyUsed = config => config.symlink_backup_enabled === true
   || (text(config.symlink_backup_path) && ![
     '/config/symlink-repair/snapshots/{process_slug}-{timestamp}.json',
     '/config/symlink-repair/snapshots/latest.json',
-    ...['cli-debrid', 'decypharr', 'infinidysk', 'nzbdav', 'riven-backend']
+    ...['cli-debrid', 'clyde', 'decypharr', 'infinidysk', 'nzbdav', 'riven-backend']
       .map(slug => '/config/symlink-repair/snapshots/' + slug + '-{timestamp}.json'),
   ].includes(config.symlink_backup_path.trim()))
 const symlinkHistoryUsed = (status, name) => scoped(status, name) && (

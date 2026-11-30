@@ -2,6 +2,7 @@
 import { ref, watch, computed, onMounted } from 'vue'
 import { useOnboardingStore } from '~/stores/onboarding.js'
 import useService from '~/services/useService.js'
+import { cliNativeProviderSetupSupported } from '~/helper/cliDebrid.js'
 
 const store = useOnboardingStore()
 
@@ -15,6 +16,13 @@ const coreService = ref({ name: '', key: '', debrid_providers: [] })
 const providers = ref([])
 const selectedProvider = ref(coreEntry.value.debrid_service || '')
 const apiKey = ref(coreEntry.value.debrid_key || '')
+const providerConfiguration = ref('')
+const nativeSetupSupported = computed(() => cliNativeProviderSetupSupported(coreService.value))
+const usingShortcut = computed(() => !nativeSetupSupported.value || providerConfiguration.value === 'shortcut')
+
+function chooseProviderConfiguration() {
+    coreEntry.value._providerConfiguration = providerConfiguration.value
+}
 
 async function loadProviders() {
     const { processService } = useService()
@@ -23,6 +31,11 @@ async function loadProviders() {
     if (svc) {
         coreService.value = svc
         providers.value = svc.debrid_providers || []
+        // Keep the capability used by navigation and submission aligned with
+        // this fresh response without replacing source choices or credentials.
+        store._coreMeta = store._coreMeta.map(meta => meta.key === svc.key
+            ? { ...meta, debrid_provider_optional: svc.debrid_provider_optional === true }
+            : meta)
     } else {
         coreService.value = { name: '', key: '', debrid_providers: [] }
         providers.value = []
@@ -36,6 +49,9 @@ async function loadProviders() {
     const entry = coreEntry.value
     selectedProvider.value = entry?.debrid_service || ''
     apiKey.value = entry?.debrid_key || ''
+    providerConfiguration.value = nativeSetupSupported.value
+        ? entry?._providerConfiguration || (entry?.debrid_service || entry?.debrid_key ? 'shortcut' : '')
+        : 'shortcut'
 }
 
 // Fetch metadata for this core service and skip when no providers
@@ -58,28 +74,40 @@ watch([selectedProvider, apiKey], () => {
 <template>
     <section class="space-y-6">
         <h2 class="text-lg font-semibold">
-            Configure {{ coreService.name }} Debrid Service
+            {{ nativeSetupSupported ? 'Configure Clyde providers' : 'Configure ' + coreService.name + ' Debrid Service' }}
         </h2>
-        <p class="text-gray-700">
+        <div v-if="nativeSetupSupported" class="space-y-3 rounded-md border border-sky-500/40 p-4">
+            <p>Configure the providers and Usenet options supported by your selected Clyde version in its own interface. The RealDebrid shortcut here is optional and is intended for Zurg-based setups.</p>
+            <label class="flex items-center gap-2">
+                <input v-model="providerConfiguration" type="radio" value="native" @change="chooseProviderConfiguration" />
+                <span>Configure providers in Clyde</span>
+            </label>
+            <label class="flex items-center gap-2">
+                <input v-model="providerConfiguration" type="radio" value="shortcut" @change="chooseProviderConfiguration" />
+                <span>Use the optional RealDebrid shortcut for Zurg</span>
+            </label>
+            <p v-if="providerConfiguration === 'native'" class="text-sm">Finish provider setup in Clyde after it starts. Existing shortcut credentials are retained.</p>
+        </div>
+        <p v-if="usingShortcut" class="text-gray-700">
             Select which debrid provider to use and enter your API key.
         </p>
-        <div class="rounded-md border border-amber-500/40 bg-amber-900/20 p-3 text-sm text-amber-100">
+        <div v-if="usingShortcut" class="rounded-md border border-amber-500/40 bg-amber-900/20 p-3 text-sm text-amber-100">
             API keys are sensitive. Keep them private and never share them publicly.
         </div>
 
-        <div v-if="providers.length">
+        <div v-if="usingShortcut && providers.length">
             <label v-for="p in providers" :key="p" class="flex items-center space-x-2 mb-2" :title="`Use ${p} with ${coreService.name}`">
                 <input type="radio" :value="p" v-model="selectedProvider" />
                 <span>{{ p }}</span>
             </label>
         </div>
-        <div v-else class="text-gray-500">
+        <div v-else-if="usingShortcut" class="text-gray-500">
             No compatible debrid providers available.
         </div>
 
-        <div v-if="selectedProvider">
+        <div v-if="usingShortcut && selectedProvider">
             <label class="block mb-1">API Key for {{ selectedProvider }}:</label>
-            <input v-model="apiKey" type="text" placeholder="Enter API key" title="API key for the selected debrid provider."
+            <input v-model="apiKey" type="password" placeholder="Enter API key" title="API key for the selected debrid provider."
                 class="w-full px-3 py-2 border rounded text-black" />
         </div>
     </section>

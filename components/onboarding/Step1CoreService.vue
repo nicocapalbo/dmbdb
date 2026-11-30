@@ -573,11 +573,11 @@ watch(instanceNameBlocked, (v) => { store._instanceNameBlocked = v }, { immediat
                       <input type="radio" value="riven" v-model="guided.orchestrator" />
                       <span>Riven</span>
                     </label>
-                    <label class="flex items-center gap-2 bg-gray-700 rounded-md px-3 py-2" title="Use CLI Debrid as the Debrid orchestrator.">
+                    <label class="flex items-center gap-2 bg-gray-700 rounded-md px-3 py-2" title="Use Clyde (formerly CLI Debrid) as the Debrid orchestrator.">
                       <input type="radio" value="cli" v-model="guided.orchestrator" />
-                      <span>CLI Debrid</span>
+                      <span>Clyde (formerly CLI Debrid)</span>
                     </label>
-                    <label class="flex items-center gap-2 bg-gray-700 rounded-md px-3 py-2" title="Enable both Riven and CLI Debrid.">
+                    <label class="flex items-center gap-2 bg-gray-700 rounded-md px-3 py-2" title="Enable both Riven and Clyde.">
                       <input type="radio" value="both" v-model="guided.orchestrator" />
                       <span>Both</span>
                     </label>

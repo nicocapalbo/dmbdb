@@ -366,7 +366,7 @@ let symlinkJobCenterTimer = null
 const SYMLINK_JOB_HISTORY_LIMIT = 40
 const SYMLINK_JOB_HISTORY_GLOBAL_KEY = 'dumb:symlink-job-history:global'
 const SYMLINK_JOB_HISTORY_PREFIX = 'dumb:symlink-job-history:'
-const SYMLINK_SERVICE_KEYS = new Set(['decypharr', 'infinidysk', 'nzbdav', 'clidebrid', 'rivenbackend'])
+const SYMLINK_SERVICE_KEYS = new Set(['decypharr', 'infinidysk', 'nzbdav', 'clidebrid', 'clyde', 'rivenbackend'])
 const symlinkLastPayloadByOperation = reactive({
   symlink_repair: null,
   symlink_manifest_backup: null,
@@ -421,9 +421,9 @@ const symlinkPrefixPathOptions = [
 const symlinkRepairPlaybookOptions = [
   { value: PLAYBOOK_DECYPHARR_PRESET, label: 'Decypharr beta consolidated (preset rewrite)' },
   { value: PLAYBOOK_MOVE_INDIVIDUAL_TO_COMBINED, label: 'Move individual root -> combined root' },
-  { value: PLAYBOOK_COPY_CLID_TO_DECYPHARR, label: 'Copy CLI Debrid -> Decypharr tree' },
-  { value: PLAYBOOK_MOVE_CLID_TO_DECYPHARR, label: 'Move CLI Debrid -> Decypharr tree' },
-  { value: PLAYBOOK_RETARGET_CLID_MOUNT_TO_DECYPHARR, label: 'Retarget CLI mount targets -> Decypharr mount' },
+  { value: PLAYBOOK_COPY_CLID_TO_DECYPHARR, label: 'Copy Clyde -> Decypharr tree' },
+  { value: PLAYBOOK_MOVE_CLID_TO_DECYPHARR, label: 'Move Clyde -> Decypharr tree' },
+  { value: PLAYBOOK_RETARGET_CLID_MOUNT_TO_DECYPHARR, label: 'Retarget Clyde mount targets -> Decypharr mount' },
   { value: PLAYBOOK_CUSTOM_ROOT_MIGRATION, label: 'Custom root migration' },
   { value: PLAYBOOK_CUSTOM_PREFIX, label: 'Custom prefix rewrite' },
 ]
@@ -442,6 +442,7 @@ const serviceDocsUrlByKey = {
   dumbfrontend: 'https://dumbarr.com/services/dumb/dumb-frontend/',
   dmbdb: 'https://dumbarr.com/services/dumb/dumb-frontend/',
   clidebrid: 'https://dumbarr.com/services/core/cli-debrid/',
+  clyde: 'https://dumbarr.com/services/core/cli-debrid/',
   decypharr: 'https://dumbarr.com/services/core/decypharr/',
   infinidysk: 'https://dumbarr.com/services/core/infinidysk/',
   nzbdav: 'https://dumbarr.com/services/core/infinidysk/',
@@ -1545,7 +1546,7 @@ const currentSymlinkRootDefaults = computed(() => {
   if (key === 'decypharr') return ['/mnt/debrid/decypharr_symlinks']
   if (key === 'infinidysk') return ['/mnt/debrid/infinidysk-symlinks']
   if (key === 'nzbdav') return ['/mnt/debrid/nzbdav-symlinks']
-  if (key === 'clidebrid') return ['/mnt/debrid/clid_symlinks']
+  if (['clidebrid', 'clyde'].includes(key)) return ['/mnt/debrid/clid_symlinks']
   if (key === 'rivenbackend') {
     const configured = String(service.value?.config?.symlink_library_path || '').trim()
     return configured ? [configured] : ['/mnt/debrid/riven_symlinks']
@@ -1615,7 +1616,7 @@ const currentServiceSnapshotSlug = computed(() => {
   if (key === 'decypharr') return 'decypharr'
   if (key === 'infinidysk') return 'infinidysk'
   if (key === 'nzbdav') return 'nzbdav'
-  if (key === 'clidebrid') return 'clid'
+  if (['clidebrid', 'clyde'].includes(key)) return 'clid'
   if (key === 'rivenbackend') return 'riven'
   return 'latest'
 })
@@ -4568,6 +4569,7 @@ const isSymlinkCapableProcess = (processEntry = {}) => {
     || processName.includes('riven')
     || processName.includes('clid')
     || processName.includes('clidebrid')
+    || processName === 'clyde'
 }
 
 const discoverGlobalSymlinkActiveJobs = async () => {
@@ -7657,7 +7659,7 @@ onMounted(async () => {
                         </a>
                       </div>
                       <div title="Repair, snapshot, and schedule symlink operations.">Manage repair, snapshot backup/restore, and backup scheduling for service symlink roots.</div>
-                      <div title="Used when roots override is empty." class="text-slate-400">Defaults include Decypharr, InfiniDysk, CLI Debrid, and Riven roots.</div>
+                      <div title="Used when roots override is empty." class="text-slate-400">Defaults include Decypharr, InfiniDysk, Clyde (formerly CLI Debrid), and Riven roots.</div>
                     </div>
                 </div>
                 <div

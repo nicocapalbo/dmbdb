@@ -5,6 +5,7 @@ import { useSetupArrangementsStore } from '~/stores/setupArrangements.js'
 import { onboardingSteps, onboardingStepNumber } from '~/helper/onboardingSteps.js'
 import { setupErrorText, guidedMediaChoices } from '~/helper/setupArrangements.js'
 import { setupRuntimeValues, setupInfiniDyskCoreOptions, setupInfiniDyskTopologies, setupInfiniDyskNeedsRclone, setupInfiniDyskUsesNativeRuntime, setupInfiniDyskRuntimeSupported, isSetupInfiniDyskRuntimeField } from '~/helper/setupInfiniDysk.js'
+import { cliNativeProviderSetupSelected, debridProviderStepReady } from '~/helper/cliDebrid.js'
 
 /**
  * @typedef {Object} CoreServicePayload
@@ -98,6 +99,7 @@ export const useOnboardingStore = defineStore('onboarding', {
         && intent.usenetCoreServices.includes('decypharr')
       return this.coreServices.filter(cs => withProviders.has(cs.name) && !(cs.name === 'decypharr' && usenetOnlyDecypharr))
     },
+    providerStepReady: state => entry => debridProviderStepReady(entry, state._coreMeta.find(meta => meta.key === entry?.name)),
 
     // Capability probe: does a given core key support instances?
     coreSupportsInstances: (s) => (coreKey) => {
@@ -205,7 +207,8 @@ export const useOnboardingStore = defineStore('onboarding', {
         return {
           key: inst,
           options: coreMeta.service_options[serviceKey] || {},
-          descriptions: coreMeta.service_option_descriptions[serviceKey] || {}
+          descriptions: coreMeta.service_option_descriptions?.[serviceKey] || {},
+          choices: coreMeta.service_option_choices?.[serviceKey] || {}
         }
       }
       const opt = this._optionalMeta.find(o => o.key === parentKey)
@@ -213,7 +216,8 @@ export const useOnboardingStore = defineStore('onboarding', {
         return {
           key: inst,
           options: opt.service_options || {},
-          descriptions: opt.service_option_descriptions || {}
+          descriptions: opt.service_option_descriptions || {},
+          choices: opt.service_option_choices || {}
         }
       }
       return { key: inst, options: {}, descriptions: {} }
@@ -233,6 +237,10 @@ export const useOnboardingStore = defineStore('onboarding', {
         const meta = state._coreMeta.find(m => m.key === core.name)
         const svcOpts = {}
         const wantInst = (meta?.supports_instances && core.instance_name?.trim()) ? core.instance_name.trim() : ''
+        const dependencyAllowed = dep => core.name !== 'cli_debrid'
+          || dep === core.name
+          || !Array.isArray(meta?.dependencies)
+          || meta.dependencies.includes(dep)
 
         // Pass 1: prefer instance-suffixed keys that match this core's instance
         for (const [fullKey, opts] of Object.entries(state._userServiceOptions)) {
@@ -247,6 +255,7 @@ export const useOnboardingStore = defineStore('onboarding', {
           }
 
           if (parent !== core.name) continue
+          if (!dependencyAllowed(dep)) continue
           if (dep === 'rclone' && (!this.coreNeedsRclone(core.name) || this.coreUsesNativeRuntime(core.name))) continue
 
           // instance filter: if this core has an instance, only take matching suffixed entries in pass 1
@@ -266,6 +275,7 @@ export const useOnboardingStore = defineStore('onboarding', {
           if (instSuffix) continue // only global in pass 2
           const [parent, dep = parent] = baseKey.split('.', 2)
           if (parent !== core.name) continue
+          if (!dependencyAllowed(dep)) continue
           if (dep === 'rclone' && (!this.coreNeedsRclone(core.name) || this.coreUsesNativeRuntime(core.name))) continue
 
           if (baseKey === core.name) {
@@ -278,8 +288,10 @@ export const useOnboardingStore = defineStore('onboarding', {
         /** @type {CoreServicePayload} */
         const payload = {
           name: core.name,
-          debrid_service: core.debrid_service,
-          debrid_key: core.debrid_key,
+          ...(cliNativeProviderSetupSelected(core, meta) ? {} : {
+            debrid_service: core.debrid_service,
+            debrid_key: core.debrid_key,
+          }),
           service_options: svcOpts
         }
         // Back-compat: only include instance_name when supported
