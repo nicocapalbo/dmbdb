@@ -190,3 +190,82 @@ test('native UI sessions do not reach dashboard WebSocket handshakes', async () 
     { target: 'http://traefik.invalid', cookie: 'radarr_session=radarr', authorization: undefined },
   ])
 })
+
+
+test('reviewed legacy API contracts keep InfiniDysk v1 embedding without the native routing endpoint', async () => {
+  for (const version of ['2.21.0', '2.21.1', '2.22.0', '2.22.1', '2.23.0']) {
+    const metadata = []
+    let forwarded = false
+    const { handler } = await loadProxyHarness({ apiUrl: 'http://api.invalid',
+      proxy: () => (_request, response, done) => { forwarded = true; response.end('legacy'); done() },
+      fetchImpl: async (url, options) => {
+        metadata.push({ path: new URL(url).pathname, headers: options?.headers || {} })
+        if (String(url).endsWith('/config/service-ui-map')) return new Response('{}', {status: 401, headers: {'content-type':'application/json'}})
+        if (String(url).endsWith('/openapi.json')) return new Response(JSON.stringify({
+          info: { title: 'Distributed Unlimited Media Bridge', version },
+          paths: { '/process/': {get:{}}, '/process/capabilities': {get:{}}, '/process/startup-status': {get:{}}, '/config/service-ui-map': {get:{}} },
+        }), {headers: {'content-type':'application/json'}})
+        return new Response('{"detail":"Not Found"}', {status:404, headers:{'content-type':'application/json'}})
+      },
+    })
+    const result = await runRequest(handler, '/ui/infinidysk/')
+    assert.equal(result.status, 200, version + ' must retain legacy embedding')
+    assert.equal(forwarded, true)
+    assert.ok(metadata.some(row => row.path === '/openapi.json'))
+    assert.ok(metadata.filter(row => row.path === '/openapi.json').every(row => Object.keys(row.headers).length === 0))
+  }
+})
+
+
+test('a missing native route never falls back on unknown, contradictory or unreadable API descriptions', async () => {
+  const legacy = { info: {title:'Distributed Unlimited Media Bridge',version:'2.23.0'}, paths: {
+    '/process/':{get:{}},'/process/capabilities':{get:{}},'/process/startup-status':{get:{}},'/config/service-ui-map':{get:{}},
+  } }
+  for (const mode of ['modern','development','unknown','wrong-title','missing-path','malformed-operation','native-path','routing-path','not-json','unavailable','oversized']) {
+    let forwarded = false
+    const schema = structuredClone(legacy)
+    if(mode==='modern')schema.info.version='2.24.0'
+    if(mode==='development')schema.info.version='2.23.0-dev.99'
+    if(mode==='unknown')schema.info.version='2.20.0'
+    if(mode==='wrong-title')schema.info.title='Unrelated application'
+    if(mode==='missing-path')delete schema.paths['/process/']
+    if(mode==='malformed-operation')schema.paths['/process/'].get=[]
+    if(mode==='native-path')schema.paths['/process/infinidysk-v2/status']={get:{}}
+    if(mode==='routing-path')schema.paths['/config/embedded-ui-routing/{service_name}']={get:{}}
+    if(mode==='oversized')schema.padding='x'.repeat(2*1024*1024)
+    const { handler } = await loadProxyHarness({ apiUrl:'http://api.invalid',
+      proxy:()=> (_request,_response,done)=>{forwarded=true;done()},
+      fetchImpl:async url=>{
+        if(String(url).endsWith('/config/service-ui-map'))return new Response('{}',{status:401})
+        if(String(url).endsWith('/openapi.json'))return new Response(JSON.stringify(schema),{
+          status:mode==='unavailable'?503:200, headers:{'content-type':mode==='not-json'?'text/html':'application/json'},
+        })
+        return new Response('{"detail":"Not Found"}',{status:404,headers:{'content-type':'application/json'}})
+      },
+    })
+    const result=await runRequest(handler,'/ui/infinidysk/')
+    assert.equal(result.status,503,mode)
+    assert.equal(forwarded,false,mode)
+  }
+})
+
+test('expired legacy API proof cannot survive a backend upgrade or outage', async () => {
+  let clock=10000
+  let version='2.23.0'
+  let calls=0
+  const { handler }=await loadProxyHarness({apiUrl:'http://api.invalid',now:()=>clock,
+    proxy:()=> (_request,response,done)=>{calls++;response.end('legacy');done()},
+    fetchImpl:async url=>{
+      if(String(url).endsWith('/config/service-ui-map'))return new Response('{}',{status:401})
+      if(String(url).endsWith('/openapi.json'))return new Response(JSON.stringify({
+        info:{title:'Distributed Unlimited Media Bridge',version},
+        paths:{'/process/':{get:{}},'/process/capabilities':{get:{}},'/process/startup-status':{get:{}},'/config/service-ui-map':{get:{}}},
+      }),{headers:{'content-type':'application/json'}})
+      return new Response('{}',{status:404})
+    },
+  })
+  assert.equal((await runRequest(handler,'/ui/infinidysk/')).status,200)
+  version='2.24.0';clock+=6000
+  assert.equal((await runRequest(handler,'/ui/infinidysk/')).status,503)
+  assert.equal(calls,1)
+})

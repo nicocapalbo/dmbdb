@@ -18,6 +18,7 @@ import { injectEmbeddedBrowserAdapter } from '../utils/embeddedBrowserAdapter.js
 import { injectEmbeddedServiceWorkerAdapter } from '../utils/embeddedServiceWorkerAdapter.js';
 import {
   nativeInfiniDyskUi,
+  legacyInfiniDyskUi,
   prepareInfiniDyskV2Request,
   infiniDyskV2ResponseCookies,
   isInfiniDyskV2ExternalLoginRedirect,
@@ -358,6 +359,29 @@ const loadServiceTypeMap = async (apiUrl, event) => {
   }
 };
 
+const loadLegacyInfiniDyskUiRouting = async (apiUrl, service) => {
+  // The old inventory routes require dashboard auth and can regenerate routing.
+  // Read only the public API description; never copy dashboard tokens into an
+  // iframe cookie or treat a missing native endpoint as proof of a v1 runtime.
+  try {
+    const response = await fetch(`${apiUrl}/openapi.json`, { signal: AbortSignal.timeout(5000) });
+    if (!response.ok || !String(response.headers.get('content-type') || '').includes('application/json')) return null;
+    const reader = response.body.getReader();
+    const chunks = [];
+    let bytes = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        bytes += value.byteLength;
+        if (bytes > 2 * 1024 * 1024) { await reader.cancel(); return null; }
+        chunks.push(value);
+      }
+    } finally { reader.releaseLock(); }
+    return legacyInfiniDyskUi(JSON.parse(Buffer.concat(chunks).toString('utf8')), service);
+  } catch { return null; }
+};
+
 const loadInfiniDyskUiRouting = async (apiUrl, service) => {
   const normalized = normalizeEmbeddedService(service);
   if (!normalized) return { inventory: null };
@@ -373,6 +397,12 @@ const loadInfiniDyskUiRouting = async (apiUrl, service) => {
     });
     if (response.status === 404) {
       infiniDyskUiRouting.delete(normalized);
+      const inventory = await loadLegacyInfiniDyskUiRouting(apiUrl, normalized);
+      if (inventory) {
+        if (infiniDyskUiRouting.size >= 32) infiniDyskUiRouting.delete(infiniDyskUiRouting.keys().next().value);
+        infiniDyskUiRouting.set(normalized, { inventory, checkedAt: Date.now() });
+        return { inventory };
+      }
       return { inventory: null, missingRoutingEndpoint: true };
     }
     if (!response.ok || !String(response.headers.get('content-type') || '').includes('application/json')) throw new Error('Unavailable UI inventory');

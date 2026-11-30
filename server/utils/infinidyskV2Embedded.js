@@ -20,6 +20,21 @@ export const nativeInfiniDyskUi = (inventory, service) => {
   return { service: normalized, supported: row?.runtime_generation === '2' && row.embedded_ui_protocol === 1 }
 }
 
+// These reviewed stable API contracts predate native 2.x. A missing endpoint
+// alone never authorizes the legacy adapter on an unknown or newer backend.
+const legacyInfiniDyskApiVersions = new Set(['2.21.0', '2.21.1', '2.22.0', '2.22.1', '2.23.0'])
+export const legacyInfiniDyskUi = (schema, service) => {
+  const normalized = normalizeEmbeddedService(service)
+  const paths = schema?.paths
+  if (!normalized || schema?.info?.title !== 'Distributed Unlimited Media Bridge'
+    || !legacyInfiniDyskApiVersions.has(schema?.info?.version)
+    || !paths || typeof paths !== 'object' || Array.isArray(paths)) return null
+  if (!['/process/', '/process/capabilities', '/process/startup-status', '/config/service-ui-map']
+    .every(path => paths[path]?.get && typeof paths[path].get === 'object' && !Array.isArray(paths[path].get))) return null
+  if (Object.keys(paths).some(path => /^\/(?:process\/infinidysk-v2|config\/embedded-ui-routing)(?:\/|$)/.test(path))) return null
+  return { services: [{ name: normalized, config_key: 'infinidysk', runtime_generation: '1' }] }
+}
+
 const cookiePairs = value => String(value || '').split(';').map(part => part.trim()).filter(Boolean)
 const cookieName = pair => pair.slice(0, pair.indexOf('=') < 0 ? pair.length : pair.indexOf('='))
 const browserCookieName = (service, suffix) => `${INFINIDYSK_V2_COOKIE_PREFIX}${service}_${suffix}`
