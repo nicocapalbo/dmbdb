@@ -17,6 +17,7 @@ import { backupBytes as bytes, backupCapacity, backupText as text, backupTime, i
 import { createInstallationBackupController, initialInstallationBackupState } from '~/helper/installationBackupController.js'
 import { installationBackupsRepository } from '~/services/installationBackups.js'
 
+const props = defineProps({ enabled: { type: Boolean, default: true } })
 const state = useState('installationBackupState', initialInstallationBackupState)
 const toast = useToast()
 const controller = createInstallationBackupController({ state, repository: installationBackupsRepository(), notify: ({ type, title, message }) => toast[type]({ title, message }) })
@@ -34,6 +35,7 @@ const now = ref(Date.now())
 const lookupJobId = ref('')
 const supported = computed(() => installationBackupSupported(state.value.capabilities))
 const servicesSupported = computed(() => installationBackupServicesSupported(state.value.capabilities))
+const serviceChoicesNeeded = computed(() => props.enabled && servicesSupported.value && ((tab.value === 'backup' && backupScope.value === 'services') || (tab.value === 'schedule' && schedule.value.scope === 'services')))
 const backupSelectionValid = computed(() => backupScope.value === 'installation' || (servicesSupported.value && backupServiceSelectionReady(state.value.services, backupServiceIds.value)))
 const selectionFields = computed(() => servicesSupported.value ? { scope: backupScope.value, service_ids: backupScope.value === 'services' ? backupServiceIds.value : [] } : {})
 const selectedArchive = computed(() => state.value.artifacts.find(item => item.reference === reference.value))
@@ -67,7 +69,7 @@ const clearDirect = () => { directReview.value = false; directConfirmation.value
 const openDirect = () => { if (blocked.value) return; controller.invalidate(); clearDirect(); directReview.value = true }
 const previewBackup = () => { clearDirect(); return controller.preview('backup', { destination_id: destination.value, compression: compression.value, ...selectionFields.value }) }
 const clearReview = () => { clearDirect(); controller.invalidate(); backupConfirmation.value = ''; restoreConfirmation.value = ''; backupAcknowledgements.value = {}; restoreAcknowledgements.value = {} }
-watch(destination, value => { if (state.value.previewOperation?.destination_id !== value) clearReview(); reference.value = ''; controller.catalog(value) })
+watch(destination, value => { if (state.value.previewOperation?.destination_id !== value) clearReview(); reference.value = ''; if (props.enabled) controller.catalog(value) })
 watch(() => state.value.previewOperation?.destination_id, value => { if (value && value !== destination.value) destination.value = value })
 watch(compression, value => { if (!state.value.previewOperation || backupCompressionMode(state.value.previewOperation.compression ?? state.value.backupPreview?.compression) !== backupCompressionMode(value)) clearReview() })
 let adoptingReviewedScope = false
@@ -95,7 +97,14 @@ const savedSchedule = value => ({ ...value, compression: Object.hasOwn(value, 'c
 let scheduleInitialized = false
 watch(() => state.value.status?.schedule, value => { if (value && !scheduleInitialized) { schedule.value = savedSchedule(value); scheduleInitialized = true } })
 watch(schedule, () => { scheduleSaved.value = false }, { deep: true })
-const refresh = async () => { await controller.refresh(); await Promise.all([controller.catalog(destination.value), controller.services()]) }
+const refresh = async () => {
+  if (!props.enabled) return
+  await controller.refresh()
+  if (!props.enabled) return
+  await Promise.all([controller.catalog(destination.value), serviceChoicesNeeded.value ? controller.services() : Promise.resolve()])
+}
+watch([backupScope, () => schedule.value.scope, tab], () => { if (serviceChoicesNeeded.value && !state.value.loading) controller.services() })
+watch(() => props.enabled, value => { if (value) refresh() })
 const saveSchedule = async () => { scheduleSaved.value = false; if (scheduleValid.value) scheduleSaved.value = await controller.saveSchedule({ ...schedule.value }) }
 const rollback = async () => { if (await controller.rollback(rollbackConfirmation.value)) { rollbackConfirmation.value = ''; await refresh() } }
 let timer, polling = false, disposed = false, lastPollAt = 0
@@ -113,7 +122,7 @@ onMounted(async () => {
       else { await controller.poll(); if (!installationJobActive(state.value.job)) await refresh() }
     } finally { polling = false }
   }, 1000)
-  await refresh()
+  if (props.enabled) await refresh()
   if (disposed) clearInterval(timer)
 })
 onUnmounted(() => { disposed = true; clearInterval(timer) })
@@ -135,7 +144,7 @@ onUnmounted(() => { disposed = true; clearInterval(timer) })
           </div>
         </details>
       </div>
-      <button type="button" class="backup-button backup-secondary shrink-0" :disabled="state.busy || state.loading" data-testid="installation-refresh" @click="refresh"><span class="material-symbols-rounded !text-base" aria-hidden="true">refresh</span>{{ state.loading ? 'Loading backup status…' : 'Refresh backup status' }}</button>
+      <button type="button" class="backup-button backup-secondary shrink-0" :disabled="state.busy || state.loading || state.servicesLoading" data-testid="installation-refresh" @click="refresh"><span class="material-symbols-rounded !text-base" aria-hidden="true">refresh</span>{{ state.loading ? 'Loading backup status…' : state.servicesLoading ? 'Loading service choices…' : 'Refresh backup status' }}</button>
     </header>
     <p v-if="state.error" role="alert" class="backup-notice backup-error" data-testid="installation-error">{{ state.error }}</p>
     <p v-if="state.operation === 'verify_restore'" role="status" class="backup-notice">Verifying the complete archive; large backups can take time. No application is stopped and no restore starts during this preview. Do not repeat the request while verification is running.</p>
@@ -151,7 +160,7 @@ onUnmounted(() => { disposed = true; clearInterval(timer) })
     </template>
 
     <div v-if="storageKind" :data-testid="tab === 'schedule' ? 'installation-schedule-destination' : 'installation-destination'">
-      <BackupStorageSelector v-model="selectedDestination" :capabilities="state.capabilities" :kind="storageKind" :label="tab === 'schedule' ? 'Schedule destination' : 'Backup destination'" :legacy-label="tab === 'schedule' ? 'Choose a schedule destination' : 'Choose a registered destination'" :disabled="state.busy || active || (supported && !state.confirmed)" @catalog-changed="clearReview(); controller.catalog(destination)" />
+      <BackupStorageSelector v-model="selectedDestination" :active="enabled" :capabilities="state.capabilities" :kind="storageKind" :label="tab === 'schedule' ? 'Schedule destination' : 'Backup destination'" :legacy-label="tab === 'schedule' ? 'Choose a schedule destination' : 'Choose a registered destination'" :disabled="state.busy || active || (supported && !state.confirmed)" @catalog-changed="clearReview(); controller.catalog(destination)" />
     </div>
 
     <template v-if="supported">

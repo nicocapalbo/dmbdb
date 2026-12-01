@@ -4,7 +4,7 @@ import { backupDestinationProfile, backupStorageCatalog, backupStorageError, bac
 import BackupStorageManager from '~/components/BackupStorageManager.vue'
 import { backupStorageRepository } from '~/services/backupStorage.js'
 
-const props = defineProps({ modelValue: { type: String, default: '' }, capabilities: { type: Object, default: null }, kind: { type: String, default: 'symlink_manifest' }, disabled: Boolean, legacyLabel: { type: String, default: 'Keep configured backup path (default)' }, label: { type: String, default: 'Backup destination' }, compactManagement: Boolean })
+const props = defineProps({ modelValue: { type: String, default: '' }, capabilities: { type: Object, default: null }, kind: { type: String, default: 'symlink_manifest' }, disabled: Boolean, active: { type: Boolean, default: true }, legacyLabel: { type: String, default: 'Keep configured backup path (default)' }, label: { type: String, default: 'Backup destination' }, compactManagement: Boolean })
 const emit = defineEmits(['update:modelValue', 'catalog-changed'])
 const repository = backupStorageRepository()
 const supported = computed(() => backupStorageSupported(props.capabilities, props.kind))
@@ -31,7 +31,7 @@ const previewMatches = computed(() => profilePreview.value?.protocol === 1 && pr
 watch(payload, () => { profilePreview.value = null; saved.value = '' })
 watch(sharedPermissionsSupported, value => { if (!value) allowSharedPermissions.value = false })
 const load = async () => {
-  if (!supported.value || busy.value || managementBusy.value) return
+  if (!props.active || !supported.value || busy.value || managementBusy.value) return
   const preserveDefaultDraft = catalog.value && defaultDraft.value !== catalog.value.default_destination_id
   busy.value = true; catalogError.value = ''
   try {
@@ -44,7 +44,7 @@ const load = async () => {
   } catch (value) { catalogError.value = backupStorageError(value) }
   finally { busy.value = false }
 }
-watch(supported, value => { if (value) load(); else catalog.value = null }, { immediate: true })
+watch([supported, () => props.active], ([supported, active]) => { if (!supported) catalog.value = null; else if (active) load() }, { immediate: true })
 const preview = async () => {
   if (busy.value || managementBusy.value || props.disabled || !validInput.value) return
   busy.value = true; error.value = ''; profilePreview.value = null; saved.value = ''

@@ -8,20 +8,21 @@ import { chromium, firefox } from 'playwright'
 import { buildVueComponentHarness } from '../support/vueComponentHarness.mjs'
 
 const capabilities = { installation_backup: true, installation_backup_protocol: 1, backup_storage_selection: true, backup_storage_protocol: 1, backup_storage_kinds: ['installation_backup', 'symlink_manifest'] }
-const entry = "import { createApp, ref } from 'vue'; import Panel from '~/components/InstallationBackupPanel.vue'; const states = new Map(); globalThis.useState = (key, initial) => { if (!states.has(key)) states.set(key, ref(initial())); return states.get(key); }; window.__backupToasts = []; globalThis.useToast = () => Object.fromEntries(['success','warning','error'].map(type => [type, value => window.__backupToasts.push({ type, ...value })])); let app; window.__remountBackup = () => { app?.unmount(); app = createApp(Panel); app.mount('#app'); }; window.__remountBackup();"
+const entry = "import { createApp, h, ref } from 'vue'; import SettingsSection from '~/components/SettingsSection.vue'; import Panel from '~/components/InstallationBackupPanel.vue'; const states = new Map(); globalThis.useState = (key, initial) => { if (!states.has(key)) states.set(key, ref(initial())); return states.get(key); }; window.__backupToasts = []; globalThis.useToast = () => Object.fromEntries(['success','warning','error'].map(type => [type, value => window.__backupToasts.push({ type, ...value })])); let app; window.__remountBackup = () => { app?.unmount(); app = createApp(Panel); app.mount('#app'); }; window.__remountBackup();"
 const reference = 'dumb-backup://archive/installation/example'
 const savedReference = 'dumb-backup://archive/installation/' + 'a'.repeat(32)
 const savedReceipt = () => ({ artifact_id: 'a'.repeat(32), reference: savedReference, backup_destination_id: 'archive', namespace: 'installation', artifact_kind: 'installation_backup', size_bytes: 4096, sha256: 'b'.repeat(64), verified: true, extension: 'tar', created_at: 1700000000 })
 const capacity = sufficient => ({ status: sufficient ? 'sufficient' : 'insufficient', complete: true, estimated: true, reserved: false, observed_at: 1700000000, source: { entries: 4, logical_bytes: 1024, root_count: 1 }, filesystems: [{ id: 'filesystem_1', roles: ['cold_archive'], base_required_bytes: 1024, safety_margin_bytes: 1024, required_bytes: 2048, free_bytes: sufficient ? 4096 : 1024, shortfall_bytes: sufficient ? 0 : 1024, sufficient }] })
-let bundle
-const fixture = async () => {
-  bundle ||= await buildVueComponentHarness(entry)
+const sectionEntry = entry.replace('app = createApp(Panel);', "app = createApp({ render: () => h(SettingsSection, { sectionId: 'backups', title: 'Backups and restore', lazy: true }, { default: ({ open }) => h(Panel, { enabled: open }) }) });")
+let bundle, sectionBundle
+const fixture = async ({ section = false } = {}) => {
+  const compiled = section ? (sectionBundle ||= await buildVueComponentHarness(sectionEntry)) : (bundle ||= await buildVueComponentHarness(entry))
   const state = { capabilities: { ...capabilities }, calls: [], job: null, acceptedJobs: 0, previewOperation: null, previewSession: 'controller_fixture', holdPreview: false, finishPreview: null, previewStatusFailure: false, holdStart: false, finishStart: null, insufficient: false, failure: false, fresh: false, schedule: { enabled: false, destination_id: '', interval_hours: 24, keep_last: 7 } }
   const server = http.createServer(async (req, res) => {
     const originalPath = new URL(req.url, 'http://fixture.invalid').pathname
     const query = new URL(req.url, 'http://fixture.invalid').searchParams
     const path = /^\/(process|auth|config|logs|metrics|health)(?:\/|$)/.test(originalPath) ? '/api' + originalPath : originalPath
-    if (path === '/fixture.js') { res.setHeader('content-type', 'text/javascript'); res.end(bundle); return }
+    if (path === '/fixture.js') { res.setHeader('content-type', 'text/javascript'); res.end(compiled); return }
     if (path === '/') { res.setHeader('content-type', 'text/html'); res.end('<!doctype html><html><body><div id="app"></div><script type="module" src="/fixture.js"></script></body></html>'); return }
     let raw = ''; for await (const chunk of req) raw += chunk
     const body = raw ? JSON.parse(raw) : null
@@ -40,8 +41,15 @@ const fixture = async () => {
     if (path === '/api/health') return send({ status: 'ok' })
     if (path === '/api/process/core-services' || path === '/api/process/optional-services') return send([])
     if (path === '/api/process/backup-storage') return send({ protocol: 1, default_destination_id: 'archive', destinations: ['archive', 'archive2'].map(id => ({ id, name: id, path: `/mnt/${id}`, enabled: true, registered: true, ready: true, storage_type: 'network', filesystem_type: 'nfs', last_checked_at: 1700000000, blockers: [] })) })
-    if (path === base + '/status') return send({ protocol: 1, job: state.job, recovery_required: state.job?.status === 'recovery_required', schedule: state.schedule, schedule_runtime: state.scheduleRuntime || { status: state.schedule.enabled ? 'scheduled' : 'disabled', last_attempt_at: null, last_success_at: null, next_due_at: null, blocker: null, error: null }, preparation: state.preparation || null, direct_start: state.capabilities.installation_backup_direct_start === true ? { confirmation_text: 'BACK UP DUMB INSTALLATION', required_acknowledgements: ['downtime', 'secrets', 'external_state'] } : undefined, scope: { includes: ['Managed configuration and databases'], excludes: ['Media payloads and external services'] }, warnings: [] })
-    if (path === base + '/services') return send({ protocol: 1, services: state.serviceChoices || [] })
+    if (path === base + '/status') {
+      if (state.holdStatus) { await new Promise(resolve => { state.finishStatus = resolve }); state.finishStatus = null }
+      return send({ protocol: 1, job: state.job, recovery_required: state.job?.status === 'recovery_required', schedule: state.schedule, schedule_runtime: state.scheduleRuntime || { status: state.schedule.enabled ? 'scheduled' : 'disabled', last_attempt_at: null, last_success_at: null, next_due_at: null, blocker: null, error: null }, preparation: state.preparation || null, direct_start: state.capabilities.installation_backup_direct_start === true ? { confirmation_text: 'BACK UP DUMB INSTALLATION', required_acknowledgements: ['downtime', 'secrets', 'external_state'] } : undefined, scope: { includes: ['Managed configuration and databases'], excludes: ['Media payloads and external services'] }, warnings: [] })
+    }
+    if (path === base + '/services') {
+      if (state.servicesMissing) { res.statusCode = 404; return send({ detail: 'Service choices are unavailable.' }) }
+      if (state.holdServices) { await new Promise(resolve => { state.finishServices = resolve }); state.finishServices = null }
+      return send({ protocol: 1, services: state.serviceChoices || [] })
+    }
     if (path === base + '/preview/status') {
       if (state.previewStatusFailure) { res.statusCode = 503; return send({ detail: 'Preview status unavailable' }) }
       if (query.has('preview_id') && query.get('preview_id') !== state.previewOperation?.preview_id) { res.statusCode = 409; return send({ detail: 'The previous preview is no longer retained' }) }
@@ -103,7 +111,7 @@ const fixture = async () => {
     res.statusCode = 404; send({ detail: 'Unknown fixture path' })
   })
   server.listen(0, '127.0.0.1'); await once(server, 'listening')
-  return { state, origin: `http://127.0.0.1:${server.address().port}`, close: () => { state.finishPreview?.(); state.finishStart?.(); return new Promise(resolve => { server.close(resolve); server.closeAllConnections() }) } }
+  return { state, origin: `http://127.0.0.1:${server.address().port}`, close: () => { state.finishPreview?.(); state.finishStart?.(); state.finishServices?.(); state.finishStatus?.(); return new Promise(resolve => { server.close(resolve); server.closeAllConnections() }) } }
 }
 const releaseFixture = async (state, key) => {
   for (let attempt = 0; attempt < 100 && typeof state[key] !== 'function'; attempt++) await delay(20)
@@ -122,6 +130,91 @@ const offline = async (page, origin) => page.route('**/*', route => {
 })
 
 for (const [name, browserType] of [['chromium', chromium], ['firefox', firefox]]) {
+
+  test(`${name}: collapsed backup settings defer requests and preserve forms and active job polling after opening`, { timeout: 60000 }, async () => {
+    const app = await fixture({ section: true }); let browser
+    Object.assign(app.state.capabilities, { installation_backup_services: true, installation_backup_services_protocol: 1 })
+    try {
+      browser = await browserType.launch({ headless: true }); const page = await browser.newPage(); await offline(page, app.origin); await page.goto(app.origin)
+      const toggle = page.getByTestId('settings-section-backups').getByRole('button', { name: 'Backups and restore', exact: true })
+      await toggle.waitFor(); await delay(100)
+      assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
+      assert.equal(app.state.calls.some(call => call.path.startsWith('/api/process/installation-backups') || call.path === '/api/process/backup-storage'), false, 'Closed Settings must not start backup discovery')
+      await toggle.click(); await page.getByTestId('installation-tab-restore').waitFor()
+      assert.equal(app.state.calls.some(call => call.path.endsWith('/services')), false, 'Whole-installation mode does not need individual service choices')
+      await page.getByTestId('installation-refresh').click(); await page.waitForFunction(() => !document.querySelector('[data-testid="installation-refresh"]').disabled)
+      assert.equal(app.state.calls.some(call => call.path.endsWith('/services')), false)
+      await page.getByTestId('installation-tab-restore').click(); await page.getByTestId('installation-restore-file-mode').check(); await page.getByTestId('installation-archive-path').fill('/mnt/backups/retained-draft.tar')
+      app.state.job = { job_id: 'installation_job', job_type: 'installation_backup', status: 'running', stage: 'archiving', message: 'Saving archive', created_at: Date.now() / 1000, updated_at: Date.now() / 1000, can_rollback: false, errors: [] }
+      await page.getByTestId('installation-refresh').click(); await page.getByTestId('installation-job').filter({ hasText: 'Saving archive' }).waitFor()
+      await toggle.click()
+      app.state.job = { ...app.state.job, status: 'completed', stage: 'completed', message: 'Retained job finished', updated_at: Date.now() / 1000 + 1 }
+      await page.waitForFunction(() => globalThis.useState('installationBackupState').value.job?.status === 'completed')
+      await toggle.click(); await page.getByTestId('installation-job').filter({ hasText: 'Retained job finished' }).waitFor()
+      assert.equal(await page.getByTestId('installation-archive-path').inputValue(), '/mnt/backups/retained-draft.tar')
+    } finally { await browser?.close(); await app.close() }
+  })
+
+  test(`${name}: reopening a selected-service form waits for status before one fast chooser refresh`, { timeout: 60000 }, async () => {
+    const app = await fixture({ section: true }); let browser
+    Object.assign(app.state.capabilities, { installation_backup_services: true, installation_backup_services_protocol: 1 })
+    app.state.serviceChoices = [{ id: 'radarr:movies', name: 'Movies', available: true, blocking_reasons: [] }]
+    try {
+      browser = await browserType.launch({ headless: true }); const page = await browser.newPage(); await offline(page, app.origin); await page.goto(app.origin)
+      const toggle = page.getByTestId('settings-section-backups').getByRole('button', { name: 'Backups and restore', exact: true })
+      await toggle.click(); await page.getByTestId('installation-scope-services').check(); await page.getByTestId('installation-scope-service-radarr:movies').check()
+      assert.equal(app.state.calls.filter(call => call.path.endsWith('/services')).length, 1)
+      await toggle.click(); app.state.holdStatus = true; await toggle.click()
+      for (let attempt = 0; attempt < 100 && !app.state.finishStatus; attempt++) await delay(20)
+      assert.equal(typeof app.state.finishStatus, 'function')
+      await delay(100)
+      assert.equal(app.state.calls.filter(call => call.path.endsWith('/services')).length, 1, 'Opening must not race an extra chooser against pending status')
+      const refreshed = page.waitForResponse(response => new URL(response.url()).pathname === '/api/process/installation-backups/services' && response.status() === 200)
+      await releaseFixture(app.state, 'finishStatus'); app.state.holdStatus = false
+      await refreshed
+      await page.getByTestId('installation-scope-service-radarr:movies').waitFor()
+      await page.waitForFunction(() => !document.querySelector('[data-testid="installation-refresh"]').disabled)
+      assert.equal(app.state.calls.filter(call => call.path.endsWith('/services')).length, 2)
+      assert.equal(await page.getByTestId('installation-scope-service-radarr:movies').isChecked(), true, 'Reopening retains the selected instance')
+    } finally { await browser?.close(); await app.close() }
+  })
+
+  test(`${name}: delayed service choices stay single-flight and disable repeated refresh`, { timeout: 60000 }, async () => {
+    const app = await fixture(); let browser
+    Object.assign(app.state.capabilities, { installation_backup_services: true, installation_backup_services_protocol: 1 })
+    app.state.serviceChoices = [{ id: 'radarr:movies', name: 'Movies', available: true, blocking_reasons: [] }]
+    app.state.holdServices = true
+    try {
+      browser = await browserType.launch({ headless: true }); const page = await browser.newPage(); await offline(page, app.origin); await page.goto(app.origin)
+      await page.getByTestId('installation-scope-services').waitFor()
+      assert.equal(app.state.calls.some(call => call.path.endsWith('/services')), false)
+      await page.getByTestId('installation-scope-services').check()
+      await page.getByText('Loading service backup choices…', { exact: true }).waitFor()
+      assert.equal(await page.getByTestId('installation-refresh').isEnabled(), false)
+      assert.equal(await page.getByRole('button', { name: 'Refresh service choices', exact: true }).isEnabled(), false)
+      await page.getByTestId('installation-scope').locator('input[value="installation"]').check(); await page.getByTestId('installation-scope-services').check()
+      await delay(100)
+      assert.equal(app.state.calls.filter(call => call.path.endsWith('/services')).length, 1)
+      await releaseFixture(app.state, 'finishServices')
+      await page.getByTestId('installation-scope-service-radarr:movies').check()
+      assert.equal(await page.getByTestId('installation-refresh').isEnabled(), true)
+      assert.equal(await page.getByTestId('installation-scope-service-radarr:movies').isChecked(), true)
+    } finally { await browser?.close(); await app.close() }
+  })
+
+  test(`${name}: a missing chooser endpoint does not block whole-installation review`, { timeout: 60000 }, async () => {
+    const app = await fixture(); let browser
+    Object.assign(app.state.capabilities, { installation_backup_services: true, installation_backup_services_protocol: 1 })
+    app.state.servicesMissing = true
+    try {
+      browser = await browserType.launch({ headless: true }); const page = await browser.newPage(); await offline(page, app.origin); await page.goto(app.origin)
+      await page.getByTestId('installation-scope-services').check(); await page.getByText('Service choices are unavailable.', { exact: true }).waitFor()
+      await page.getByTestId('installation-scope').locator('input[value="installation"]').check()
+      await page.getByTestId('installation-destination').getByTestId('backup-storage-selection').selectOption('archive')
+      await page.getByTestId('installation-preview').click(); await page.getByTestId('installation-review').waitFor()
+      assert.equal(app.state.calls.filter(call => call.path.endsWith('/services')).length, 1)
+    } finally { await browser?.close(); await app.close() }
+  })
 
   test(`${name}: shared service data requires explicitly selecting every declared owner`, { timeout: 60000 }, async () => {
     const app = await fixture(); let browser

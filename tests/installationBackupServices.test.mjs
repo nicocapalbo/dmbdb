@@ -82,16 +82,74 @@ test('unsupported backends receive no services request and omit scope from whole
   assert.deepEqual(f.calls.at(-1)[1], { enabled: false, destination_id: '', interval_hours: 24, keep_last: 7 })
 })
 
-test('late service inventories cannot replace a more recent set or re-enable removed capabilities', async () => {
+test('service discovery shares one in-flight request and clears ownership after settling', async () => {
   const pending = []
   const f = fixture({ services: () => new Promise(resolve => pending.push(resolve)) }); await f.controller.refresh()
   const first = f.controller.services(), second = f.controller.services()
-  pending[1]({ protocol: 1, services: choices }); await second
-  pending[0]({ protocol: 1, services: [] }); await first
+  await Promise.resolve()
+  assert.equal(pending.length, 1, 'Repeated refresh must not dispatch another inventory')
+  assert.equal(first, second)
+  assert.equal(f.state.value.servicesLoading, true)
+  pending[0]({ protocol: 1, services: choices }); await Promise.all([first, second])
   assert.equal(f.state.value.services.length, choices.length)
-  const third = f.controller.services(); f.state.value.capabilities = baseCaps
-  pending[2]({ protocol: 1, services: choices }); await third
+  assert.equal(f.state.value.servicesLoading, false)
+  const third = f.controller.services()
+  await Promise.resolve()
+  assert.equal(pending.length, 2, 'A later explicit refresh gets a new request')
+  f.state.value.capabilities = baseCaps
+  await f.controller.services()
+  pending[1]({ protocol: 1, services: choices }); await third
   assert.equal(f.state.value.services.length, 0)
+  assert.equal(f.state.value.servicesLoading, false)
+})
+
+test('a new identity waits for retired discovery then receives a fresh inventory without overlap', async () => {
+  const pending = []
+  const f = fixture({ services: () => new Promise(resolve => pending.push(resolve)) }); await f.controller.refresh()
+  const retired = f.controller.services(); await Promise.resolve()
+  f.state.value = { ...initialInstallationBackupState(), capabilities: caps, identityGeneration: f.state.value.identityGeneration + 1 }
+  const current = f.controller.services()
+  assert.equal(pending.length, 1, 'A new identity must wait for the old request to settle')
+  pending[0]({ protocol: 1, services: choices }); await retired
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(pending.length, 2, 'A retired request must not silently consume the new identity refresh')
+  assert.deepEqual(f.state.value.services, [])
+  pending[1]({ protocol: 1, services: [choices[1]] }); await current
+  assert.deepEqual(f.state.value.services.map(choice => choice.id), ['radarr:other'])
+  assert.equal(f.state.value.servicesLoading, false)
+})
+
+test('withdrawing and restoring chooser capability retires old results and honors a fresh demand', async () => {
+  let available = caps
+  const pending = []
+  const f = fixture({ capabilities: async () => available, services: () => new Promise(resolve => pending.push(resolve)) }); await f.controller.refresh()
+  const retired = f.controller.services(); await Promise.resolve()
+  available = baseCaps; await f.controller.refresh()
+  assert.equal(f.state.value.servicesLoading, false)
+  available = caps; await f.controller.refresh()
+  const current = f.controller.services()
+  assert.equal(pending.length, 1)
+  pending[0]({ protocol: 1, services: choices }); await retired
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(pending.length, 2)
+  assert.deepEqual(f.state.value.services, [])
+  pending[1]({ protocol: 1, services: [choices[0]] }); await current
+  assert.deepEqual(f.state.value.services.map(choice => choice.id), ['radarr:movies'])
+  assert.equal(f.state.value.servicesLoading, false)
+})
+
+test('failed or missing service inventory remains separate from whole-installation backup support', async () => {
+  let requests = 0
+  const f = fixture({ services: async () => { requests++; throw { response: { status: 404, data: { detail: 'Service choices are unavailable.' } } } } }); await f.controller.refresh()
+  await Promise.all([f.controller.services(), f.controller.services()])
+  assert.equal(requests, 1)
+  assert.equal(f.state.value.servicesLoading, false)
+  assert.match(f.state.value.servicesError, /Service choices are unavailable/)
+  assert.equal(f.state.value.confirmed, true)
+  assert.equal(await f.controller.preview('backup', { destination_id: 'archive', scope: 'installation', service_ids: [] }), true)
+  assert.equal(requests, 1)
+  await f.controller.services()
+  assert.equal(requests, 2, 'Failure releases the single-flight guard for a later user retry')
 })
 
 test('archive labels keep legacy whole archives distinct from exact service bundles', () => {

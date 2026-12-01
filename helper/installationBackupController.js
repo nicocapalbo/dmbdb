@@ -9,9 +9,12 @@ export const createInstallationBackupController = ({ state, repository, notify =
   let refreshing = null
   let catalogGeneration = 0
   let servicesGeneration = 0
+  let servicesRequest = null
+  let servicesRequestContext = null
   let polling = false
   let statusPolling = false
   const update = changes => { state.value = { ...state.value, ...changes } }
+  const retireServices = () => { servicesGeneration++; update({ services: [], servicesLoading: false, servicesError: '' }) }
   const observeRead = () => ({ identity: state.value.identityGeneration, job: state.value.job, status: state.value.status,
     attempt: state.value.startAttempt?.attempt_id, proof: state.value.startAttempt?.confirmed_job_id })
   const readIsCurrent = observed => observed.identity === state.value.identityGeneration && observed.job === state.value.job
@@ -217,6 +220,7 @@ export const createInstallationBackupController = ({ state, repository, notify =
         const capabilities = await repository.capabilities()
         if (!readIsCurrent(observed)) return
         update({ capabilities, resolved: true })
+        if (!installationBackupServicesSupported(capabilities)) retireServices()
         if (!installationBackupSupported(capabilities)) { update({ confirmed: false, status: null, job: null }); invalidate(); return }
         const status = protocol(await repository.status())
         if (!readIsCurrent(observed)) return
@@ -239,16 +243,37 @@ export const createInstallationBackupController = ({ state, repository, notify =
       update({ artifacts: result.artifacts.filter(item => item?.artifact_kind === 'installation_backup' && typeof item.reference === 'string' && item.reference.startsWith('dumb-backup://')) })
     } catch (error) { if (identity === state.value.identityGeneration && current === catalogGeneration) update({ catalogError: backupError(error) }) }
   }
-  const services = async () => {
-    const generation = ++servicesGeneration
+  const services = () => {
+    if (!installationBackupServicesSupported(state.value.capabilities)) {
+      retireServices()
+      return Promise.resolve()
+    }
     const identity = state.value.identityGeneration
-    if (!installationBackupServicesSupported(state.value.capabilities)) { update({ services: [], servicesLoading: false, servicesError: '' }); return }
+    if (servicesRequest) {
+      if (servicesRequestContext.identity === identity && servicesRequestContext.generation === servicesGeneration) return servicesRequest
+      update({ servicesLoading: true, servicesError: '', services: [] })
+      // A new session or restored capability waits for retired work before
+      // making its own request; never reuse that retired result or overlap it.
+      return servicesRequest.then(() => {
+        if (identity !== state.value.identityGeneration || !installationBackupServicesSupported(state.value.capabilities)) return
+        return services()
+      })
+    }
+    const generation = ++servicesGeneration
     update({ servicesLoading: true, servicesError: '', services: [] })
-    try {
-      const choices = backupServiceChoices(await repository.services())
-      if (identity === state.value.identityGeneration && generation === servicesGeneration && installationBackupServicesSupported(state.value.capabilities)) update({ services: choices })
-    } catch (error) { if (identity === state.value.identityGeneration && generation === servicesGeneration) update({ servicesError: backupError(error) }) }
-    finally { if (identity === state.value.identityGeneration && generation === servicesGeneration) update({ servicesLoading: false }) }
+    const request = Promise.resolve().then(async () => {
+      try {
+        const choices = backupServiceChoices(await repository.services())
+        if (identity === state.value.identityGeneration && generation === servicesGeneration && installationBackupServicesSupported(state.value.capabilities)) update({ services: choices })
+      } catch (error) { if (identity === state.value.identityGeneration && generation === servicesGeneration) update({ servicesError: backupError(error) }) }
+      finally {
+        if (identity === state.value.identityGeneration && generation === servicesGeneration) update({ servicesLoading: false })
+        if (servicesRequest === request) { servicesRequest = null; servicesRequestContext = null }
+      }
+    })
+    servicesRequest = request
+    servicesRequestContext = { identity, generation }
+    return request
   }
   const selectionFields = payload => {
     const result = backupScopeFields(state.value.capabilities, payload.scope, payload.service_ids)

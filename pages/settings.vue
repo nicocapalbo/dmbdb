@@ -1166,8 +1166,8 @@ onMounted(() => {
       </div>
     </div>
 
-    <SettingsSection section-id="backups" title="Backups and restore" description="Manage backup destinations, review installation coverage, schedule backups and restore retained archives.">
-      <InstallationBackupPanel />
+    <SettingsSection v-slot="{ open }" section-id="backups" title="Backups and restore" description="Manage backup destinations, review installation coverage, schedule backups and restore retained archives." lazy>
+      <InstallationBackupPanel :enabled="open" />
     </SettingsSection>
 
     <SettingsSection section-id="support" title="Support">
