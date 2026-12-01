@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.92.1](https://github.com/nicocapalbo/dmbdb/compare/v1.92.0...v1.92.1) (2026-12-01)
+
+
+### 🐛 Bug Fixes
+
+* **backups:** defer service discovery and share in-flight requests ([fc7c7f5](https://github.com/nicocapalbo/dmbdb/commit/fc7c7f5e883d906234bff9760bb29faa5e0d7f59))
+
+
+### 🤡 Other Changes
+
+* **dev:** track next release 1.92.1 ([eb80c7f](https://github.com/nicocapalbo/dmbdb/commit/eb80c7f68a962c4c954997f2a6574178fdeddd50))
+* **dev:** track next release 1.92.1 ([6827454](https://github.com/nicocapalbo/dmbdb/commit/68274546b6f9aa2dd5672a66e7b476418cc8bb91))
+
 ## [1.92.0](https://github.com/nicocapalbo/dmbdb/compare/v1.91.0...v1.92.0) (2026-11-30)
 
 
