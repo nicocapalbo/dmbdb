@@ -1,6 +1,8 @@
 <script setup>
 import { computed, onMounted, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { useSetupArrangementsStore } from '~/stores/setupArrangements.js'
+import { useSetupChecklistVisibilityStore } from '~/stores/setupChecklistVisibility.js'
+import { setupChecklistDismissed, setupChecklistRunId } from '~/helper/setupChecklistVisibility.js'
 import { initialInstallationBackupActivity } from '~/helper/installationBackupActivity.js'
 import SetupChecklist from '~/components/SetupChecklist.vue'
 import SetupActionForm from '~/components/SetupActionForm.vue'
@@ -11,10 +13,15 @@ import { editableSetupChoices, setupRunStatusLabel, setupActionFields, setupLook
 const props = defineProps({ serviceKey: { type: String, default: '' }, instanceKey: { type: String, default: '' }, processName: { type: String, default: '' }, always: Boolean, guidedEntry: Boolean, startGuided: Boolean, checklistInitially: Boolean, walkthroughHandoff: Boolean })
 const emit = defineEmits(['walkthrough'])
 const setup = useSetupArrangementsStore()
+const visibility = useSetupChecklistVisibilityStore()
 const backupActivity = useState('installationBackupActivity', initialInstallationBackupActivity)
 const knownInstallationHold = computed(() => setupInstallationHoldReason(backupActivity.value))
 const installationPaused = computed(() => Boolean(knownInstallationHold.value || setup.installationHold))
 const installationHoldMessage = computed(() => setupInstallationHoldText(knownInstallationHold.value || setup.installationHold))
+const explicitEntry = computed(() => props.always || props.guidedEntry || props.startGuided || props.checklistInitially)
+const protectedStatus = computed(() => setup.running || Boolean(setup.actionBusy) || installationPaused.value || Boolean(setup.error) || setup.lookupState === 'unavailable')
+const dismissed = computed(() => !explicitEntry.value && !protectedStatus.value && setupChecklistDismissed(visibility.preference, setup.run))
+const canDismiss = computed(() => !explicitEntry.value && !protectedStatus.value && !setup.loading && Boolean(setupChecklistRunId(setup.run)))
 const resource = computed(() => props.processName ? (setup.run?.services || []).find(service => service.process_name === props.processName) : null)
 const resolvedServiceKey = computed(() => resource.value?.service_key || props.serviceKey)
 const resolvedInstanceKey = computed(() => resource.value?.instance_key || props.instanceKey)
@@ -69,6 +76,7 @@ watch(() => setup.run?.run_id, () => { draft.value = editableSetupChoices(setup.
 let timer
 let disposed = false
 let mounted = false
+let stopVisibilityListener
 function scheduleRefresh() {
   clearTimeout(timer)
   if (knownInstallationHold.value) return
@@ -85,7 +93,7 @@ async function refresh(latest = false) {
   await setup.refresh({ latest: latest === true })
   scheduleRefresh()
 }
-onMounted(() => { mounted = true; refresh() })
+onMounted(() => { mounted = true; visibility.load(); stopVisibilityListener = visibility.listen(); refresh() })
 watch(knownInstallationHold, (current, previous) => {
   if (!mounted || disposed) return
   clearTimeout(timer)
@@ -93,7 +101,7 @@ watch(knownInstallationHold, (current, previous) => {
   else if (previous) refresh()
 })
 watch(() => [setup.run?.run_id, setup.run?.status, setup.run?.next_retry_at, setup.run?.cancel_requested, setup.lookupState, setup.loading], scheduleRefresh)
-onBeforeUnmount(() => { disposed = true; clearTimeout(timer); draft.value = {} })
+onBeforeUnmount(() => { disposed = true; clearTimeout(timer); stopVisibilityListener?.(); draft.value = {} })
 const actionFields = action => setupActionFields(action, fields.value)
 async function operate({ action, operation, values: suppliedValues }) {
   if (installationPaused.value) return
@@ -109,7 +117,7 @@ async function operate({ action, operation, values: suppliedValues }) {
 </script>
 
 <template>
-  <section v-if="setup.supported !== false && (setup.run || setup.error || installationPaused || always)" class="rounded-xl border border-cyan-700 bg-gray-800 p-5 text-white space-y-4" data-setup-status>
+  <section v-if="!dismissed && setup.supported !== false && (setup.run || setup.error || installationPaused || always)" class="rounded-xl border border-cyan-700 bg-gray-800 p-5 text-white space-y-4" data-setup-status>
     <div class="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
       <h2 class="w-full min-w-0 text-xl font-semibold sm:w-auto sm:flex-1">
         <button type="button" class="flex w-full items-center justify-start gap-3 rounded text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300" :aria-expanded="panelOpen" :aria-controls="panelBodyId" data-setup-toggle @click="panelOpen = !panelOpen">
@@ -119,7 +127,9 @@ async function operate({ action, operation, values: suppliedValues }) {
         </button>
       </h2>
       <span v-if="setup.run" class="text-sm text-gray-200" role="status">{{ setupRunStatusLabel(setup.run.status) }}</span>
+      <button v-if="canDismiss" type="button" class="shrink-0 rounded border border-slate-500 px-3 py-2 text-sm" title="Hide this saved checklist in this browser. Reopen it in Settings → Onboarding." data-setup-dismiss @click="visibility.dismiss(setup.run)">Don't show again on this browser</button>
     </div>
+    <p v-if="visibility.error" role="alert" class="text-sm text-amber-200">{{ visibility.error }}</p>
     <p v-if="setup.run" class="flex flex-wrap gap-x-3 gap-y-1 text-sm text-gray-200" data-setup-summary>
       <span>
       <template v-if="summary.remaining">{{ summary.required }} required · {{ summary.optional }} optional {{ summary.remaining === 1 ? 'task needs' : 'tasks need' }} attention.</template>
@@ -129,6 +139,7 @@ async function operate({ action, operation, values: suppliedValues }) {
       <span v-if="summary.verified">{{ summary.verified }} checked.</span>
       <span v-if="summary.manual">{{ summary.manual }} confirmed by you.</span>
     </p>
+    <p v-if="canDismiss" class="text-xs text-gray-300">Reopen this checklist in Settings → Onboarding.</p>
     <div v-if="installationPaused" class="space-y-2 rounded-lg border border-cyan-700 bg-gray-900 p-3" role="status" data-setup-installation-hold>
       <p>{{ installationHoldMessage }}</p>
       <NuxtLink to="/settings#backups" class="text-cyan-200 underline">Open Backup and restore for status</NuxtLink>

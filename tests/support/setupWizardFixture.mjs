@@ -36,8 +36,8 @@ export default () => ({
       return plan
     },
     async startSetupRun(payload) { record('start', payload); return run() },
-    async getSetupRun(id) { record('get', id); return run() },
-    async getLatestSetupRun() { record('latest'); return run() },
+    async getSetupRun(id) { record('get', id); if (input.setupReadDelay) await new Promise(resolve => setTimeout(resolve, input.setupReadDelay)); return run() },
+    async getLatestSetupRun() { record('latest'); if (input.setupReadDelay) await new Promise(resolve => setTimeout(resolve, input.setupReadDelay)); return run() },
     async applySetupAction(id, action, values) {
       record('action', { id, action, values })
       if (values.operation === 'preview' && input.actionPreviews?.[action]) {
@@ -69,6 +69,7 @@ import { useOnboardingStore } from './stores/onboarding.js'
 import { useSetupArrangementsStore } from './stores/setupArrangements.js'
 import Wizard from './pages/onboarding.vue'
 import StatusPanel from './components/SetupStatusPanel.vue'
+import ChecklistPreferences from './components/SetupChecklistPreferences.vue'
 import ConnectionsPage from './pages/setup-connections.vue'
 import Major from './components/InfiniDyskV2Panel.vue'
 import { initialInfiniDyskV2State } from './helper/infinidyskV2Controller.js'
@@ -93,22 +94,27 @@ store.$patch({
   arrangementValues: structuredClone(input.arrangementValues || {}),
 })
 const app = createApp({ render: () => h('div', [
-  location.hash.startsWith('#service:') ? h(StatusPanel, { processName: decodeURIComponent(location.hash.slice(9)) }) : h(location.hash === '#status' ? StatusPanel : location.hash === '#walkthrough' ? ConnectionsPage : Wizard),
+  location.hash === '#preferences' ? h(ChecklistPreferences) : location.hash.startsWith('#service:') ? h(StatusPanel, { processName: decodeURIComponent(location.hash.slice(9)) }) : h(location.hash === '#status' ? StatusPanel : location.hash === '#walkthrough' ? ConnectionsPage : Wizard),
   h(Major, { open: nativeState.value.majorOpen, onClose: () => { nativeState.value = { ...nativeState.value, majorOpen: false } } }),
 ]) })
 app.use(pinia)
 app.component('NuxtLink', { props: ['to'], setup: (props, { attrs, slots }) => () => h('a', { ...attrs, href: props.to, onClick: event => { if (attrs.target !== '_blank') { event.preventDefault(); globalThis.navigateTo(props.to) } } }, slots.default?.()) })
 app.mount('#app')
+const snapshotStorage = () => { try { return { ...localStorage } } catch { return {} } }
 globalThis.setupWizard = {
   snapshot: () => ({
     step: store.currentWizardStep, reviewStep: store.reviewStep, logsStep: store.logsStep,
     payload: store.reviewPayload, run: setup.run,
     plan: setup.plan, loading: setup.loading, choices: store.arrangementValues, guide: store.arrangementGuideState, guideReady: store.arrangementGuideReady,
-    requests: globalThis.__setupWizardRequests, storage: { ...localStorage }, navigation: globalThis.__setupNavigation, needsOnboarding: store.needsOnboarding,
+    requests: globalThis.__setupWizardRequests, storage: snapshotStorage(), navigation: globalThis.__setupNavigation, needsOnboarding: store.needsOnboarding,
     native: states.get('infinidysk-v2-workflows-v1')?.value,
   }),
   jump: id => { store.step = store.wizardSteps.findIndex(step => step.id === id) + 1 },
   setNativeJob: job => { nativeState.value = { ...nativeState.value, majorJob: job } },
+  refreshSetup: () => setup.refresh(),
+  setSetupBusy: value => { setup.actionBusy = value },
+  setSetupError: value => { setup.error = value },
+  setSetupHold: value => { setup.installationHold = value },
 }
 addEventListener('pagehide', () => app.unmount(), { once: true })
 `

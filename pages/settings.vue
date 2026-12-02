@@ -11,6 +11,7 @@ import { formatTimestamp } from '~/helper/formatTimestamp.js'
 import AboutServiceVersion from '~/components/AboutServiceVersion.vue'
 import InstallationBackupPanel from '~/components/InstallationBackupPanel.vue'
 import SettingsUtilitiesPanel from '~/components/SettingsUtilitiesPanel.vue'
+import SetupChecklistPreferences from '~/components/SetupChecklistPreferences.vue'
 import MediaProtectionPanel from '~/components/MediaProtectionPanel.vue'
 import { settingsUtilityHref } from '~/helper/settingsUtilities.js'
 import {
@@ -652,14 +653,19 @@ onMounted(() => {
       section-id="onboarding"
       title="Onboarding"
       description="Run guided setup again to review or change the services in this deployment."
+      lazy
     >
-      <div class="px-2">
+      <div class="px-2 space-y-4">
         <button
           class="px-4 py-2 bg-blue-600 hover:bg-blue-500 rounded text-white font-medium"
           @click="goToOnboarding"
         >
           Launch Onboarding
         </button>
+        <div v-if="settingsCapabilities?.setup_arrangements === true" class="border-t border-slate-700 pt-4">
+          <h3 class="mb-2 font-semibold">Saved setup checklist</h3>
+          <SetupChecklistPreferences />
+        </div>
       </div>
     </SettingsSection>
 
