@@ -8,6 +8,7 @@ import { stripUiProxyCookies } from '../utils/proxyCookies.js';
 import { resolveTraefikTarget } from '../utils/traefikTarget.js';
 import { contextualizeEmbeddedRequest } from '../utils/embeddedRequestContext.js';
 import { prepareInfiniDyskV2Request } from '../utils/infinidyskV2Embedded.js';
+import { isSiloService, lookupSiloServiceType, prepareSiloRequest } from '../utils/siloEmbedded.js';
 
 // Helper to extract cookie value
 const getCookieValue = (req: any, cookieName: string): string | null => {
@@ -70,6 +71,7 @@ export default defineNitroPlugin(async (nitroApp) => {
     if (serviceTypeMap[serviceName]) {
       return serviceTypeMap[serviceName];
     }
+    if (['silo', 'silo_server'].includes(normalized || '')) return 'silo';
     // Fallback: check if the service name itself is a known type
     if (
       normalized &&
@@ -113,7 +115,7 @@ export default defineNitroPlugin(async (nitroApp) => {
       console.log('[WebSocket Plugin] Attaching upgrade handler to server');
       (server as any).__wsHandlerAttached = true;
 
-      server.on('upgrade', (req: any, socket: any, head: any) => {
+      server.on('upgrade', async (req: any, socket: any, head: any) => {
         prepareInfiniDyskV2Request(req);
         const context = contextualizeEmbeddedRequest(req);
         delete req.headers['x-dumb-ui-service'];
@@ -129,6 +131,7 @@ export default defineNitroPlugin(async (nitroApp) => {
         // Handle DUMB's registered WebSocket endpoints first without claiming
         // InfiniDysk's root /ws endpoint.
         if (isDumbWebSocketPath(url)) {
+          prepareSiloRequest(req);
           console.log('[DUMB WebSocket] Routing to DUMB API:', logUrl);
           (dumbWsProxy as any).upgrade(req, socket, head);
           return;
@@ -137,7 +140,13 @@ export default defineNitroPlugin(async (nitroApp) => {
         // Handle UI service WebSockets that already have /ui/ prefix
         if (url.startsWith('/ui/')) {
           const serviceFromUrl = url.match(/^\/ui\/([^/?]+)/)?.[1] || null;
+          if (serviceFromUrl && !getServiceType(serviceFromUrl)) {
+            try {
+              if (await lookupSiloServiceType(apiUrl, serviceFromUrl, fetch) === 'silo') serviceTypeMap[serviceFromUrl] = 'silo';
+            } catch { socket.destroy(); return; }
+          }
           stripUiProxyCookies(req, serviceFromUrl, getServiceType(serviceFromUrl));
+          prepareSiloRequest(req, isSiloService(serviceFromUrl, getServiceType(serviceFromUrl)) ? serviceFromUrl : null);
           console.log('[UI WebSocket] Routing to Traefik:', logUrl);
           (uiWsProxy as any).upgrade(req, socket, head);
           return;

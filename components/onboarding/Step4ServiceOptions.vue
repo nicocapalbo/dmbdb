@@ -208,6 +208,7 @@ const isRivenFrontend = computed(() => serviceKey.value === 'riven_frontend')
 const rivenFrontendOrigin = ref('')
 const isCloudflared = computed(() => serviceKey.value === 'cloudflared')
 const isMediaStorm = computed(() => serviceKey.value === 'mediastorm')
+const isSilo = computed(() => serviceKey.value === 'silo')
 const isAioStreams = computed(() => serviceKey.value === 'aiostreams')
 const aioStreamsBaseUrlValidation = computed(() => (
   validateAioStreamsBaseUrl(metadata.value.base_url)
@@ -518,6 +519,13 @@ const mountTypeOptions = [
           Enable it to select a release such as <code class="text-blue-200">1.5.0</code>, a dated GitHub release,
           a full commit SHA, or an immutable <code class="text-blue-200">sha256:</code> digest. Pinned installs do not
           auto-update until you change or disable the pin.
+        </div>
+
+        <div v-if="isSilo" class="mb-4 rounded-md border border-blue-500/40 bg-blue-900/20 p-3 text-sm text-blue-100">
+          <strong>Silo Server:</strong> the native web UI and optional client compatibility interfaces use separate
+          ports. Expose only the interfaces you enable. Keep its configuration and PostgreSQL data on persistent
+          storage, then complete account and library setup in Silo. Use a branch or an exact source commit while
+          upstream has no published release.
         </div>
 
         <div v-if="isAioStreams" class="mb-4 rounded-md border border-cyan-400/40 bg-cyan-900/20 p-3 text-sm text-cyan-100">

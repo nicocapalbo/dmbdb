@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import useService from '~/services/useService.js'
+import { mediaProtectionIncidentErrors } from '~/helper/mediaProtection.js'
 
 const props = defineProps({
   processName: { type: String, required: true },
@@ -42,7 +43,8 @@ const plexDraft = reactive({
 })
 
 const normalizedKey = computed(() => String(props.serviceKey || '').toLowerCase().replace(/[^a-z0-9]/g, ''))
-const needsDedicatedApiKey = computed(() => ['jellyfin', 'emby'].includes(normalizedKey.value))
+const needsDedicatedApiKey = computed(() => ['jellyfin', 'emby', 'silo'].includes(normalizedKey.value))
+const apiKeyServiceName = computed(() => ({ emby: 'Emby', jellyfin: 'Jellyfin', silo: 'Silo' }[normalizedKey.value] || props.processName))
 const setupRequired = computed(() => needsDedicatedApiKey.value && !policy.api_key_configured)
 const docsUrl = 'https://dumbarr.com/features/media-library-protection/'
 
@@ -158,7 +160,12 @@ onMounted(load)
       <div v-if="loading" class="p-5 text-sm text-slate-400">Loading protection settings…</div>
       <div v-else class="space-y-5 p-5">
         <div v-if="setupRequired" class="rounded border border-amber-500/40 bg-amber-950/30 p-3 text-sm text-amber-100">
-          <strong>Setup required:</strong> supply a dedicated {{ normalizedKey === 'emby' ? 'Emby' : 'Jellyfin' }} API key so DUMB can inspect sessions, pause scans, and restore library monitoring. Until then, activity is treated as unknown and safe unattended maintenance is deferred.
+          <strong>Setup required:</strong> supply a dedicated {{ apiKeyServiceName }} API key so DUMB can inspect activity and guard library maintenance. Until then, activity is treated as unknown and safe unattended maintenance is deferred.
+        </div>
+        <div v-if="normalizedKey === 'silo'" class="rounded border border-sky-500/40 bg-sky-950/30 p-3 text-sm text-sky-100">
+          In Silo, disable <code>scanner.empty_trash_after_scan</code> and restart Silo before using protection.
+          Keep autoscan disabled; DUMB reports a guard error if Silo's scan settings cannot be safely preserved.
+          Use a dedicated native application API key, separate from any client compatibility credentials.
         </div>
 
         <section class="space-y-3 rounded border border-slate-700 bg-slate-800/30 p-4">
@@ -178,7 +185,7 @@ onMounted(load)
 
           <div v-if="needsDedicatedApiKey" class="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
             <label class="space-y-1">
-              <span class="text-xs text-slate-400">Dedicated {{ normalizedKey === 'emby' ? 'Emby' : 'Jellyfin' }} API key</span>
+              <span class="text-xs text-slate-400">Dedicated {{ apiKeyServiceName }} API key</span>
               <input v-model="apiKeyDraft" type="password" autocomplete="new-password" class="w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-sm" :placeholder="policy.api_key_configured ? 'Configured — leave blank to keep' : 'Paste API key'" />
             </label>
             <label v-if="policy.api_key_configured" class="flex items-center gap-2 pb-2 text-xs text-rose-200">
@@ -221,6 +228,7 @@ onMounted(load)
           <h3 class="font-medium text-amber-100">Active protection</h3>
           <div v-for="incident in incidents" :key="incident.id" class="text-xs text-slate-300">
             {{ incident.target_process }} · {{ incident.action }} · {{ incident.status }}
+            <p v-for="detail in mediaProtectionIncidentErrors(incident, processName)" :key="detail" class="mt-1 text-rose-200">{{ detail }}</p>
           </div>
         </section>
 

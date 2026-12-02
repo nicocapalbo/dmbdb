@@ -16,6 +16,7 @@ import { resolveTraefikTarget } from '../utils/traefikTarget.js';
 import { contextualizeEmbeddedRequest, embeddedRequestContext, normalizeEmbeddedService } from '../utils/embeddedRequestContext.js';
 import { injectEmbeddedBrowserAdapter } from '../utils/embeddedBrowserAdapter.js';
 import { injectEmbeddedServiceWorkerAdapter } from '../utils/embeddedServiceWorkerAdapter.js';
+import { isSiloService, lookupSiloServiceType, prepareSiloRequest, siloResponseCookies, isSiloExternalLoginRedirect, siloDocumentPolicy, injectSiloDocument } from '../utils/siloEmbedded.js';
 import {
   nativeInfiniDyskUi,
   legacyInfiniDyskUi,
@@ -280,6 +281,7 @@ const getServiceType = (serviceName) => {
   if (serviceTypeMap[serviceName]) {
     return serviceTypeMap[serviceName];
   }
+  if (['silo', 'silo_server'].includes(normalized)) return 'silo';
   // Fallback: check if the service name itself is a known type
   if (
     ARR_API_SERVICES.has(normalized) ||
@@ -357,6 +359,22 @@ const loadServiceTypeMap = async (apiUrl, event) => {
     console.warn('[Service Type Map] Error loading:', error.message);
     serviceTypeMapLoaded = true; // Mark as loaded to avoid repeated attempts
   }
+};
+
+// A background worker or iframe cannot borrow the dashboard bearer from its
+// parent's browser storage. Resolve a renamed Silo using the public, bounded
+// identity endpoint before choosing a credential/storage adapter.
+const loadUnknownEmbeddedServiceType = async (apiUrl, service) => {
+  const normalized = normalizeEmbeddedService(service);
+  if (!normalized || getServiceType(normalized)) return;
+  if (await lookupSiloServiceType(apiUrl, normalized, fetch) === 'silo') serviceTypeMap[normalized] = 'silo';
+};
+
+const rejectUnknownEmbeddedService = (res) => {
+  res.statusCode = 503;
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.end('Embedded service routing cannot be confirmed. Retry after the DUMB API is available, or use the direct application address.');
 };
 
 const loadLegacyInfiniDyskUiRouting = async (apiUrl, service) => {
@@ -618,6 +636,7 @@ export default defineEventHandler(async (event) => {
       on: { proxyReq(proxyReq, req) {
         const filtered = { headers: { cookie: req.headers.cookie || '' } };
         prepareInfiniDyskV2Request(filtered);
+        prepareSiloRequest(filtered);
         proxyReq.removeHeader('cookie');
         if (filtered.headers.cookie) proxyReq.setHeader('cookie', filtered.headers.cookie);
       } },
@@ -660,6 +679,18 @@ export default defineEventHandler(async (event) => {
           // Both response interceptors and the streaming path must copy the
           // bounded scope and purpose-aware cache metadata.
           proxyRes.headers = headers;
+          const siloService = res.dumbSiloService;
+          if (siloService) {
+            const cookies = siloResponseCookies(headers['set-cookie'], siloService);
+            delete headers['set-cookie'];
+            if (cookies.length) headers['set-cookie'] = cookies;
+            if (String(headers['content-type'] || '').includes('text/html')) {
+              const policy = siloDocumentPolicy(headers);
+              headers = policy.headers;
+              res.dumbSiloNonce = policy.nonce;
+            }
+            proxyRes.headers = headers;
+          }
           const nativeService = res.dumbInfiniDyskV2Service;
           if (nativeService) {
             const cookies = infiniDyskV2ResponseCookies(headers['set-cookie'], nativeService);
@@ -684,7 +715,7 @@ export default defineEventHandler(async (event) => {
                 response.setHeader('Cache-Control', 'no-store');
                 response.setHeader('Referrer-Policy', 'same-origin');
                 response.setHeader('X-Content-Type-Options', 'nosniff');
-                return injectEmbeddedServiceWorkerAdapter(buffer.toString('utf8'), responseWorkerContext.service);
+                return injectEmbeddedServiceWorkerAdapter(buffer.toString('utf8'), responseWorkerContext.service, { isolateClients: Boolean(siloService) });
               })(proxyRes, req, res);
               return;
             }
@@ -718,7 +749,7 @@ export default defineEventHandler(async (event) => {
 
           if (location) {
             const original = Array.isArray(location) ? location[0] : location;
-            const preserveExternalRedirect = Boolean(nativeService && isInfiniDyskV2ExternalLoginRedirect(original, requestPathname)) || shouldPreserveExternalServiceRedirect({
+            const preserveExternalRedirect = Boolean(siloService && isSiloExternalLoginRedirect(original, requestPathname)) || Boolean(nativeService && isInfiniDyskV2ExternalLoginRedirect(original, requestPathname)) || shouldPreserveExternalServiceRedirect({
               location: original,
               serviceName: serviceFromUrl,
               serviceType,
@@ -765,7 +796,7 @@ export default defineEventHandler(async (event) => {
               response.removeHeader('last-modified');
               response.setHeader('Cache-Control', 'no-store');
               response.setHeader('Referrer-Policy', 'same-origin');
-              return nativeService
+              return siloService ? injectSiloDocument(buffer.toString('utf8'), siloService, response.dumbSiloNonce) : nativeService
                 ? injectInfiniDyskV2Document(buffer.toString('utf8'), nativeService, response.dumbInfiniDyskV2Nonce)
                 : injectEmbeddedBrowserAdapter(buffer.toString('utf8'), serviceFromUrl);
             })(proxyRes, req, res);
@@ -802,8 +833,14 @@ export default defineEventHandler(async (event) => {
     // browser retained a validator from an older, unadapted worker response.
     delete event.node.req.headers['if-none-match'];
     delete event.node.req.headers['if-modified-since'];
+    try { await loadUnknownEmbeddedServiceType(apiUrl, workerContext.service); }
+    catch { rejectUnknownEmbeddedService(event.node.res); return; }
     stripUiProxyCookies(event.node.req, workerContext.service, getServiceType(workerContext.service));
     prepareInfiniDyskV2Request(event.node.req);
+    if (isSiloService(workerContext.service, getServiceType(workerContext.service))) {
+      event.node.res.dumbSiloService = workerContext.service;
+      prepareSiloRequest(event.node.req, workerContext.service);
+    } else prepareSiloRequest(event.node.req);
     return new Promise((resolve, reject) => {
       uiServiceProxy(event.node.req, event.node.res, (error) => error ? reject(error) : resolve());
     });
@@ -1537,6 +1574,8 @@ export default defineEventHandler(async (event) => {
       const serviceFromUrl = getServiceFromRequestUrl(reqUrl);
       const accept = event.node.req.headers.accept || '';
       console.log('[UI Service Request]:', reqUrl.split('?')[0], 'Service:', serviceFromUrl, 'Accept:', accept);
+      try { await loadUnknownEmbeddedServiceType(apiUrl, serviceFromUrl); }
+      catch { rejectUnknownEmbeddedService(event.node.res); return; }
 
       if (['infinidysk', 'nzbdav'].includes(getServiceType(serviceFromUrl))) {
         const { inventory, missingRoutingEndpoint } = await loadInfiniDyskUiRouting(apiUrl, serviceFromUrl);
@@ -1565,7 +1604,16 @@ export default defineEventHandler(async (event) => {
           });
         }
       }
+      if (isSiloService(serviceFromUrl, getServiceType(serviceFromUrl))) {
+        event.node.res.dumbSiloService = serviceFromUrl;
+        prepareInfiniDyskV2Request(event.node.req);
+        prepareSiloRequest(event.node.req, serviceFromUrl);
+        return new Promise((resolve, reject) => {
+          uiServiceProxy(event.node.req, event.node.res, error => error ? reject(error) : resolve());
+        });
+      }
       prepareInfiniDyskV2Request(event.node.req);
+      prepareSiloRequest(event.node.req);
 
       // Add X-Forwarded-Ssl header for Tautulli HTTPS detection
       // If request came via HTTPS (has X-Forwarded-Proto: https), add X-Forwarded-Ssl: on

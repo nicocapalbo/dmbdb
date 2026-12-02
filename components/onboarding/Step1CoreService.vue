@@ -30,7 +30,7 @@ const guided = reactive({
   useArrs: true,
   combineArrs: true,
   orchestrator: 'cli', // riven | cli | both
-  mediaServer: 'plex', // plex | jellyfin | emby | external | none
+  mediaServer: 'plex', // plex | jellyfin | emby | silo | external | none
   useSeerr: true,
   useNeutarr: false,
   useProfilarr: true,
@@ -126,6 +126,7 @@ const onboardingCoreKeys = new Set([
   'plex',
   'jellyfin',
   'emby',
+  'silo',
   'cli_debrid',
   'decypharr',
   'infinidysk',
@@ -177,7 +178,7 @@ async function applyGuidedSelection() {
     const defName = defaultArrInstanceName(svc)
     return defName ? [defName] : ['']
   }
-  const mediaKeys = { plex: 'plex', jellyfin: 'jellyfin', emby: 'emby' }
+  const mediaKeys = { plex: 'plex', jellyfin: 'jellyfin', emby: 'emby', silo: 'silo' }
 
   if (guided.stack === 'debrid' || guided.stack === 'both') {
     if (guided.useArrs) add(decypharrKey)
@@ -599,6 +600,10 @@ watch(instanceNameBlocked, (v) => { store._instanceNameBlocked = v }, { immediat
                       <input type="radio" value="emby" v-model="guided.mediaServer" />
                       <span>Emby</span>
                     </label>
+                    <label v-if="coreKeySet.has('silo')" class="flex items-center gap-2 bg-gray-700 rounded-md px-3 py-2" title="Use Silo Server as the media server.">
+                      <input type="radio" value="silo" v-model="guided.mediaServer" />
+                      <span>Silo Server</span>
+                    </label>
                     <label class="flex items-center gap-2 bg-gray-700 rounded-md px-3 py-2" title="Connect an existing media server outside this container.">
                       <input type="radio" value="external" v-model="guided.mediaServer" />
                       <span>External server</span>
@@ -608,6 +613,10 @@ watch(instanceNameBlocked, (v) => { store._instanceNameBlocked = v }, { immediat
                       <span>No media server</span>
                     </label>
                   </div>
+                  <p v-if="guided.mediaServer === 'silo'" class="mt-2 text-xs text-gray-300">
+                    Complete Silo's first account and library setup in its web UI. Connections to other apps use
+                    only the compatibility interfaces those apps support; native Silo access uses its own API.
+                  </p>
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">

@@ -29,6 +29,7 @@ export const SERVICE_KEY = {
   RIVEN_BE: "riven_backend",
   RIVEN_FE: "riven_frontend",
   SEERR: "seerr",
+  SILO: "silo",
   SONARR: "sonarr",
   TAUTULLI: "tautulli",
   TRAEFIK: "traefik",

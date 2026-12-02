@@ -17,6 +17,7 @@ const createHarness = async ({ upstreamHeaders = {}, status = 200, body = '/* up
   const { handler, errors } = await loadProxyHarness({
     apiUrl: 'http://api.invalid', traefikUrl: 'http://traefik.invalid',
     fetchImpl: async (url) => {
+      if (url.includes('/config/embedded-ui-routing/')) return new Response('', { status: 404 })
       if (!url.endsWith('/config/service-ui-map')) return new Response(body, { status, headers: { 'content-type': 'application/javascript', ...upstreamHeaders } })
       mappings++
       return new Response(JSON.stringify({ jellyfin: 'jellyfin', seerr: 'seerr', infinidysk: 'infinidysk' }), {

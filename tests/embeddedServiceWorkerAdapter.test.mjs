@@ -111,3 +111,30 @@ test('worker imports cannot install duplicate adapters or reinterpret invalid se
   const source = 'original source'
   assert.equal(injectEmbeddedServiceWorkerAdapter(source, '<script>'), source)
 })
+
+test('Silo worker notification clients and images stay within their own embedded application', async () => {
+  const navigations = []
+  const windows = []
+  const notifications = []
+  const clients = [
+    { url: 'https://example.test/services/silo_server', navigate: value => navigations.push(value) },
+    { url: 'https://example.test/home?__dumb_ui=silo_server', navigate: value => navigations.push(value) },
+    { url: 'https://example.test/home?__dumb_ui=other', navigate: value => navigations.push(value) },
+  ]
+  const worker = vm.createContext({ location: new URL('https://example.test/ui/silo_server/sw.js'), URL, URLSearchParams, Request, Headers,
+    fetch() {}, clients: { matchAll: async () => clients, get: async index => clients[index], openWindow: value => windows.push(value) },
+    registration: { showNotification: (title, options) => notifications.push({ title, options }) },
+  })
+  vm.runInContext(injectEmbeddedServiceWorkerAdapter('', 'silo_server', { isolateClients: true }), worker)
+  const owned = await worker.clients.matchAll({ includeUncontrolled: true })
+  assert.equal(owned.length, 1)
+  await owned[0].navigate('/notifications')
+  assert.equal(navigations[0], 'https://example.test/ui/silo_server/notifications?__dumb_ui=silo_server')
+  assert.equal(await worker.clients.get(0), undefined)
+  await worker.clients.openWindow('/notifications')
+  assert.equal(windows[0], 'https://example.test/ui/silo_server/notifications?__dumb_ui=silo_server')
+  assert.throws(() => worker.clients.openWindow('/ui/other/notifications'), /within its service/)
+  await worker.registration.showNotification('Silo', { icon: '/web-app-icon-192.png', badge: '/web-app-icon-192.png' })
+  assert.equal(notifications[0].options.icon, 'https://example.test/ui/silo_server/web-app-icon-192.png')
+  assert.equal(notifications[0].options.badge, 'https://example.test/ui/silo_server/web-app-icon-192.png')
+})

@@ -74,6 +74,7 @@ const coreCatalog = [
   metadata('prowlarr', 'Prowlarr', true),
   metadata('profilarr', 'Profilarr', true),
   metadata('plex', 'Plex Media Server'),
+  metadata('silo', 'Silo Server'),
   metadata('neutarr', 'NeutArr', true),
   metadata('lidarr', 'Lidarr', true),
   metadata('jellyfin', 'Jellyfin Media Server'),
@@ -385,6 +386,12 @@ for (const [name, browserType] of [['chromium', chromium], ['firefox', firefox]]
       await page.waitForFunction(() => window.onboardingFixture.snapshot().guidedApplied === false)
       assert.equal((await snapshot(page)).guidedWorkflowIntent, null)
       assert.ok((await snapshot(page)).coreServices.some(service => service.name === 'jellyfin'))
+      await page.getByRole('radio', { name: 'Silo Server', exact: true }).check()
+      await page.getByRole('button', { name: 'Apply recommendations', exact: true }).click()
+      await page.waitForFunction(() => window.onboardingFixture.snapshot().coreServices.some(service => service.name === 'silo'))
+      const silo = await snapshot(page)
+      assert.equal(silo.guidedWorkflowIntent.mediaServer, 'silo')
+      assert.equal(silo.coreServices.some(service => ['plex', 'jellyfin', 'emby'].includes(service.name)), false)
     } finally {
       await browser.close()
     }

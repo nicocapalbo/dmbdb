@@ -3,7 +3,7 @@ import { normalizeEmbeddedService } from './embeddedRequestContext.js'
 // Serialized into the worker realm; no document/window or server imports exist
 // there. Scope limits controlled clients, while these hooks preserve the owner
 // of root requests and notification destinations made by the worker itself.
-export function installEmbeddedServiceWorkerAdapter(service) {
+export function installEmbeddedServiceWorkerAdapter(service, isolateClients = false) {
   const worker = globalThis
   if (worker.__dumbEmbeddedWorker) return
   Object.defineProperty(worker, '__dumbEmbeddedWorker', { value: true })
@@ -45,6 +45,53 @@ export function installEmbeddedServiceWorkerAdapter(service) {
         url.search += `${url.search ? '&' : '?'}${marker}=${encodeURIComponent(service)}`
       }
       return openWindow.call(this, url.href)
+    }
+  }
+  if (isolateClients && worker.clients) {
+    const ownsClient = client => {
+      try {
+        const url = new URL(client.url)
+        return url.origin === worker.location.origin &&
+          (url.pathname.startsWith(prefix + '/') || url.pathname === prefix || url.searchParams.get(marker) === service)
+      } catch { return false }
+    }
+    const destination = value => {
+      const url = new URL(ownedUrl(value))
+      if (url.origin !== worker.location.origin || !url.pathname.startsWith(prefix + '/')) throw new TypeError('Notification destination must stay within its service.')
+      url.searchParams.set(marker, service)
+      return url.href
+    }
+    const wrapClient = client => new Proxy(client, {
+      get(target, key) {
+        if (key === 'navigate') return value => target.navigate(destination(value))
+        const value = Reflect.get(target, key, target)
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    })
+    if (worker.clients.openWindow) {
+      const openWindow = worker.clients.openWindow
+      worker.clients.openWindow = function (value) { return openWindow.call(this, destination(value)) }
+    }
+    if (worker.clients.matchAll) {
+      const matchAll = worker.clients.matchAll
+      worker.clients.matchAll = async function (...args) {
+        return (await matchAll.apply(this, args)).filter(ownsClient).map(wrapClient)
+      }
+    }
+    if (worker.clients.get) {
+      const get = worker.clients.get
+      worker.clients.get = async function (...args) {
+        const client = await get.apply(this, args)
+        return client && ownsClient(client) ? wrapClient(client) : undefined
+      }
+    }
+    if (worker.registration?.showNotification) {
+      const showNotification = worker.registration.showNotification
+      worker.registration.showNotification = function (title, options = {}) {
+        const adapted = { ...options }
+        for (const name of ['icon', 'badge', 'image']) if (adapted[name]) adapted[name] = ownedUrl(adapted[name])
+        return showNotification.call(this, title, adapted)
+      }
     }
   }
 }
@@ -106,10 +153,10 @@ const directiveEnd = (source) => {
   return end
 }
 
-export const injectEmbeddedServiceWorkerAdapter = (source, service) => {
+export const injectEmbeddedServiceWorkerAdapter = (source, service, { isolateClients = false } = {}) => {
   const normalized = normalizeEmbeddedService(service)
   if (!normalized) return source
   const offset = directiveEnd(source)
-  const adapter = `\n;(${installEmbeddedServiceWorkerAdapter.toString()})(${JSON.stringify(normalized)});\n`
+  const adapter = `\n;(${installEmbeddedServiceWorkerAdapter.toString()})(${JSON.stringify(normalized)},${isolateClients === true});\n`
   return source.slice(0, offset) + adapter + source.slice(offset)
 }

@@ -451,6 +451,7 @@ const serviceDocsUrlByKey = {
   plex: 'https://dumbarr.com/services/core/plex-media-server/',
   jellyfin: 'https://dumbarr.com/services/core/jellyfin/',
   emby: 'https://dumbarr.com/services/core/emby/',
+  silo: 'https://dumbarr.com/dev/services/core/silo/',
   sonarr: 'https://dumbarr.com/services/core/sonarr/',
   radarr: 'https://dumbarr.com/services/core/radarr/',
   lidarr: 'https://dumbarr.com/services/core/lidarr/',

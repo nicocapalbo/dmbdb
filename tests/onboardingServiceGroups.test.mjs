@@ -3,7 +3,7 @@ import test from 'node:test'
 import { groupOnboardingServices } from '../helper/onboardingServiceGroups.js'
 
 const currentCoreKeys = [
-  'plex', 'jellyfin', 'emby', 'cli_debrid', 'decypharr', 'infinidysk',
+  'plex', 'jellyfin', 'emby', 'silo', 'cli_debrid', 'decypharr', 'infinidysk',
   'altmount', 'riven_backend', 'radarr', 'sonarr', 'lidarr', 'prowlarr',
   'whisparr', 'seerr', 'neutarr', 'profilarr',
 ]

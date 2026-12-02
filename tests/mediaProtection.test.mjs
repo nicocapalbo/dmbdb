@@ -4,6 +4,7 @@ import test from 'node:test'
 import {
   MEDIA_PROTECTION_OVERRIDES,
   summarizeMediaProtection,
+  mediaProtectionIncidentErrors,
 } from '../helper/mediaProtection.js'
 
 test('media protection override values match the backend contract', () => {
@@ -40,4 +41,15 @@ test('media protection summary ignores malformed unprotected payloads', () => {
     busyNames: [],
     unknownNames: [],
   })
+})
+
+test('protection status exposes native guard and recovery errors for the selected media server', () => {
+  const incident = { media_servers: [
+    { process_name: 'Silo Server', guard_error: 'Restart Silo after disabling empty trash' },
+    { process_name: 'Other server', guard_error: 'Unrelated guard error' },
+  ], errors: ['Silo Server scan settings: concurrent change', null] }
+  assert.deepEqual(mediaProtectionIncidentErrors(incident, 'silo server'), [
+    'Restart Silo after disabling empty trash', 'Silo Server scan settings: concurrent change',
+  ])
+  assert.deepEqual(mediaProtectionIncidentErrors({ media_servers: {}, errors: null }, 'Silo Server'), [])
 })

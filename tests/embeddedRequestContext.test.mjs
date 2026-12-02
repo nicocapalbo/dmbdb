@@ -32,7 +32,8 @@ test('actual HTTP handler routes concurrent contexts and leaves dashboard APIs a
       calls.push({ url: request.url, target: options.target })
       done()
     },
-    fetchImpl: async () => new Response(JSON.stringify({ radarr: 'radarr', decypharr: 'decypharr' }), { headers: { 'content-type': 'application/json' } }),
+    fetchImpl: async url => url.includes('/config/embedded-ui-routing/') ? new Response('', { status: 404 })
+      : new Response(JSON.stringify({ radarr: 'radarr', decypharr: 'decypharr' }), { headers: { 'content-type': 'application/json' } }),
   })
   for (const [url, referer, expected] of [
     ['/api/v3/history', '/activity/history?__dumb_ui=radarr', '/ui/radarr/api/v3/history'],
