@@ -40,6 +40,8 @@ export default () => ({
     async getLatestSetupRun() { record('latest'); if (input.setupReadDelay) await new Promise(resolve => setTimeout(resolve, input.setupReadDelay)); return run() },
     async applySetupAction(id, action, values) {
       record('action', { id, action, values })
+      if (input.actionDelay) await new Promise(resolve => setTimeout(resolve, input.actionDelay))
+      if (input.actionErrors?.[action]?.[values.operation]) throw { response: { status: 503, data: { detail: 'private-action-exception-fixture' } } }
       if (values.operation === 'preview' && input.actionPreviews?.[action]) {
         const target = input.run.actions.find(item => item.id === action)
         if (target) target.evidence = structuredClone(input.actionPreviews[action])

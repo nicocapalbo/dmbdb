@@ -1,10 +1,19 @@
 <script setup>
-import { computed, useId } from 'vue'
+import { computed, ref, useId } from 'vue'
 import { setupFieldValue, setupFieldVisible, setupLibraryOptions, setupLibrarySupportsLanguage, setupNestedFields, setupDefaultValues, setupFieldIsSecret } from '~/helper/setupArrangements.js'
+import SetupDirectoryPicker from '~/components/SetupDirectoryPicker.vue'
 import { setupFieldGuidanceMap } from '~/helper/setupGuidance.js'
 const props = defineProps({ fields: { type: Array, default: () => [] }, contextFields: { type: Array, default: () => [] }, actions: { type: Array, default: () => [] }, services: { type: Array, default: () => [] }, guided: Boolean, modelValue: { type: Object, default: () => ({}) }, disabled: Boolean })
 const emit = defineEmits(['update:modelValue'])
 const prefix = useId()
+const directoryPicker = ref(null)
+function selectDirectory(path) {
+  const target = directoryPicker.value
+  if (target && !props.disabled && !target.field.readonly && rows(target.field)[target.index] && typeof path === 'string' && path.startsWith('/')) {
+    setRow(target.field, target.index, 'paths', [...new Set([...(rows(target.field)[target.index].paths || []), path])])
+  }
+  directoryPicker.value = null
+}
 const context = computed(() => props.contextFields.length ? props.contextFields : props.fields)
 const visibleFields = computed(() => props.fields.filter(field => !field.internal && setupFieldVisible(field, props.modelValue, context.value)))
 const guidanceByKey = computed(() => setupFieldGuidanceMap(visibleFields.value, { fields: context.value, values: props.modelValue, actions: props.actions, services: props.services }))
@@ -110,6 +119,7 @@ const fieldValue = (field, row, event) => field.type === 'boolean' ? event.targe
               <textarea v-else-if="child.type === 'paths'" :value="(row[child.key] || []).join('\n')" rows="2" class="block w-full bg-gray-900 p-2 rounded border border-gray-600" @input="setRow(field, index, child.key, fieldValue(child, row, $event))" />
               <input v-else :type="child.type === 'boolean' ? 'checkbox' : child.type || 'text'" :value="row[child.key] ?? ''" :checked="child.type === 'boolean' && row[child.key] === true" :autocomplete="child.type === 'password' ? 'new-password' : 'off'" :class="child.type === 'boolean' ? 'ml-2' : 'block w-full bg-gray-900 p-2 rounded border border-gray-600'" @input="setRow(field, index, child.key, fieldValue(child, row, $event))">
             </label>
+            <button v-if="field.type === 'libraries' && child.key === 'paths' && field.path_browser === true" type="button" class="mt-2 rounded border border-cyan-400 px-3 py-2 text-sm text-cyan-100 disabled:opacity-50" :disabled="disabled || field.readonly" data-setup-browse-folders @click="directoryPicker = { field, index, initialPath: row.paths?.at(-1) || '' }">Browse folders</button>
             <p v-if="guided && field.type === 'nntp_providers' && providerHelp[child.key]" class="mt-1 text-sm text-gray-300">{{ providerHelp[child.key] }}</p>
           </div>
           <button type="button" class="text-red-200 underline" @click="set(field.key, rows(field).filter((_, i) => i !== index))">Remove {{ field.type === 'libraries' ? 'library' : 'provider' }} {{ index + 1 }}</button>
@@ -135,5 +145,6 @@ const fieldValue = (field, row, event) => field.type === 'boolean' ? event.targe
       <textarea v-if="field.type === 'textarea'" :id="prefix + field.key" :value="value(field) || ''" :disabled="disabled || field.readonly" class="block w-full bg-gray-900 p-2 rounded border border-gray-600" @input="set(field.key, $event.target.value)" />
       <input v-else-if="!['list', 'object', 'libraries', 'nntp_providers', 'external_service', 'select', 'connection', 'multiselect'].includes(field.type)" :id="prefix + field.key" :type="field.type === 'boolean' ? 'checkbox' : setupFieldIsSecret(field) ? 'password' : ['number', 'integer', 'url'].includes(field.type) ? (field.type === 'integer' ? 'number' : field.type) : 'text'" :value="value(field) ?? ''" :checked="field.type === 'boolean' && value(field) === true" :disabled="disabled || field.readonly" :min="field.minimum ?? field.min" :max="field.maximum ?? field.max" :autocomplete="setupFieldIsSecret(field) ? 'new-password' : 'off'" :placeholder="field.configured ? 'Configured; enter only to replace' : ''" :class="field.type === 'boolean' ? '' : 'block w-full bg-gray-900 p-2 rounded border border-gray-600'" @input="set(field.key, fieldValue(field, {}, $event))">
     </div>
+    <SetupDirectoryPicker v-if="directoryPicker" open :resource-id="directoryPicker.field.resource_id || directoryPicker.field.key.split('::')[0]" :initial-path="directoryPicker.initialPath" :disabled="disabled || directoryPicker.field.readonly" @select="selectDirectory" @close="directoryPicker = null" />
   </div>
 </template>

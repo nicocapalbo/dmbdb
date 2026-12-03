@@ -1,4 +1,4 @@
-import { setupActionMatchesService } from './setupArrangements.js'
+import { editableSetupChoices, setupActionFields, setupActionMatchesService } from './setupArrangements.js'
 
 export const SETUP_WALKTHROUGH_STORAGE_KEY = 'dumb.setup.walkthrough.v1'
 
@@ -22,6 +22,7 @@ export function setupWalkthroughOutcome(action = {}) {
   const verified = !manual && action.verification === 'passed'
     && ['applied', 'already_present', 'passed'].includes(execution)
   if (execution === 'failed' || action.verification === 'failed') return { state: 'failed', label: manual ? 'A check failed after your manual confirmation' : 'Needs attention', complete: false, resolved: false, verified: false, manual }
+  if (execution === 'partial' || action.verification === 'partial') return { state: 'partial', label: 'Partly applied; needs attention', complete: false, resolved: false, verified: false, manual }
   if (notApplicable) return { state: 'not_required', label: 'Not needed for this setup', complete: true, resolved: true, verified: false, manual: false }
   if (verified) return { state: 'verified', label: 'Checked successfully', complete: true, resolved: true, verified: true, manual: false }
   if (manual) return { state: 'manual', label: 'Confirmed by you; not automatically checked', complete: false, resolved: true, verified: false, manual: true }
@@ -30,6 +31,30 @@ export function setupWalkthroughOutcome(action = {}) {
   if (execution === 'waiting_dependency') return { state: 'waiting', label: 'Waiting for another app or setup step', complete: false, resolved: false, verified: false, manual: false }
   if (['applied', 'already_present'].includes(execution)) return { state: 'unchecked', label: 'Configuration saved; connection not verified', complete: false, resolved: false, verified: false, manual: false }
   return { state: 'input', label: 'Ready for your review', complete: false, resolved: false, verified: false, manual: false }
+}
+
+export function setupActionApplyFeedback(action = {}, { pending = false, changed = false, error = false } = {}) {
+  if (pending) return { state: 'pending', title: 'Applying this step…', detail: 'Wait for DUMB to return the result. Other setup steps are applied separately.' }
+  if (changed) return { state: 'changed', title: 'Your edits have not been applied', detail: 'Choose Apply configuration to send these changes for this step.' }
+  if (error) return { state: 'failed', title: 'DUMB could not confirm this request', detail: 'Review the request error below and retry this step. It has not been marked complete.' }
+  const outcome = setupWalkthroughOutcome(action)
+  if (outcome.verified) return { state: 'success', title: action.execution === 'already_present' ? 'Configuration already present and checked' : 'Configuration applied and checked', detail: 'This result is for this step. Continue to the next unfinished step to apply its configuration separately.' }
+  if (outcome.state === 'partial') return { state: 'partial', title: 'Some changes may have been applied', detail: 'This step still needs attention. Review the result before retrying; later steps remain separate.' }
+  if (outcome.state === 'failed') return { state: 'failed', title: 'This step needs attention', detail: 'Review the reported reason, correct the configuration and retry this step.' }
+  if (outcome.state === 'running') return { state: 'pending', title: 'DUMB is still working on this step', detail: 'Wait for its returned result before treating this step as complete.' }
+  if (outcome.state === 'unchecked') return { state: 'unchecked', title: 'Configuration saved; check still needed', detail: 'DUMB has not verified this step. Recheck it before treating the connection as complete.' }
+  return { state: 'input', title: 'This step still needs your input', detail: 'Review the reported requirement, then apply this step again. No completion has been confirmed.' }
+}
+
+// A rejected or incomplete library apply can return an older saved value.
+// Keep the user's nonsecret library corrections until that step is verified.
+export function setupDraftAfterApply(draft = {}, run = {}, action = {}, fields = []) {
+  const allowed = new Set(setupActionFields(action, fields).map(field => field.key))
+  const pending = Object.fromEntries(Object.entries(draft).filter(([key]) => !allowed.has(key)))
+  const returned = (run.actions || []).find(item => item.id === action.id)
+  const libraryKeys = new Set(setupActionFields(action, fields).filter(field => field.type === 'libraries').map(field => field.key))
+  const corrections = setupWalkthroughOutcome(returned || {}).verified ? {} : Object.fromEntries(Object.entries(draft).filter(([key]) => libraryKeys.has(key)))
+  return { ...editableSetupChoices(run.values || {}), ...pending, ...corrections }
 }
 
 const prerequisiteId = value => typeof value === 'string' ? value : value?.id

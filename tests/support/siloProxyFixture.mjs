@@ -40,11 +40,60 @@ window.openSocket = () => new Promise((resolve,reject) => {
   socket.onerror = reject;
 });`
 
+// Match the pinned native first-run contract: setup discovery chooses /setup,
+// creating the first account returns its tokens, and finishing the wizard
+// persists setup.completed through the authenticated settings API.
+const firstRunScript = `import { identity } from './state.js';
+window.initialRouterPath = location.pathname;
+if (location.pathname.startsWith('/ui/')) throw new Error('Native router received dashboard prefix');
+const status = await fetch(new Request('/api/v2/system/setup')).then(r => r.json());
+const heading = document.querySelector('h1');
+const button = document.querySelector('#login');
+const signedIn = Boolean(localStorage.getItem('access_token'));
+if (status.needs_setup) history.replaceState({}, '', '/setup');
+if (status.needs_setup) {
+  heading.textContent = 'Create the admin account';
+  button.textContent = 'Create account';
+  button.onclick = async () => {
+    const session = await fetch(new Request('/api/v2/auth/setup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'reader', email: 'reader@example.test', password: 'fixture-passphrase', create_default_profile: true }) })).then(r => r.json());
+    localStorage.setItem('access_token', session.access_token);
+    localStorage.setItem('refresh_token', session.refresh_token);
+    location.reload();
+  };
+} else if (!signedIn) {
+  history.replaceState({}, '', '/login?redirect=%2F');
+  heading.textContent = 'Sign in';
+  button.textContent = 'Sign in';
+  button.onclick = async () => {
+    const session = await fetch(new Request('/api/v2/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'reader', password: 'fixture-passphrase', provider: 'local' }) })).then(r => r.json());
+    localStorage.setItem('access_token', session.access_token);
+    localStorage.setItem('refresh_token', session.refresh_token);
+    history.replaceState({}, '', '/');
+    location.reload();
+  };
+} else if (!status.wizard_completed && location.pathname === '/setup') {
+  heading.textContent = 'Finish setup';
+  button.textContent = 'Finish setup';
+  button.onclick = async () => {
+    const headers = { Authorization: 'Bearer ' + localStorage.getItem('access_token') };
+    const snapshot = await fetch(new Request('/api/v2/admin/settings', { headers }));
+    const response = await fetch(new Request('/api/v2/admin/settings', { method: 'PUT', headers: { ...headers, 'Content-Type': 'application/json', 'If-Match': snapshot.headers.get('etag') }, body: JSON.stringify({ values: { 'setup.completed': 'true' } }) }));
+    if (!response.ok) throw new Error('Setup completion failed');
+    history.replaceState({}, '', '/');
+    location.reload();
+  };
+} else {
+  heading.textContent = localStorage.getItem('access_token') ? 'Library' : 'Sign in';
+  button.hidden = true;
+}
+document.querySelector('#home').onclick = event => { event.preventDefault(); history.pushState({}, '', '/home'); };`
+
 // The optional native target must be a disposable Silo instance supplied by the
 // caller. No fixture changes or production credentials are applied to it.
-export async function startSiloProxyFixture({ nativeUrl, dashboardAuthEnabled = false, proofUnavailable = false, built = process.env.DUMB_TEST_BUILT === '1' } = {}) {
+export async function startSiloProxyFixture({ nativeUrl, freshSetup = false, guideAccountCreated = false, dashboardAuthEnabled = false, proofUnavailable = false, built = process.env.DUMB_TEST_BUILT === '1' } = {}) {
   const requests = []
   const metadataRequests = []
+  const setupState = new Map()
   const nativeProxy = nativeUrl && createProxyMiddleware({ target: nativeUrl, changeOrigin: false, ws: false,
     pathRewrite: path => path.replace(/^\/service\/ui\/(?:silo_server|cinema_server)/, '') || '/' })
   const upstream = http.createServer(async (req, res) => {
@@ -62,13 +111,14 @@ export async function startSiloProxyFixture({ nativeUrl, dashboardAuthEnabled = 
       res.end(JSON.stringify({ name: req.url.split('/').at(-1), config_key: 'silo' }))
       return
     }
-    const match = req.url.match(/^\/service\/ui\/([^/]+)(\/.*)$/)
+    const match = req.url.match(/^\/service\/ui\/([^/?]+)(\/.*)?$/)
     if (!match) {
       res.setHeader('content-type', 'application/json')
       res.end(JSON.stringify({ service: 'dumb', path: req.url, cookie: req.headers.cookie }))
       return
     }
-    const [, service, path] = match
+    const [, service, suffix] = match
+    const path = suffix || '/'
     const row = { service, url: req.url, path, method: req.method, headers: { ...req.headers }, body: '' }
     requests.push(row)
     if (nativeProxy) {
@@ -80,15 +130,32 @@ export async function startSiloProxyFixture({ nativeUrl, dashboardAuthEnabled = 
     for await (const chunk of req) row.body += chunk
     res.setHeader('content-type', 'application/json')
     const pathname = new URL(path, 'http://fixture.invalid').pathname
+    if (freshSetup && !setupState.has(service)) setupState.set(service, { account: guideAccountCreated, completed: false })
+    const setup = setupState.get(service)
     if (pathname === '/sw.js') {
       res.setHeader('content-type', 'text/javascript')
       res.end(`self.addEventListener('install',()=>self.skipWaiting());self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));self.addEventListener('message',event=>event.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(clients=>event.ports[0].postMessage(clients.map(client=>client.url)))));`)
     } else if (pathname === '/assets/entry.js' || pathname === '/assets/state.js') {
       res.setHeader('content-type', 'text/javascript')
-      res.end(pathname.endsWith('entry.js') ? script : 'export const identity = {};')
+      res.end(pathname.endsWith('entry.js') ? freshSetup ? firstRunScript : script : 'export const identity = {};')
     } else if (pathname === '/assets/style.css') {
       res.setHeader('content-type', 'text/css')
       res.end('body { color: rgb(1, 2, 3); }')
+    } else if (setup && pathname === '/api/v2/system/setup') {
+      res.end(JSON.stringify({ needs_setup: !setup.account, wizard_completed: setup.completed }))
+    } else if (setup && pathname === '/api/v2/auth/setup' && req.method === 'POST') {
+      if (setup.account) { res.statusCode = 409; res.end('{}'); return }
+      setup.account = true
+      res.statusCode = 201
+      res.end(JSON.stringify({ access_token: 'native-' + service, refresh_token: 'refresh-' + service }))
+    } else if (setup && pathname === '/api/v2/admin/settings') {
+      if (req.headers.authorization !== 'Bearer native-' + service) { res.statusCode = 401; res.end('{}'); return }
+      if (req.method === 'PUT') {
+        if (req.headers['if-match'] !== '"fixture-settings"') { res.statusCode = 412; res.end('{}'); return }
+        setup.completed = JSON.parse(row.body).values?.['setup.completed'] === 'true'
+      }
+      res.setHeader('etag', '"fixture-settings"')
+      res.end(JSON.stringify({ values: { 'setup.completed': String(setup.completed) } }))
     } else if (pathname === '/api/v2/auth/login') {
       res.end(JSON.stringify({ access_token: 'native-' + service, refresh_token: 'refresh-' + service }))
     } else if (pathname === '/api/v2/libraries') {

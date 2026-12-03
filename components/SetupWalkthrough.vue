@@ -15,6 +15,7 @@ const props = defineProps({
   capabilities: { type: Object, default: () => ({}) },
   modelValue: { type: Object, default: () => ({}) },
   busy: Boolean,
+  requestError: { type: String, default: '' },
   serviceKey: { type: String, default: '' },
   instanceKey: { type: String, default: '' },
 })
@@ -36,6 +37,10 @@ const summary = computed(() => setupWalkthroughSummary(props.run, scope.value))
 const optionalChecks = computed(() => setupWalkthroughActions(props.run, { ...scope.value, includeOptionalChecks: true }).some(action => action.explicit_only === true))
 const draft = computed({ get: () => props.modelValue, set: value => emit('update:modelValue', value) })
 const activeIndex = computed(() => actions.value.findIndex(action => action.id === active.value?.id))
+const nextUnfinished = computed(() => {
+  const remaining = actions.value.filter(action => action.id !== active.value?.id && !setupWalkthroughOutcome(action).resolved)
+  return remaining.find(action => actions.value.indexOf(action) > activeIndex.value) || remaining[0]
+})
 const canDefer = computed(() => active.value && active.value.automation !== 'automatic' && outcome.value.state !== 'deferred' && !['applied', 'already_present', 'not_applicable'].includes(active.value.execution))
 const canConfirm = computed(() => active.value && ['manual', 'unknown', 'unsupported'].includes(active.value.automation) && !outcome.value.manual && !outcome.value.complete)
 const save = changes => { preference.value = writeSetupWalkthroughPreference(storage(), props.run, { ...preference.value, ...changes, runId: props.run.run_id }) }
@@ -115,7 +120,8 @@ function refreshCurrent() { if (!props.busy) emit('refresh', active.value) }
         <SetupNativeTransition v-if="active.kind === 'native_transition'" :action="active" :capabilities="capabilities" :busy="busy" />
         <SetupActionForm v-else-if="activeFields.length || active.previewable || active.explicit_only" :key="active.id"
           v-model="draft" :action="active" :fields="activeFields" :context-fields="fields" :actions="run.actions || []" :services="run.services || []"
-          :busy="busy" expanded guided @operate="$emit('operate', $event)" />
+          :busy="busy" :request-error="requestError" expanded guided @operate="$emit('operate', $event)" />
+        <p v-if="outcome.resolved && nextUnfinished" class="rounded-lg border border-cyan-500 p-3 text-sm text-cyan-100" data-setup-next-step>This step is recorded. Next: {{ nextUnfinished.label || 'the next unfinished step' }}. Choose Next step to review and apply it separately.</p>
         <div class="flex flex-wrap gap-3 text-sm">
           <template v-if="active.kind !== 'native_transition'">
           <button type="button" class="rounded border px-3 py-2 disabled:opacity-50" :disabled="busy" @click="operate('recheck')">Recheck this step</button>

@@ -96,7 +96,7 @@ function friendlyCopy(field, serviceName) {
   if (field.type === 'libraries') return {
     label: field.label || 'Choose your media libraries',
     description: 'Name each library and choose paths as this media app sees them. Matching libraries are reused; creating missing libraries is an explicit choice.'
-      + (field.supports_scan_on_create === true ? ' A scan of a new library is a separate choice.' : ''),
+      + (field.requires_scan_on_create === true ? ' Creating each missing library requires both creation and scan approval: this server starts its first scan immediately.' : field.supports_scan_on_create === true ? ' A scan of a new library is a separate choice.' : ''),
   }
   if (field.type === 'connection') return {
     label: field.label || 'Which app should this service connect to?',
@@ -141,7 +141,7 @@ export function setupFieldGuidance(field, { fields = [], values = {}, actions = 
   const related = (actionBindings || bindingsByField(advertised, actions)).get(field.key) || []
   const missing = (requiredBindings || bindingsByField(advertised, actions.filter(action => action.required === true), missingKeys)).get(field.key) || []
   const unavailableKind = unavailableChoices(field)
-  const required = field.required === true || (field.optional !== true && !hasDefault(field) && field.configured !== true && missing.length > 0 && unavailableKind !== 'selection')
+  const required = field.step_required === true || field.required === true || (field.optional !== true && !hasDefault(field) && field.configured !== true && missing.length > 0 && unavailableKind !== 'selection')
   const stage = stageFor(field)
   const service = services.find(service => service.id === resourceId(field))
   const serviceName = service?.name || field.group_label || (resourceId(field) === 'setup' ? 'Existing apps' : field.service_key) || 'Shared choices'
@@ -155,7 +155,7 @@ export function setupFieldGuidance(field, { fields = [], values = {}, actions = 
     description: field.guidance_description || copy.description,
     defaultExplanation: defaultExplanation(field),
     requirement: required ? 'required' : 'optional',
-    requirementLabel: required ? 'Required for this connection' : 'Optional',
+    requirementLabel: field.step_required === true ? 'Needed for this step' : required ? 'Required for this connection' : 'Optional',
     deferred,
     unavailableKind,
     choiceHelp: unavailableKind === 'selection'

@@ -4,6 +4,93 @@ import { chromium, firefox } from 'playwright'
 import { startSiloProxyFixture } from '../support/siloProxyFixture.mjs'
 
 for (const [name, browserType] of [['chromium', chromium], ['firefox', firefox]]) {
+  test(`${name}: bare Silo entry signs in after the guide creates its account while native onboarding is unfinished`, { timeout: 60000 }, async () => {
+    const app = await startSiloProxyFixture({ freshSetup: true, guideAccountCreated: true, dashboardAuthEnabled: true })
+    let browser
+    try {
+      browser = await browserType.launch({ headless: true })
+      const context = await browser.newContext()
+      const page = await context.newPage()
+      const errors = []
+      page.on('pageerror', error => errors.push(error.message))
+      await page.goto(app.origin + '/api/health')
+      await page.evaluate(() => localStorage.setItem('dumb_access_token', 'guide-dashboard-marker'))
+      await page.setContent('<iframe src="/ui/silo" referrerpolicy="same-origin"></iframe>')
+      const frame = page.frames().find(frame => frame !== page.mainFrame())
+      await frame.getByRole('heading', { name: 'Sign in', exact: true }).waitFor()
+      assert.equal(await frame.evaluate(() => window.initialRouterPath), '/')
+      assert.equal(new URL(frame.url()).pathname, '/login')
+      assert.equal(new URL(frame.url()).searchParams.get('__dumb_ui'), 'silo')
+      assert.equal(await frame.evaluate(() => localStorage.getItem('access_token')), null)
+      assert.equal(await frame.evaluate(() => localStorage.getItem('dumb_access_token')), null)
+      await frame.goto(frame.url())
+      await frame.getByRole('heading', { name: 'Sign in', exact: true }).waitFor()
+      const status = await frame.evaluate(() => fetch('/api/v2/system/setup').then(response => response.json()))
+      assert.deepEqual(status, { needs_setup: false, wizard_completed: false })
+      await frame.getByRole('button', { name: 'Sign in', exact: true }).click()
+      await frame.getByRole('heading', { name: 'Library', exact: true }).waitFor()
+      await frame.goto(frame.url())
+      await frame.getByRole('heading', { name: 'Library', exact: true }).waitFor()
+      assert.equal(await frame.evaluate(() => localStorage.getItem('access_token')), 'native-silo')
+      assert.equal(await page.evaluate(() => localStorage.getItem('access_token')), null)
+      assert.equal(await page.evaluate(() => localStorage.getItem('dumb_access_token')), 'guide-dashboard-marker')
+      assert.equal(app.requests.filter(row => row.path === '/api/v2/auth/setup').length, 0)
+      assert.equal(app.requests.filter(row => row.path === '/api/v2/admin/settings' && row.method === 'PUT').length, 0)
+      assert.equal(app.requests.filter(row => row.path === '/api/v2/auth/login').length, 1)
+      assert.ok(app.requests.every(row => row.service === 'silo' && row.headers['x-dumb-ui-service'] === undefined))
+      assert.deepEqual(errors, [])
+      assert.deepEqual(app.errors, [])
+    } finally { await browser?.close(); await app.close() }
+  })
+
+  test(`${name}: fresh Silo setup keeps document navigation, first account and completion inside the embedded service`, { timeout: 90000 }, async () => {
+    const app = await startSiloProxyFixture({ freshSetup: true, dashboardAuthEnabled: true })
+    let browser
+    try {
+      browser = await browserType.launch({ headless: true })
+      const context = await browser.newContext()
+      const page = await context.newPage()
+      const errors = []
+      page.on('pageerror', error => errors.push(error.message))
+      await page.goto(app.origin + '/api/health')
+      await page.evaluate(() => localStorage.setItem('dumb_access_token', 'first-run-dashboard-marker'))
+      await context.addCookies([{ name: 'dumb_access_token', value: 'first-run-dashboard-cookie', url: app.origin }])
+      // The service catalog can provide a root with no trailing slash.
+      await page.setContent('<iframe src="/ui/silo_server" referrerpolicy="same-origin"></iframe>')
+      const frame = page.frames().find(frame => frame !== page.mainFrame())
+      await frame.getByRole('heading', { name: 'Create the admin account', exact: true }).waitFor()
+      assert.equal(await frame.evaluate(() => window.initialRouterPath), '/')
+      assert.equal(new URL(frame.url()).pathname, '/setup')
+      assert.equal(new URL(frame.url()).searchParams.get('__dumb_ui'), 'silo_server')
+      const reloaded = await frame.goto(frame.url())
+      assert.equal(reloaded.status(), 200)
+      await frame.getByRole('heading', { name: 'Create the admin account', exact: true }).waitFor()
+      assert.equal(await frame.evaluate(() => window.initialRouterPath), '/setup')
+      await frame.getByRole('button', { name: 'Create account', exact: true }).click()
+      await frame.getByRole('heading', { name: 'Finish setup', exact: true }).waitFor()
+      assert.equal(new URL(frame.url()).pathname, '/setup')
+      await frame.getByRole('button', { name: 'Finish setup', exact: true }).click()
+      await frame.getByRole('heading', { name: 'Library', exact: true }).waitFor()
+      await frame.goto(frame.url())
+      await frame.getByRole('heading', { name: 'Library', exact: true }).waitFor()
+      assert.equal(new URL(frame.url()).pathname, '/')
+      assert.equal(await frame.evaluate(() => localStorage.getItem('access_token')), 'native-silo_server')
+      assert.equal(await frame.evaluate(() => localStorage.getItem('dumb_access_token')), null)
+      assert.equal(await page.evaluate(() => localStorage.getItem('access_token')), null)
+      assert.equal(await page.evaluate(() => localStorage.getItem('dumb_access_token')), 'first-run-dashboard-marker')
+      assert.equal(app.requests.filter(row => row.path === '/api/v2/auth/setup').length, 1)
+      const create = app.requests.find(row => row.path === '/api/v2/auth/setup')
+      assert.equal(JSON.parse(create.body).create_default_profile, true)
+      const complete = app.requests.find(row => row.path === '/api/v2/admin/settings' && row.method === 'PUT')
+      assert.deepEqual(JSON.parse(complete.body), { values: { 'setup.completed': 'true' } })
+      assert.ok(app.requests.every(row => !String(row.headers.cookie || '').includes('first-run-dashboard-cookie') && row.headers['x-dumb-ui-service'] === undefined))
+      const dashboard = await page.evaluate(() => fetch('/api/health').then(response => response.json()))
+      assert.equal(dashboard.service, 'dumb')
+      assert.deepEqual(errors, [])
+      assert.deepEqual(app.errors, [])
+    } finally { await browser?.close(); await app.close() }
+  })
+
   test(`${name}: renamed Silo cold worker and iframe use public routing proof without dashboard credentials`, { timeout: 60000 }, async () => {
     const app = await startSiloProxyFixture({ dashboardAuthEnabled: true })
     let browser

@@ -7,7 +7,7 @@ import { initialInstallationBackupActivity } from '~/helper/installationBackupAc
 import SetupChecklist from '~/components/SetupChecklist.vue'
 import SetupActionForm from '~/components/SetupActionForm.vue'
 import SetupWalkthrough from '~/components/SetupWalkthrough.vue'
-import { readSetupWalkthroughPreference, writeSetupWalkthroughPreference, setupWalkthroughActions } from '~/helper/setupWalkthrough.js'
+import { readSetupWalkthroughPreference, writeSetupWalkthroughPreference, setupWalkthroughActions, setupDraftAfterApply } from '~/helper/setupWalkthrough.js'
 import { setupChecklistSummary } from '~/helper/setupChecklistPresentation.js'
 import { editableSetupChoices, setupRunStatusLabel, setupRunErrorMessages, setupActionFields, setupLookupRefreshDelay, setupInstallationHoldReason, setupInstallationHoldText } from '~/helper/setupArrangements.js'
 import { setupReviewServiceGroups, setupReviewServiceName } from '~/helper/setupReviewPresentation.js'
@@ -113,8 +113,7 @@ async function operate({ action, operation, values: suppliedValues }) {
   const values = suppliedValues || (operation === 'apply' ? Object.fromEntries(Object.entries(draft.value).filter(([key]) => allowed.has(key))) : {})
   const run = await setup.operate(operation, action.id, values)
   if (run && operation === 'apply') {
-    const pending = Object.fromEntries(Object.entries(draft.value).filter(([key]) => !allowed.has(key)))
-    draft.value = { ...editableSetupChoices(run.values || {}), ...pending }
+    draft.value = setupDraftAfterApply(draft.value, run, action, fields.value)
   }
   scheduleRefresh()
 }
@@ -176,7 +175,7 @@ async function operate({ action, operation, values: suppliedValues }) {
         </div>
       </section>
       <div v-if="walkthroughOpen" class="flex justify-end"><button type="button" class="rounded border px-3 py-2" @click="openFullChecklist">Show full checklist</button></div>
-      <SetupWalkthrough v-if="walkthroughOpen" v-model="draft" :run="setup.run" :capabilities="setup.capabilities || {}" :service-key="resolvedServiceKey" :instance-key="resolvedInstanceKey" :busy="!!setup.actionBusy || setup.running || installationPaused" @operate="operate" @refresh="refreshWalkthrough" @pause="walkthroughOpen = false" />
+      <SetupWalkthrough v-if="walkthroughOpen" v-model="draft" :run="setup.run" :capabilities="setup.capabilities || {}" :service-key="resolvedServiceKey" :instance-key="resolvedInstanceKey" :busy="!!setup.actionBusy || setup.running || installationPaused" :request-error="setup.error" @operate="operate" @refresh="refreshWalkthrough" @pause="walkthroughOpen = false" />
       <div v-if="!walkthroughOpen && (!guidedEntry || fullChecklistOpen)" class="space-y-4" data-setup-full-checklist>
       <div class="flex flex-wrap gap-3">
         <button type="button" class="rounded bg-cyan-700 px-3 py-2 disabled:opacity-50" :disabled="!!setup.actionBusy || setup.running || installationPaused" @click="setup.operate('recheck')">Recheck connections</button>
@@ -186,7 +185,7 @@ async function operate({ action, operation, values: suppliedValues }) {
       </div>
       <SetupChecklist :data="setup.run" :capabilities="setup.capabilities || {}" :service-key="resolvedServiceKey" :instance-key="resolvedInstanceKey" :busy="!!setup.actionBusy || setup.running || installationPaused" @action="operate">
         <template #action="{ action }">
-          <SetupActionForm v-if="action.kind !== 'native_transition' && (actionFields(action).length || action.previewable || action.explicit_only)" v-model="draft" :action="action" :fields="actionFields(action)" :busy="!!setup.actionBusy || setup.running || installationPaused" @operate="operate" />
+          <SetupActionForm v-if="action.kind !== 'native_transition' && (actionFields(action).length || action.previewable || action.explicit_only)" v-model="draft" :action="action" :fields="actionFields(action)" :busy="!!setup.actionBusy || setup.running || installationPaused" :request-error="setup.error" @operate="operate" />
         </template>
       </SetupChecklist>
       </div>
