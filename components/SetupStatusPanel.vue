@@ -9,7 +9,8 @@ import SetupActionForm from '~/components/SetupActionForm.vue'
 import SetupWalkthrough from '~/components/SetupWalkthrough.vue'
 import { readSetupWalkthroughPreference, writeSetupWalkthroughPreference, setupWalkthroughActions } from '~/helper/setupWalkthrough.js'
 import { setupChecklistSummary } from '~/helper/setupChecklistPresentation.js'
-import { editableSetupChoices, setupRunStatusLabel, setupActionFields, setupLookupRefreshDelay, setupInstallationHoldReason, setupInstallationHoldText } from '~/helper/setupArrangements.js'
+import { editableSetupChoices, setupRunStatusLabel, setupRunErrorMessages, setupActionFields, setupLookupRefreshDelay, setupInstallationHoldReason, setupInstallationHoldText } from '~/helper/setupArrangements.js'
+import { setupReviewServiceGroups, setupReviewServiceName } from '~/helper/setupReviewPresentation.js'
 const props = defineProps({ serviceKey: { type: String, default: '' }, instanceKey: { type: String, default: '' }, processName: { type: String, default: '' }, always: Boolean, guidedEntry: Boolean, startGuided: Boolean, checklistInitially: Boolean, walkthroughHandoff: Boolean })
 const emit = defineEmits(['walkthrough'])
 const setup = useSetupArrangementsStore()
@@ -19,7 +20,9 @@ const knownInstallationHold = computed(() => setupInstallationHoldReason(backupA
 const installationPaused = computed(() => Boolean(knownInstallationHold.value || setup.installationHold))
 const installationHoldMessage = computed(() => setupInstallationHoldText(knownInstallationHold.value || setup.installationHold))
 const explicitEntry = computed(() => props.always || props.guidedEntry || props.startGuided || props.checklistInitially)
-const protectedStatus = computed(() => setup.running || Boolean(setup.actionBusy) || installationPaused.value || Boolean(setup.error) || setup.lookupState === 'unavailable')
+const runErrors = computed(() => setupRunErrorMessages(setup.run))
+const selectedServices = computed(() => setupReviewServiceGroups(Array.isArray(setup.run?.services) ? setup.run.services : []).chosen)
+const protectedStatus = computed(() => setup.running || Boolean(setup.actionBusy) || installationPaused.value || Boolean(setup.error) || runErrors.value.length > 0 || setup.lookupState === 'unavailable')
 const dismissed = computed(() => !explicitEntry.value && !protectedStatus.value && setupChecklistDismissed(visibility.preference, setup.run))
 const canDismiss = computed(() => !explicitEntry.value && !protectedStatus.value && !setup.loading && Boolean(setupChecklistRunId(setup.run)))
 const resource = computed(() => props.processName ? (setup.run?.services || []).find(service => service.process_name === props.processName) : null)
@@ -46,7 +49,7 @@ watch(() => setup.run?.run_id, () => {
   try { walkthroughStarted.value = Boolean(readSetupWalkthroughPreference(window.localStorage, setup.run || {}).activeActionId) } catch { walkthroughStarted.value = false }
 }, { immediate: true })
 function startWalkthrough() {
-  if (setup.running || installationPaused.value || setup.actionBusy || !setup.run) return
+  if (setup.running || installationPaused.value || setup.actionBusy || runErrors.value.length || !setup.run) return
   if (props.walkthroughHandoff) { emit('walkthrough', 'guided'); return }
   walkthroughStarted.value = true
   panelOpen.value = true
@@ -59,7 +62,8 @@ function openFullChecklist() {
   panelOpen.value = true
   fullChecklistOpen.value = true
 }
-watch(() => [setup.run?.run_id, setup.running, setup.actionBusy, installationPaused.value, props.startGuided], () => {
+watch(() => [setup.run?.run_id, setup.running, setup.actionBusy, installationPaused.value, props.startGuided, runErrors.value.length], () => {
+  if (runErrors.value.length) { walkthroughOpen.value = false; return }
   if (props.startGuided && !autoGuideStarted.value && setup.run && !setup.running && !setup.actionBusy && !installationPaused.value) {
     autoGuideStarted.value = true
     let paused = false
@@ -132,7 +136,8 @@ async function operate({ action, operation, values: suppliedValues }) {
     <p v-if="visibility.error" role="alert" class="text-sm text-amber-200">{{ visibility.error }}</p>
     <p v-if="setup.run" class="flex flex-wrap gap-x-3 gap-y-1 text-sm text-gray-200" data-setup-summary>
       <span>
-      <template v-if="summary.remaining">{{ summary.required }} required · {{ summary.optional }} optional {{ summary.remaining === 1 ? 'task needs' : 'tasks need' }} attention.</template>
+      <template v-if="runErrors.length">The saved setup needs attention before it can finish.</template>
+      <template v-else-if="summary.remaining">{{ summary.required }} required · {{ summary.optional }} optional {{ summary.remaining === 1 ? 'task needs' : 'tasks need' }} attention.</template>
       <template v-else-if="summary.total">No unfinished tasks in this checklist.</template>
       <template v-else>No setup tasks are recorded for this selection.</template>
       </span>
@@ -145,14 +150,21 @@ async function operate({ action, operation, values: suppliedValues }) {
       <NuxtLink to="/settings#backups" class="text-cyan-200 underline">Open Backup and restore for status</NuxtLink>
     </div>
     <p v-if="setup.error && !installationPaused" role="alert" class="text-amber-200">{{ setup.error }}</p>
+    <div v-if="runErrors.length && !installationPaused" role="alert" class="space-y-3 rounded-lg border border-amber-500 bg-amber-950/30 p-4 text-amber-100" data-setup-run-error>
+      <p class="font-semibold">Setup could not finish</p>
+      <p v-for="message in runErrors" :key="message">{{ message }}</p>
+      <p v-if="selectedServices.length" class="text-sm">Saved selections: {{ selectedServices.map(setupReviewServiceName).join(', ') }}</p>
+      <p class="text-sm">Your selected apps and setup request are retained. Resolve the reported blocking requirement, then retry this saved setup.</p>
+      <button type="button" class="rounded border border-amber-300 px-3 py-2 disabled:opacity-50" :disabled="!!setup.actionBusy || setup.running || installationPaused" @click="setup.operate('retry')">Retry saved setup</button>
+    </div>
     <p v-if="!setup.run && setup.lookupState === 'empty'" class="text-gray-300">No saved setup run is available.</p>
     <p v-else-if="!setup.run && !setup.error && !installationPaused" role="status" class="text-gray-300">Loading saved setup results…</p>
     <p v-if="setup.run && setup.lookupState === 'unavailable'" class="text-gray-300">Showing the last saved result while a fresh response is unavailable.</p>
     <button v-if="setup.error && !installationPaused" type="button" class="rounded bg-cyan-700 px-3 py-2 disabled:opacity-50" :disabled="setup.loading || installationPaused" @click="refresh()">Retry loading checklist</button>
     <div v-show="panelOpen" :id="panelBodyId" class="space-y-4" data-setup-panel-content>
     <template v-if="setup.run">
-      <p v-if="setup.run.status !== 'complete' && !installationPaused" class="text-sm text-gray-300">Finish connecting your apps when you are ready. Your progress is saved.</p>
-      <section v-if="scopedActions.length && !walkthroughOpen" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-cyan-600/50 p-4" data-setup-walkthrough-offer>
+      <p v-if="setup.run.status !== 'complete' && !installationPaused && !runErrors.length" class="text-sm text-gray-300">Finish connecting your apps when you are ready. Your progress is saved.</p>
+      <section v-if="scopedActions.length && !walkthroughOpen && !runErrors.length" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-cyan-600/50 p-4" data-setup-walkthrough-offer>
         <div class="space-y-1">
         <h3 class="font-semibold">Prefer step-by-step help?</h3>
         <p v-if="setup.running" role="status" class="text-sm text-gray-200">DUMB is preparing or checking your apps. Guided configuration becomes available when this operation finishes.</p>

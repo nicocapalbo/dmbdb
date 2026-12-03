@@ -1,3 +1,5 @@
+import { setupAdmissionErrorMessage } from './setupArrangements.js'
+
 const names = new Map([
   ['infinidysk', 'Downloads and makes your media available'], ['decypharr', 'Downloads and makes your media available'],
   ['altmount', 'Makes your Usenet media available'], ['sonarr', 'Finds and organizes TV shows'],
@@ -27,6 +29,11 @@ export function setupReviewServiceGroups(services = []) {
   return groups
 }
 export function setupReviewBlocker(check, services = []) {
+  if (check.key === 'setup_admission') return {
+    title: 'DUMB cannot start this setup yet',
+    explanation: setupAdmissionErrorMessage(check.detail),
+    next: 'Resolve this controller requirement, then refresh the review. Your selected apps are retained.',
+  }
   const service = services.find(service => service.id === check.resource_id)
   const name = service ? setupReviewServiceName(service) : 'an app'
   if (String(check.key || '').startsWith('storage:')) return {

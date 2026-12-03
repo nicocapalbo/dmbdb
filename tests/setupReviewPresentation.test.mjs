@@ -53,3 +53,11 @@ test('pending required and optional work stays separate from supported automatic
   ]
   assert.deepEqual(setupReviewRemainingActions({ actions }).map(action => action.id), ['explicit-ready-test', 'required-input', 'optional-test', 'unsupported'])
 })
+
+test('setup admission blockers expose the authored controller requirement in the main review', () => {
+  const detail = 'Setup is blocked because PostgreSQL migration metadata cannot be read safely.'
+  const blocker = setupReviewBlocker({ key: 'setup_admission', detail })
+  assert.equal(blocker.explanation, detail)
+  assert.match(blocker.next, /selected apps are retained/)
+  assert.equal(setupReviewBlocker({ key: 'setup_admission', detail: 'token=private-value' }).explanation.includes('private-value'), false)
+})

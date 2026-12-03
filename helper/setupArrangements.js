@@ -165,6 +165,29 @@ export const setupRunStatusLabel = status => ({
   failed: 'Setup failed', interrupted: 'Setup interrupted',
 }[status] || status || 'Unknown')
 
+const interruptedSetupMessage = 'DUMB could not finish this setup. Review the controller logs before retrying the saved setup.'
+const blockedSetupMessage = 'DUMB blocked this setup. Resolve the blocking requirement in the controller logs before retrying the saved setup.'
+
+export function setupAdmissionErrorMessage(value) {
+  const message = typeof value === 'string' ? value.trim() : ''
+  return message && message.length <= 600 && !/[<>\u0000-\u001f]/.test(message)
+    && !/(?:bearer\s|(?:password|passwd|token|secret|api[_-]?key|authorization|cookie)\s*[:=]|https?:\/\/)/i.test(message)
+    ? message : blockedSetupMessage
+}
+
+// Only the backend's authored admission error may supply display text. Other
+// exceptions remain generic, even when an older backend returns their message.
+export function setupRunErrorMessages(run = {}) {
+  if (run?.status === 'complete') return []
+  const errors = Array.isArray(run?.errors) ? run.errors : []
+  const messages = errors.slice(0, 20).map(error => {
+    if (error?.code === 'setup_blocked') return setupAdmissionErrorMessage(error.message)
+    return interruptedSetupMessage
+  })
+  if (!messages.length && ['failed', 'interrupted'].includes(run?.status)) messages.push(interruptedSetupMessage)
+  return [...new Set(messages)]
+}
+
 export function setupChoiceLines(field, value) {
   if (value === undefined || value === null || value === '') return []
   if (setupFieldIsSecret(field) || value === '[configured]') return ['Configured']
