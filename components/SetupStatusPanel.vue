@@ -6,10 +6,11 @@ import { setupChecklistDismissed, setupChecklistRunId } from '~/helper/setupChec
 import { initialInstallationBackupActivity } from '~/helper/installationBackupActivity.js'
 import SetupChecklist from '~/components/SetupChecklist.vue'
 import SetupActionForm from '~/components/SetupActionForm.vue'
+import { setupActionDraftValues } from '~/helper/setupActionConsent.js'
 import SetupWalkthrough from '~/components/SetupWalkthrough.vue'
-import { readSetupWalkthroughPreference, writeSetupWalkthroughPreference, setupWalkthroughActions, setupDraftAfterApply } from '~/helper/setupWalkthrough.js'
+import { readSetupWalkthroughPreference, writeSetupWalkthroughPreference, setupWalkthroughActions, setupDraftAfterApply, setupRunVerificationLabel } from '~/helper/setupWalkthrough.js'
 import { setupChecklistSummary } from '~/helper/setupChecklistPresentation.js'
-import { editableSetupChoices, setupRunStatusLabel, setupRunErrorMessages, setupActionFields, setupLookupRefreshDelay, setupInstallationHoldReason, setupInstallationHoldText } from '~/helper/setupArrangements.js'
+import { editableSetupChoices, setupRunErrorMessages, setupActionFields, setupLookupRefreshDelay, setupInstallationHoldReason, setupInstallationHoldText } from '~/helper/setupArrangements.js'
 import { setupReviewServiceGroups, setupReviewServiceName } from '~/helper/setupReviewPresentation.js'
 const props = defineProps({ serviceKey: { type: String, default: '' }, instanceKey: { type: String, default: '' }, processName: { type: String, default: '' }, always: Boolean, guidedEntry: Boolean, startGuided: Boolean, checklistInitially: Boolean, walkthroughHandoff: Boolean })
 const emit = defineEmits(['walkthrough'])
@@ -109,8 +110,7 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(timer); stopVisibilityList
 const actionFields = action => setupActionFields(action, fields.value)
 async function operate({ action, operation, values: suppliedValues }) {
   if (installationPaused.value) return
-  const allowed = new Set(actionFields(action).map(field => field.key))
-  const values = suppliedValues || (operation === 'apply' ? Object.fromEntries(Object.entries(draft.value).filter(([key]) => allowed.has(key))) : {})
+  const values = suppliedValues || (operation === 'apply' ? setupActionDraftValues(action, fields.value, draft.value) : {})
   const run = await setup.operate(operation, action.id, values)
   if (run && operation === 'apply') {
     draft.value = setupDraftAfterApply(draft.value, run, action, fields.value)
@@ -129,7 +129,7 @@ async function operate({ action, operation, values: suppliedValues }) {
           <span class="text-sm font-normal text-cyan-200">{{ panelOpen ? 'Hide' : 'Show' }}</span>
         </button>
       </h2>
-      <span v-if="setup.run" class="text-sm text-gray-200" role="status">{{ setupRunStatusLabel(setup.run.status) }}</span>
+      <span v-if="setup.run" class="text-sm text-gray-200" role="status">{{ setupRunVerificationLabel(setup.run) }}</span>
       <button v-if="canDismiss" type="button" class="shrink-0 rounded border border-slate-500 px-3 py-2 text-sm" title="Hide this saved checklist in this browser. Reopen it in Settings → Onboarding." data-setup-dismiss @click="visibility.dismiss(setup.run)">Don't show again on this browser</button>
     </div>
     <p v-if="visibility.error" role="alert" class="text-sm text-amber-200">{{ visibility.error }}</p>
@@ -185,7 +185,7 @@ async function operate({ action, operation, values: suppliedValues }) {
       </div>
       <SetupChecklist :data="setup.run" :capabilities="setup.capabilities || {}" :service-key="resolvedServiceKey" :instance-key="resolvedInstanceKey" :busy="!!setup.actionBusy || setup.running || installationPaused" @action="operate">
         <template #action="{ action }">
-          <SetupActionForm v-if="action.kind !== 'native_transition' && (actionFields(action).length || action.previewable || action.explicit_only)" v-model="draft" :action="action" :fields="actionFields(action)" :busy="!!setup.actionBusy || setup.running || installationPaused" :request-error="setup.error" @operate="operate" />
+          <SetupActionForm v-if="action.kind !== 'native_transition' && (actionFields(action).length || action.previewable || action.explicit_only)" :key="setup.run?.run_id + ':' + action.id" v-model="draft" :action="action" :fields="actionFields(action)" :busy="!!setup.actionBusy || setup.running || installationPaused" :request-error="setup.error" @operate="operate" />
         </template>
       </SetupChecklist>
       </div>

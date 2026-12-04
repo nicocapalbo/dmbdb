@@ -11,7 +11,7 @@ const stages = {
 const inputKeys = action => [...new Set([
   ...(action.input_fields || []), ...(action.input_keys || []), ...(action.missing_inputs || []),
 ].map(input => typeof input === 'string' ? input : input?.key).filter(Boolean))]
-const uniqueFields = fields => [...new Map((fields || []).filter(field => field?.key && !field.internal).map(field => [field.key, field])).values()]
+const uniqueFields = fields => [...new Map((fields || []).filter(field => field?.key && !field.internal && field.transient_consent !== true).map(field => [field.key, field])).values()]
 const resourceId = field => field.resource_id || String(field.key).split('::')[0] || field.service_key
 
 function actionFields(action, fields, selectedKeys = inputKeys(action)) {

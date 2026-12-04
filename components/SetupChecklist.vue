@@ -56,6 +56,8 @@ function toggleAction(event, id) {
     if (resolved) nextTick(() => { if (!openAction.value) statusControl.value?.focus() })
   }
 }
+const automationLabel = action => action.explicit_consent === true ? 'Apply with your agreement' : setupAutomationLabel(action.automation)
+const verificationLabel = action => action.requires_runtime_verification === true && !setupWalkthroughOutcome(action).verified ? 'Pending active runtime verification' : setupActionStateLabel(action.verification || 'unchecked')
 const timing = action => setupActionTiming(action, props.data)
 const coverage = computed(() => setupCoverageText(props.data.coverage))
 const inputLabel = input => typeof input === 'string'
@@ -111,7 +113,7 @@ const instructions = action => {
       @toggle.self="!preview && toggleAction($event, action.id)">
       <div v-if="preview" class="flex flex-wrap justify-between gap-2">
         <h3 class="font-semibold text-white">{{ action.label }}</h3>
-        <span class="text-sm text-cyan-200">{{ setupAutomationLabel(action.automation) }}{{ action.required ? ' · Required' : ' · Optional' }}</span>
+        <span class="text-sm text-cyan-200">{{ automationLabel(action) }}{{ action.required ? ' · Required' : ' · Optional' }}</span>
       </div>
       <summary v-else class="cursor-pointer rounded-lg p-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300">
         <span class="font-medium text-white">{{ action.label }}</span>
@@ -120,8 +122,8 @@ const instructions = action => {
       </summary>
       <div v-if="preview || openAction === action.id" :class="preview ? 'space-y-2' : 'space-y-3 border-t border-gray-600 p-4'" data-setup-action-details>
       <p v-if="!preview && status === 'attention' && setupWalkthroughOutcome(action).resolved" role="status" class="text-sm text-cyan-200">{{ setupWalkthroughOutcome(action).label }}. This result stays open until you close this task.</p>
-      <p v-if="!preview" class="text-sm text-cyan-200">{{ setupAutomationLabel(action.automation) }} · {{ action.required ? 'Required for this connection' : 'Optional' }}</p>
-      <p v-if="!preview" class="text-sm text-gray-200">Configuration: {{ action.evidence?.level === 'user_attested' ? 'Confirmed by you' : setupActionStateLabel(action.execution) }} · Verification: {{ setupActionStateLabel(action.verification || 'unchecked') }}</p>
+      <p v-if="!preview" class="text-sm text-cyan-200">{{ automationLabel(action) }} · {{ action.required ? 'Required for this connection' : 'Optional' }}</p>
+      <p v-if="!preview" class="text-sm text-gray-200">Configuration: {{ action.evidence?.level === 'user_attested' ? 'Confirmed by you' : setupActionStateLabel(action.execution) }} · Verification: {{ verificationLabel(action) }}</p>
       <div v-if="!preview && (timing(action).checked || timing(action).retry || timing(action).attempts)" class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-300" aria-label="Check and retry history">
         <p v-if="timing(action).checked">Last checked: <time :datetime="timing(action).checked.datetime">{{ timing(action).checked.text }}</time></p>
         <p v-if="timing(action).retry">Next automatic retry: <time :datetime="timing(action).retry.datetime">{{ timing(action).retry.text }}</time></p>

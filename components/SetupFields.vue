@@ -15,7 +15,7 @@ function selectDirectory(path) {
   directoryPicker.value = null
 }
 const context = computed(() => props.contextFields.length ? props.contextFields : props.fields)
-const visibleFields = computed(() => props.fields.filter(field => !field.internal && setupFieldVisible(field, props.modelValue, context.value)))
+const visibleFields = computed(() => props.fields.filter(field => !field.internal && field.transient_consent !== true && setupFieldVisible(field, props.modelValue, context.value)))
 const guidanceByKey = computed(() => setupFieldGuidanceMap(visibleFields.value, { fields: context.value, values: props.modelValue, actions: props.actions, services: props.services }))
 const guidance = field => guidanceByKey.value.get(field.key)
 const label = field => props.guided ? guidance(field).label : field.label || field.key
@@ -23,7 +23,8 @@ const description = field => props.guided ? guidance(field).description : field.
 const value = field => setupFieldValue(field, props.modelValue)
 
 const set = (key, value) => {
-  if (props.disabled || props.fields.find(field => field.key === key)?.readonly === true) return
+  const field = props.fields.find(field => field.key === key)
+  if (props.disabled || field?.readonly === true || field?.transient_consent === true) return
   emit('update:modelValue', { ...props.modelValue, [key]: value })
 }
 const options = field => (field.options || []).map(item => typeof item === 'object' ? item : { value: item, label: item })

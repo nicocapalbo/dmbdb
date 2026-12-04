@@ -118,7 +118,7 @@ function refreshCurrent() { if (!props.busy) emit('refresh', active.value) }
         <p v-if="outcome.manual" class="text-sm text-gray-200">Your confirmation is recorded. It does not replace an automatic connection check.</p>
         <p v-if="active.explicit_only" class="text-sm text-gray-200">This is an optional test. Opening it does not run it; review the scope and authorize any download, import or scan separately.</p>
         <SetupNativeTransition v-if="active.kind === 'native_transition'" :action="active" :capabilities="capabilities" :busy="busy" />
-        <SetupActionForm v-else-if="activeFields.length || active.previewable || active.explicit_only" :key="active.id"
+        <SetupActionForm v-else-if="activeFields.length || active.previewable || active.explicit_only" :key="run.run_id + ':' + active.id"
           v-model="draft" :action="active" :fields="activeFields" :context-fields="fields" :actions="run.actions || []" :services="run.services || []"
           :busy="busy" :request-error="requestError" expanded guided @operate="$emit('operate', $event)" />
         <p v-if="outcome.resolved && nextUnfinished" class="rounded-lg border border-cyan-500 p-3 text-sm text-cyan-100" data-setup-next-step>This step is recorded. Next: {{ nextUnfinished.label || 'the next unfinished step' }}. Choose Next step to review and apply it separately.</p>

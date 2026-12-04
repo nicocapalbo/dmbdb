@@ -61,3 +61,9 @@ test('setup admission blockers expose the authored controller requirement in the
   assert.match(blocker.next, /selected apps are retained/)
   assert.equal(setupReviewBlocker({ key: 'setup_admission', detail: 'token=private-value' }).explanation.includes('private-value'), false)
 })
+
+test('one-request native-setting agreement remains a later explicit action even when ordinary inputs are complete', () => {
+  const automatic = { id: 'ordinary-input', automation: 'after_input', missing_inputs: [], execution: 'planned' }
+  const agreement = { ...automatic, id: 'silo::protection', explicit_consent: true, required: true }
+  assert.deepEqual(setupReviewRemainingActions({ actions: [automatic, agreement] }).map(action => action.id), ['silo::protection'])
+})

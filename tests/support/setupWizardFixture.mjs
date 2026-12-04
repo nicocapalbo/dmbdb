@@ -41,7 +41,9 @@ export default () => ({
     async applySetupAction(id, action, values) {
       record('action', { id, action, values })
       if (input.actionDelay) await new Promise(resolve => setTimeout(resolve, input.actionDelay))
-      if (input.actionErrors?.[action]?.[values.operation]) throw { response: { status: 503, data: { detail: 'private-action-exception-fixture' } } }
+      const actionFailure = input.actionErrors?.[action]?.[values.operation]
+      if (actionFailure?.code) throw { code: actionFailure.code, request: {} }
+      if (actionFailure) throw { response: { status: actionFailure.status || 503, data: { detail: actionFailure.detail || 'private-action-exception-fixture' } } }
       if (values.operation === 'preview' && input.actionPreviews?.[action]) {
         const target = input.run.actions.find(item => item.id === action)
         if (target) target.evidence = structuredClone(input.actionPreviews[action])

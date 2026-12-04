@@ -56,7 +56,7 @@ export function setupReviewBlocker(check, services = []) {
 export const setupReviewBlockingChecks = plan => (plan?.checks || []).filter(check => check.critical === true && check.ok === false)
 export const setupReviewRemainingActions = plan => (plan?.actions || []).filter(action =>
   action.kind !== 'native_transition' && action.automation !== 'automatic'
-  && !(action.automation === 'after_input' && action.explicit_only !== true
+  && !(action.automation === 'after_input' && action.explicit_only !== true && action.explicit_consent !== true
     && Array.isArray(action.missing_inputs) && action.missing_inputs.length === 0
     && action.execution === 'planned')
   && !['applied', 'already_present', 'user_confirmed'].includes(action.execution))

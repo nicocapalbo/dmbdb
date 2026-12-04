@@ -1,4 +1,6 @@
-import { editableSetupChoices, setupActionFields, setupActionMatchesService } from './setupArrangements.js'
+import { editableSetupChoices, setupActionFields, setupActionMatchesService, setupRunStatusLabel } from './setupArrangements.js'
+
+import { setupSettingsReview } from './setupSettingChanges.js'
 
 export const SETUP_WALKTHROUGH_STORAGE_KEY = 'dumb.setup.walkthrough.v1'
 
@@ -23,6 +25,11 @@ export function setupWalkthroughOutcome(action = {}) {
     && ['applied', 'already_present', 'passed'].includes(execution)
   if (execution === 'failed' || action.verification === 'failed') return { state: 'failed', label: manual ? 'A check failed after your manual confirmation' : 'Needs attention', complete: false, resolved: false, verified: false, manual }
   if (execution === 'partial' || action.verification === 'partial') return { state: 'partial', label: 'Partly applied; needs attention', complete: false, resolved: false, verified: false, manual }
+  const settingsReview = setupSettingsReview(action.evidence, action.requires_runtime_verification === true, action.required_setting_keys)
+  if (settingsReview && !settingsReview.verified) {
+    if (action.deferred_by_user === true || execution === 'declined') return { state: 'deferred', label: 'Left for later', complete: false, resolved: false, verified: false, manual: false }
+    return { state: settingsReview.state, label: settingsReview.label, complete: false, resolved: false, verified: false, manual: false }
+  }
   if (notApplicable) return { state: 'not_required', label: 'Not needed for this setup', complete: true, resolved: true, verified: false, manual: false }
   if (verified) return { state: 'verified', label: 'Checked successfully', complete: true, resolved: true, verified: true, manual: false }
   if (manual) return { state: 'manual', label: 'Confirmed by you; not automatically checked', complete: false, resolved: true, verified: false, manual: true }
@@ -33,15 +40,22 @@ export function setupWalkthroughOutcome(action = {}) {
   return { state: 'input', label: 'Ready for your review', complete: false, resolved: false, verified: false, manual: false }
 }
 
+export function setupRunVerificationLabel(run = {}) {
+  const missingProof = (run.actions || []).some(action => action.requires_runtime_verification === true && !setupWalkthroughOutcome(action).verified)
+  return run.status === 'complete' && missingProof ? 'Setup needs attention' : setupRunStatusLabel(run.status)
+}
+
 export function setupActionApplyFeedback(action = {}, { pending = false, changed = false, error = false } = {}) {
   if (pending) return { state: 'pending', title: 'Applying this step…', detail: 'Wait for DUMB to return the result. Other setup steps are applied separately.' }
   if (changed) return { state: 'changed', title: 'Your edits have not been applied', detail: 'Choose Apply configuration to send these changes for this step.' }
-  if (error) return { state: 'failed', title: 'DUMB could not confirm this request', detail: 'Review the request error below and retry this step. It has not been marked complete.' }
+  if (error) return { state: action.requires_runtime_verification === true ? 'unconfirmed' : 'failed', title: 'DUMB could not confirm this request', detail: action.requires_runtime_verification === true ? 'Recheck this step to inspect the current state before requesting another change. This request has not confirmed the settings or active runtime.' : 'Review the request error below and retry this step. It has not been marked complete.' }
   const outcome = setupWalkthroughOutcome(action)
   if (outcome.verified) return { state: 'success', title: action.execution === 'already_present' ? 'Configuration already present and checked' : 'Configuration applied and checked', detail: 'This result is for this step. Continue to the next unfinished step to apply its configuration separately.' }
   if (outcome.state === 'partial') return { state: 'partial', title: 'Some changes may have been applied', detail: 'This step still needs attention. Review the result before retrying; later steps remain separate.' }
   if (outcome.state === 'failed') return { state: 'failed', title: 'This step needs attention', detail: 'Review the reported reason, correct the configuration and retry this step.' }
   if (outcome.state === 'running') return { state: 'pending', title: 'DUMB is still working on this step', detail: 'Wait for its returned result before treating this step as complete.' }
+  if (outcome.state === 'restart') return { state: 'restart', title: 'Settings saved; restart still required', detail: 'Wait until playback has finished, restart this service from its service controls, then choose Recheck this step. The active runtime has not been verified.' }
+  if (outcome.state === 'unconfirmed') return { state: 'unconfirmed', title: 'Some setting changes are unconfirmed', detail: 'Recheck this step to inspect the current state before requesting another change. This step has not been marked complete.' }
   if (outcome.state === 'unchecked') return { state: 'unchecked', title: 'Configuration saved; check still needed', detail: 'DUMB has not verified this step. Recheck it before treating the connection as complete.' }
   return { state: 'input', title: 'This step still needs your input', detail: 'Review the reported requirement, then apply this step again. No completion has been confirmed.' }
 }

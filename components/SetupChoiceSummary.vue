@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { setupChoiceLines, setupFieldValue, setupFieldVisible } from '~/helper/setupArrangements.js'
 const props = defineProps({ data: { type: Object, default: () => ({}) } })
-const choices = computed(() => (props.data.arrangement_schema?.fields || []).filter(field => !field.internal && setupFieldVisible(field, props.data.values || {}, props.data.arrangement_schema?.fields || [])).map(field => ({
+const choices = computed(() => (props.data.arrangement_schema?.fields || []).filter(field => !field.internal && field.transient_consent !== true && setupFieldVisible(field, props.data.values || {}, props.data.arrangement_schema?.fields || [])).map(field => ({
     key: field.key,
     label: field.label || 'Setup choice',
     service: (props.data.services || []).find(service => service.id === field.resource_id)?.name || '',
