@@ -49,7 +49,7 @@
     "izitoast": "^1.4.0",
     "js-yaml": "^5.2.3",
     "json-editor-vue": "^0.19.1",
-    "marked": "^18.0.9",
+    "marked": "^18.4.0",
     "mermaid": "^12.1.0",
     "nuxt": "^4.5.2",
     "nuxt-svgo": "^5.3.0",
