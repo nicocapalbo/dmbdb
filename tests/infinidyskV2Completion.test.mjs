@@ -83,6 +83,49 @@ test('completed consumer results must be recognized, valid and free of pending o
   assert.equal(dismissible({ job: completedJob({ recovery_kind: null, consumer_recovery: null }) }), true, 'Legacy null metadata represents no consumer recovery record')
 })
 
+const manuallyFinished = changes => completedJob({
+  recovery_kind: 'v2_consumers', activation_exposed: true, activation_committed: true,
+  result: { pending_consumers_acknowledged: true },
+  consumer_recovery: consumer({
+    settled: true, resolution: 'manual_finish', pending: ['Example Prowlarr'],
+    failed: [{ process_name: 'Example Prowlarr', reason_code: 'start_failed', message: 'The retained attempt did not start.' }],
+  }), ...changes,
+})
+
+test('server-verified manual completion permits dismissal while retaining historical failures', () => {
+  const job = manuallyFinished()
+  const original = JSON.stringify(job)
+  assert.equal(dismissible({ job }), true)
+  assert.equal(dismissible({ job: { ...job, consumer_recovery: { ...job.consumer_recovery, ready: false } } }), true, 'Later runtime readiness does not rewrite a verified historical completion')
+  assert.equal(JSON.stringify(job), original, 'Presentation must not erase pending services or earlier errors')
+  for (const changes of [{ confirmed: false }, { busy: true }, { mutation: { status: 'uncertain' } }]) assert.equal(dismissible({ job, ...changes }), false)
+  for (const changes of [{ status: 'recovery_required' }, { recovery_required: true }, { restart_required: true }, { cleanup_required: true }, { staging_cleanup_required: true }, { cleanup: { state: 'failed' } }]) assert.equal(dismissible({ job: { ...job, ...changes } }), false)
+})
+
+test('settlement metadata is strict and never substitutes for commit or manual acknowledgement', () => {
+  const resumed = manuallyFinished({ consumer_recovery: consumer({ settled: true, resolution: 'resumed' }) })
+  assert.equal(dismissible({ job: resumed }), true)
+  for (const settled of [false, null, undefined, 0, 1, 'true', [], {}]) assert.equal(dismissible({ job: { ...resumed, consumer_recovery: { ...resumed.consumer_recovery, settled } } }), false)
+  for (const resolution of [undefined, null, '', 'unknown', 'acknowledged', true, [], {}]) assert.equal(dismissible({ job: { ...resumed, consumer_recovery: { ...resumed.consumer_recovery, resolution } } }), false)
+  assert.equal(dismissible({ job: manuallyFinished({ consumer_recovery: consumer({ settled: true, resolution: 'resumed', pending: ['Example Prowlarr'] }) }) }), false)
+  for (const result of [undefined, {}, { pending_consumers_acknowledged: false }, { pending_consumers_acknowledged: 'true' }]) assert.equal(dismissible({ job: manuallyFinished({ result }) }), false)
+  for (const field of ['activation_exposed', 'activation_committed']) {
+    for (const value of [undefined, null, false, 'true', 1]) assert.equal(dismissible({ job: manuallyFinished({ [field]: value }) }), false)
+  }
+  const oldBackend = manuallyFinished({ consumer_recovery: consumer({ pending: ['Example Prowlarr'], current_running: ['Example Prowlarr'], current_stopped: [], observed_at: 1700000000 }) })
+  assert.equal(dismissible({ job: oldBackend }), false, 'Live process observations and a bare acknowledgement cannot settle old-server history')
+})
+
+test('a dismissed manually completed recovery resurfaces when verified settlement is withdrawn', () => {
+  const job = manuallyFinished()
+  const input = { job, confirmed: true, preference: { major: job.job_id }, kind: 'major' }
+  assert.equal(infinidyskV2CompletionDismissed(input), true)
+  for (const consumer_recovery of [{ ...job.consumer_recovery, settled: false, resolution: null }, { ...job.consumer_recovery, settled: 'true' }, { ...job.consumer_recovery, resolution: 'unknown' }, consumer({ pending: ['Example Prowlarr'] })]) {
+    assert.equal(infinidyskV2CompletionDismissed({ ...input, job: { ...job, consumer_recovery } }), false)
+  }
+  assert.deepEqual(input.preference, { major: job.job_id })
+})
+
 test('dismissal matches only the current eligible identity in the selected workflow', () => {
   const job = Object.freeze(completedJob({ can_rollback: true, updated_at: 100 }))
   const preference = Object.freeze({ major: job.job_id, postgres: 'different-database' })

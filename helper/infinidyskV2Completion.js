@@ -10,6 +10,19 @@ export const normalizeInfiniDyskV2CompletionPreference = value => ({
   postgres: object(value) && validId(value.postgres) ? value.postgres : null,
 })
 
+// New backends distinguish verified closure from retained service errors.
+// Older backends retain their conservative, empty-history completion rule.
+export const infinidyskV2ConsumerRecoverySettled = job => {
+  if (job?.status !== 'completed') return false
+  const consumers = infinidyskV2ConsumerRecovery(job)
+  if (!consumers?.valid) return false
+  const value = job.consumer_recovery
+  if (!Object.hasOwn(value, 'settled')) return !consumers.pending.length && !consumers.failed.length
+  if (value.settled !== true || job.activation_exposed !== true || job.activation_committed !== true) return false
+  if (value.resolution === 'manual_finish') return job.result?.pending_consumers_acknowledged === true
+  return value.resolution === 'resumed' && !consumers.pending.length && !consumers.failed.length
+}
+
 // Acknowledging a success notice never changes the retained job or recovery
 // controls. Re-evaluate safety on every observation so later recovery resurfaces.
 export const infinidyskV2CompletionDismissible = ({ job, confirmed, busy = false, mutation = null } = {}) => {
@@ -21,7 +34,7 @@ export const infinidyskV2CompletionDismissible = ({ job, confirmed, busy = false
     && (!object(job.cleanup) || !['not_requested', 'completed'].includes(job.cleanup.state))) return false
   const consumers = infinidyskV2ConsumerRecovery(job)
   if (job.recovery_kind != null || job.consumer_recovery != null) {
-    if (!consumers?.valid || consumers.pending.length || consumers.failed.length) return false
+    if (!consumers?.valid || !infinidyskV2ConsumerRecoverySettled(job)) return false
   }
   return true
 }

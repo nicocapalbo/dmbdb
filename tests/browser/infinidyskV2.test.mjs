@@ -1289,6 +1289,15 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       await page.waitForFunction(() => document.querySelector('[data-testid="v2-finish-consumers"]')?.disabled === false)
       assert.equal(await page.getByTestId('v2-finish-consumers-ack').isChecked(), true, 'Identical polling preserves review')
       assert.equal(await page.getByTestId('v2-finish-consumers').isEnabled(), true)
+      app.state.job.consumer_recovery.current_running = ['Example Radarr', 'Example Sonarr']
+      app.state.job.consumer_recovery.current_stopped = ['Example Prowlarr']
+      app.state.job.consumer_recovery.observation_scope = 'process_only'
+      const observed = page.waitForResponse(response => response.url().endsWith('/postgres/status'))
+      await page.getByRole('button', { name: 'Refresh status', exact: true }).click()
+      await observed
+      await page.waitForFunction(() => document.querySelector('[data-testid="v2-finish-consumers"]')?.disabled === false)
+      assert.equal(await page.getByTestId('v2-finish-consumers-ack').isChecked(), true, 'Read-only process observations do not change recovery authority')
+      assert.equal(await page.getByTestId('v2-finish-consumers-confirmation').inputValue(), app.state.job.confirmation_texts.finish_consumer_recovery)
       app.state.job.consumer_recovery.pending.push('Example Plex')
       await page.getByRole('button', { name: 'Refresh status', exact: true }).click()
       await page.getByTestId('v2-consumer-pending').filter({ hasText: 'Example Plex' }).waitFor()
@@ -1304,7 +1313,7 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       await page.getByTestId('v2-finish-consumers-ack').check()
       await page.getByTestId('v2-finish-consumers-confirmation').fill(app.state.job.confirmation_texts.finish_consumer_recovery)
       await page.getByTestId('v2-finish-consumers').click()
-      await page.getByTestId('v2-consumer-pending').filter({ hasText: 'Left stopped by review' }).waitFor()
+      await page.getByTestId('v2-consumer-pending').filter({ hasText: 'Earlier pending services' }).waitFor()
       assert.equal(app.state.calls.find(call => call.path.endsWith('/finish-consumer-recovery')).body.acknowledge_pending_consumers, true)
       await page.reload()
       await page.getByTestId('v2-job-explanation').filter({ hasText: 'accepted that the listed pending services remain stopped' }).waitFor()
@@ -1693,9 +1702,9 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       await page.reload()
       const current = page.getByTestId('v2-compatibility-auth-current')
       await current.waitFor()
-      assert.match(await current.innerText(), /requires a sign-in/)
-      await current.getByText('Why sign-in is required', { exact: true }).click()
-      assert.match(await current.innerText(), /cannot relax this launch requirement/)
+      assert.equal(await current.getAttribute('open'), null, 'An enforced policy is collapsed and never claims that the user is logged out')
+      await current.getByText('Backend sign-in policy', { exact: true }).click()
+      assert.match(await current.innerText(), /remains required.*after sign-in/)
       assert.equal(await current.locator('input, select, button').count(), 0)
       delete app.state.currentAuthPolicy
       await page.reload()
@@ -2019,6 +2028,32 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       await reloadDashboard()
       await page.getByTestId('v2-open-major').waitFor()
       assert.equal(await majorDismiss.count(), 0)
+      Object.assign(app.state.capabilities, consumerCapabilities)
+      const historical = consumerRecoveryJob().consumer_recovery
+      app.state.job = { ...major, job_id: 'manually-finished-history', recovery_kind: 'v2_consumers', activation_exposed: true, activation_committed: true,
+        result: { validated: true, pending_consumers_acknowledged: true }, consumer_recovery: { ...historical, current_running: [...historical.pending], current_stopped: [], observed_at: 1700000000 } }
+      await reloadDashboard()
+      await page.getByTestId('v2-open-major').waitFor()
+      assert.equal(await majorDismiss.count(), 0, 'Old-server history and current process observations cannot authorize dismissal')
+      app.state.job.consumer_recovery.settled = true
+      app.state.job.consumer_recovery.resolution = 'manual_finish'
+      await reloadDashboard()
+      await majorDismiss.waitFor()
+      await page.getByTestId('v2-open-major').locator('..').locator('p').first().filter({ hasText: 'cutover completed' }).waitFor()
+      await page.getByTestId('v2-open-major').click()
+      await page.getByTestId('v2-consumer-pending').filter({ hasText: 'Earlier pending services' }).waitFor()
+      assert.equal(await page.getByTestId('v2-consumer-failures').locator('li').count(), 1, 'Verified closure preserves the earlier error')
+      assert.equal((await page.locator('body').innerText()).includes('fixture-secret'), false)
+      await page.getByRole('button', { name: 'Close InfiniDysk 2 migration', exact: true }).click()
+      await majorDismiss.click()
+      await page.getByTestId('v2-open-major').waitFor({ state: 'detached' })
+      await reloadDashboard()
+      assert.equal(await page.getByTestId('v2-open-major').count(), 0)
+      app.state.job.consumer_recovery = { ...app.state.job.consumer_recovery, settled: false, resolution: null, pending: [], failed: [] }
+      app.state.job.can_rollback = false
+      await reloadDashboard()
+      await page.getByTestId('v2-open-major').waitFor()
+      assert.equal(await majorDismiss.count(), 0, 'A withdrawn settlement resurfaces even if historical lists are now empty')
       assert.equal(app.state.calls.some(call => call.method === 'POST' && call.path.startsWith('/api/process/infinidysk-v2/')), false, 'Notice dismissal, reload and opening retained details never mutate backend jobs')
       assert.deepEqual(errors, [])
     } finally {
@@ -2256,10 +2291,10 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       await page.getByTestId('v2-finish-consumers-ack').check()
       await page.getByTestId('v2-finish-consumers-confirmation').fill(app.state.job.confirmation_texts.finish_consumer_recovery)
       await page.getByTestId('v2-finish-consumers').click()
-      await page.getByTestId('v2-consumer-pending').filter({ hasText: 'Left stopped by review' }).waitFor()
+      await page.getByTestId('v2-consumer-pending').filter({ hasText: 'Earlier pending services' }).waitFor()
       await page.getByRole('button', { name: 'Close InfiniDysk 2 migration', exact: true }).click()
       await page.reload()
-      await assertReadable(page.getByTestId('v2-open-major').locator('..').locator('p').first().filter({ hasText: 'services left stopped' }), `${theme} persistent stopped consumers notice`)
+      await assertReadable(page.getByTestId('v2-open-major').locator('..').locator('p').first().filter({ hasText: 'service recovery needs review' }), `${theme} persistent historical consumers notice`)
       assert.equal(app.state.calls.filter(call => call.path.endsWith('/finish-consumer-recovery')).length, 1)
       app.state.job.consumer_recovery.pending = []; app.state.job.consumer_recovery.failed = []; app.state.job.consumer_recovery.resumed.push('Example Sonarr', 'Example Prowlarr')
       Object.assign(app.state.job, { can_rollback: true, rollback_requires_discard_ack: true, rollback_confirmation_text: 'ROLLBACK INFINIDYSK V2 consumer-recovery-fixture' })

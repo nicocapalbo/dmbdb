@@ -169,9 +169,10 @@ const downloadReport = () => {
     <section v-if="consumerRecovery && !rollbackActive" class="space-y-2 rounded border border-amber-500 p-3 text-sm" aria-label="Managed service recovery results" data-testid="v2-consumer-results">
       <p v-if="!consumerRecovery.valid" class="text-amber-200">The service recovery details could not be confirmed. Refresh status and retain both v2 data and v1 recovery evidence.</p>
       <template v-else>
-        <p>{{ consumerRecovery.ready ? 'The backend verified the v2 runtime and delivery mount.' : 'The v2 runtime and delivery mount need verification before services can resume.' }}</p>
+        <p v-if="job.status === 'completed'">The lists below are retained recovery history. Check current app connections separately.</p>
+        <p v-else>{{ consumerRecovery.ready ? 'The backend verified the v2 runtime and delivery mount.' : 'The v2 runtime and delivery mount need verification before services can resume.' }}</p>
         <ul v-if="consumerRecovery.failed.length" class="space-y-1" data-testid="v2-consumer-failures"><li v-for="(failure, index) in consumerRecovery.failed" :key="index"><strong>{{ text(failure.process_name) }}</strong> · {{ text(failure.reason_code) }} · {{ text(failure.message) }}</li></ul>
-        <div v-if="consumerRecovery.pending.length" data-testid="v2-consumer-pending"><p class="font-semibold">{{ job.status === 'completed' ? 'Left stopped by review' : 'Pending services' }} ({{ consumerRecovery.pending.length }})</p><ul class="list-inside list-disc"><li v-for="name in consumerRecovery.pending" :key="name">{{ text(name) }}</li></ul></div>
+        <div v-if="consumerRecovery.pending.length" data-testid="v2-consumer-pending"><p class="font-semibold">{{ job.status === 'completed' ? 'Earlier pending services' : 'Pending services' }} ({{ consumerRecovery.pending.length }})</p><ul class="list-inside list-disc"><li v-for="name in consumerRecovery.pending" :key="name">{{ text(name) }}</li></ul></div>
         <details v-if="consumerRecovery.resumed.length"><summary class="cursor-pointer">Resumed services ({{ consumerRecovery.resumed.length }})</summary><ul class="list-inside list-disc"><li v-for="name in consumerRecovery.resumed" :key="name">{{ text(name) }}</li></ul></details>
       </template>
     </section>

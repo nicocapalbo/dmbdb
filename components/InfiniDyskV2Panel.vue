@@ -182,7 +182,13 @@ watch(() => JSON.stringify([job.value?.job_id, job.value?.status, job.value?.sta
 watch(() => rehearsalReport.value?.review_digest, () => { acknowledgements.skipped_media = false })
 watch(() => state.value.capabilities?.infinidysk_v2_reviewed_skips, () => { acknowledgements.skipped_media = false })
 watch(() => job.value?.job_id, () => { cancelConfirmation.value = ''; rollbackConfirmation.value = ''; previewIntent.value = null })
-watch(() => JSON.stringify([job.value?.job_id, job.value?.status, job.value?.recovery_kind, job.value?.activation_exposed, job.value?.activation_committed, job.value?.consumer_recovery, job.value?.confirmation_texts, job.value?.can_retry_consumers, job.value?.can_finish_consumer_recovery, job.value?.rollback_requires_discard_ack, state.value.capabilities?.infinidysk_v2_consumer_recovery, state.value.capabilities?.infinidysk_v2_consumer_recovery_protocol]), () => {
+const consumerReviewAuthority = computed(() => {
+  const value = job.value?.consumer_recovery
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? [value.schema, value.ready, value.pending, value.failed, value.resumed, value.settled, value.resolution]
+    : value
+})
+watch(() => JSON.stringify([job.value?.job_id, job.value?.status, job.value?.recovery_kind, job.value?.activation_exposed, job.value?.activation_committed, consumerReviewAuthority.value, job.value?.confirmation_texts, job.value?.can_retry_consumers, job.value?.can_finish_consumer_recovery, job.value?.rollback_requires_discard_ack, state.value.capabilities?.infinidysk_v2_consumer_recovery, state.value.capabilities?.infinidysk_v2_consumer_recovery_protocol]), () => {
   retryConfirmation.value = ''; finishConfirmation.value = ''; acknowledgePendingConsumers.value = false; acknowledgeDiscardV2Writes.value = false
 })
 watch(() => state.value.majorMutation, request => {
@@ -484,8 +490,9 @@ const recoverConsumers = async action => {
         <button class="button-small border border-blue-500 disabled:opacity-40" :disabled="!canRetryStage" data-testid="v2-retry-stage" @click="retryStage">Retry this DUMB step</button>
       </section>
       <section v-if="consumerRecovery && job?.status !== 'rolling_back'" class="space-y-3 rounded border border-amber-500 p-3" aria-label="InfiniDysk 2 service recovery" data-testid="v2-consumer-recovery">
-        <h3 class="font-semibold">{{ job?.status === 'completed' ? (consumerRecovery.pending.length ? 'Services left stopped' : 'Service recovery results') : 'Continue InfiniDysk 2 service recovery' }}</h3>
-        <p>Keep the v2 data and retained v1 evidence. Retry verifies the owned v2 runtime and mount before resuming only the retained pending services. It does not repeat the import or restore v1.</p>
+        <h3 class="font-semibold">{{ job?.status === 'completed' ? 'Service recovery results' : 'Continue InfiniDysk 2 service recovery' }}</h3>
+        <p v-if="job?.status === 'completed'">These are the retained results from this operation. Check current app connections and playback separately. Keep the v2 data and retained v1 evidence.</p>
+        <p v-else>Keep the v2 data and retained v1 evidence. Retry verifies the owned v2 runtime and mount before resuming only the retained pending services. It does not repeat the import or restore v1.</p>
         <p v-if="!consumerRecoverySupported" class="text-amber-200" data-testid="v2-consumer-recovery-unsupported">This backend has not advertised the supported service recovery controls. Refresh status and keep the retained data; no recovery request will be sent.</p>
         <div v-if="retryOffered" class="space-y-2">
           <label class="block">Type <strong>{{ text(retryText) || 'Awaiting backend retry authorization' }}</strong><input v-model="retryConfirmation" class="block w-full rounded bg-slate-800 p-2" autocomplete="off" data-testid="v2-retry-consumers-confirmation"></label>
@@ -504,10 +511,10 @@ const recoverConsumers = async action => {
         <button class="button-small border border-amber-500 disabled:opacity-40" :disabled="!canCancel" data-testid="v2-cancel" @click="cancel">Stop migration and restore {{ restoreTarget }}</button>
       </div>
       <p v-else-if="job && !consumerRecovery && job.cancel_requested !== true && job.status !== 'rolling_back' && !knownRunning && !rollbackOffered && infinidyskV2NeedsAttention(job)" class="text-sm text-amber-200" data-testid="v2-recovery-unavailable">{{ activationExposed ? 'The v2 target may contain new writes. Refresh its current recovery authorization and keep both v2 data and retained v1 evidence.' : cancelSupported ? 'DUMB has not authorized cancellation or rollback at this stage. Refresh status to reconcile the worker and recovery state; keep the retained job files and archives.' : 'This backend has not authorized a recovery action for the current job and does not advertise cooperative migration cancellation. Refresh status to reconcile its worker state; keep the retained job files and archives.' }}</p>
-      <section v-if="infinidyskCompatibilityAuthRequired(status?.current) && !infinidyskCompatibilityAuthRequired(preview?.target)" class="rounded border border-slate-600 p-3 text-sm" data-testid="v2-compatibility-auth-current">
-        <p>InfiniDysk requires a sign-in for the retained backend address.</p>
-        <details class="mt-2 text-sm"><summary class="cursor-pointer text-slate-300">Why sign-in is required</summary><p class="mt-2 text-slate-300">DUMB requires native authentication for the compatibility listener. Your stored policy is unchanged, and the native interface cannot relax this launch requirement. Using the same backend and frontend port disables that compatibility listener.</p></details>
-      </section>
+      <details v-if="infinidyskCompatibilityAuthRequired(status?.current) && !infinidyskCompatibilityAuthRequired(preview?.target)" class="rounded border border-slate-600 p-3 text-sm" data-testid="v2-compatibility-auth-current">
+        <summary class="cursor-pointer text-slate-300">Backend sign-in policy</summary>
+        <p class="mt-2 text-slate-300">Native authentication remains required for the compatibility listener after sign-in. This describes the launch policy; service recovery uses the backend's current authorization. Your stored policy is unchanged. Using the same backend and frontend port disables that compatibility listener.</p>
+      </details>
       <template v-if="!preparedSession">
       <section v-if="status?.runtime_generation !== '2'" class="space-y-3 rounded border border-slate-600 p-3" data-testid="v2-migration-backup">
         <h3 class="font-semibold">Migration backup location</h3>

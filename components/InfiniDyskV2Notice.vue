@@ -9,7 +9,7 @@ import { useProcessesStore } from '~/stores/processes.js'
 import { useInfiniDyskV2State } from '~/composables/useInfiniDyskV2State.js'
 import { infinidyskV2ConsumerRecovery, infinidyskV2NeedsAttention, infinidyskV2NoticeVisible, infinidyskV2Support, isInfiniDyskV2JobActive, safeInfiniDyskV2Text as text } from '~/helper/infinidyskV2.js'
 import { INFINIDYSK_V2_INVITATION_STORAGE_KEY, deferInfiniDyskV2Invitation, infinidyskV2InvitationDue, infinidyskV2UpgradeInvitationAvailable, normalizeInfiniDyskV2InvitationPreference } from '~/helper/infinidyskV2Invitation.js'
-import { INFINIDYSK_V2_COMPLETION_STORAGE_KEY, infinidyskV2CompletionDismissed, infinidyskV2CompletionDismissible, normalizeInfiniDyskV2CompletionPreference } from '~/helper/infinidyskV2Completion.js'
+import { INFINIDYSK_V2_COMPLETION_STORAGE_KEY, infinidyskV2CompletionDismissed, infinidyskV2CompletionDismissible, infinidyskV2ConsumerRecoverySettled, normalizeInfiniDyskV2CompletionPreference } from '~/helper/infinidyskV2Completion.js'
 import { infinidyskV2PreviewBlocked, infinidyskV2PreviewTaskActive } from '~/helper/infinidyskV2Preview.js'
 import InfiniDyskV2Panel from '~/components/InfiniDyskV2Panel.vue'
 import InfiniDyskV2PostgresPanel from '~/components/InfiniDyskV2PostgresPanel.vue'
@@ -38,7 +38,9 @@ const dismissCompletion = kind => {
   }
 }
 const now = useTimestamp({ interval: 60_000 })
-const majorAttention = computed(() => infinidyskV2NeedsAttention(state.value.majorJob))
+const majorAttention = computed(() => infinidyskV2NeedsAttention(state.value.majorJob)
+  || (state.value.majorJob?.status === 'completed' && state.value.majorJob.consumer_recovery != null
+    && !infinidyskV2ConsumerRecoverySettled(state.value.majorJob)))
 const previewAttention = computed(() => state.value.major?.runtime_generation !== '2' && (state.value.majorPreviewUncertain || state.value.majorPreviewPending
   || infinidyskV2PreviewTaskActive(state.value.majorPreviewTask) || state.value.majorPreviewTask?.preview_available === true
   || ['failed', 'interrupted'].includes(state.value.majorPreviewTask?.status)))
@@ -56,8 +58,8 @@ const deferInvitation = duration => {
 }
 const majorPresentation = computed(() => infinidyskV2JobPresentation(state.value.majorJob))
 const majorNoticeTitle = computed(() => {
-  if (consumerRecovery.value && state.value.majorJob?.status === 'completed') return consumerRecovery.value.pending.length
-    ? 'InfiniDysk 2 cutover retained · services left stopped' : 'InfiniDysk 2 cutover completed'
+  if (consumerRecovery.value && state.value.majorJob?.status === 'completed') return !majorDismissible.value && (consumerRecovery.value.pending.length || consumerRecovery.value.failed.length)
+    ? 'InfiniDysk 2 cutover retained · service recovery needs review' : 'InfiniDysk 2 cutover completed'
   return majorPresentation.value?.title || 'Migration status needs confirmation'
 })
 
