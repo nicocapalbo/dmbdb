@@ -29,6 +29,20 @@ export const postgresMigrationStatusTone = (status) => {
   return 'active'
 }
 
+export const seerrMediaAddedDateNormalizationCount = (job) => {
+  if (job?.service_key !== 'seerr' || !Array.isArray(job?.result?.normalizations)) return 0
+
+  return job.result.normalizations.reduce((total, item) => {
+    if (
+      item?.table !== 'media' || item?.column !== 'mediaAddedAt'
+      || item?.action !== 'invalid_date_to_null'
+      || !Number.isSafeInteger(item?.count) || item.count <= 0
+      || !Number.isSafeInteger(total + item.count)
+    ) return total
+    return total + item.count
+  }, 0)
+}
+
 export const resolveInfiniDyskPostgresRecovery = (job) => {
   if (String(job?.service_key || '') !== 'infinidysk') return null
 

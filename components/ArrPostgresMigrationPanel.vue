@@ -5,6 +5,7 @@ import {
   isActivePostgresMigrationJob,
   postgresMigrationStatusTone,
   resolveInfiniDyskPostgresRecovery,
+  seerrMediaAddedDateNormalizationCount,
 } from '~/helper/postgresMigration.js'
 
 const props = defineProps({
@@ -61,6 +62,9 @@ const jobStatusLabel = computed(() => {
 })
 const checks = computed(() => Array.isArray(preflight.value?.checks) ? preflight.value.checks : [])
 const events = computed(() => Array.isArray(job.value?.events) ? [...job.value.events].reverse() : [])
+const normalizedMediaAddedDates = computed(() => (
+  props.serviceKey === 'seerr' ? seerrMediaAddedDateNormalizationCount(job.value) : 0
+))
 const rollbackText = computed(() => `ROLLBACK ${props.processName}`)
 const isServarr = computed(() => ['sonarr', 'radarr', 'lidarr', 'prowlarr', 'whisparr'].includes(props.serviceKey))
 const isInfiniDysk = computed(() => props.serviceKey === 'infinidysk')
@@ -370,6 +374,9 @@ onBeforeUnmount(stopPolling)
               <span v-for="(count, table) in job.result.key_row_counts" :key="table" class="rounded border border-slate-600 px-2 py-1">
                 {{ table }}: {{ Number(count).toLocaleString() }}
               </span>
+            </div>
+            <div v-if="normalizedMediaAddedDates" role="status" class="rounded border border-amber-600/40 bg-amber-900/20 p-2 text-amber-100">
+              {{ normalizedMediaAddedDates.toLocaleString() }} unavailable media-added {{ normalizedMediaAddedDates === 1 ? 'date was' : 'dates were' }} imported as empty. SQLite source and backups were not changed.
             </div>
             <details v-if="events.length" class="rounded border border-slate-700/70 p-2">
               <summary class="cursor-pointer text-xs text-slate-300">Detailed progress ({{ events.length }} events)</summary>

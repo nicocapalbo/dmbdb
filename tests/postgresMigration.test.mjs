@@ -6,7 +6,32 @@ import {
   isSuccessfulPostgresCutover,
   postgresMigrationStatusTone,
   resolveInfiniDyskPostgresRecovery,
+  seerrMediaAddedDateNormalizationCount,
 } from '../helper/postgresMigration.js'
+
+test('Seerr reports only supported nullable-date normalizations from the backend result', () => {
+  const entry = { table: 'media', column: 'mediaAddedAt', action: 'invalid_date_to_null', count: 2 }
+  assert.equal(seerrMediaAddedDateNormalizationCount({
+    service_key: 'seerr',
+    result: { normalizations: [entry, { ...entry, count: 3 }] },
+  }), 5)
+  for (const item of [
+    null, {}, { ...entry, table: 'other' }, { ...entry, column: 'createdAt' },
+    { ...entry, action: 'unknown' }, ...[0, -1, 1.5, '2', NaN, Infinity].map(count => ({ ...entry, count })),
+  ]) {
+    assert.equal(seerrMediaAddedDateNormalizationCount({
+      service_key: 'seerr', result: { normalizations: [item] },
+    }), 0)
+  }
+})
+
+test('older backend jobs and other services do not claim a Seerr date conversion', () => {
+  for (const job of [
+    null, {}, { service_key: 'seerr' }, { service_key: 'seerr', result: {} },
+    { service_key: 'seerr', result: { normalizations: {} } },
+    { service_key: 'sonarr', result: { normalizations: [{ table: 'media', column: 'mediaAddedAt', action: 'invalid_date_to_null', count: 2 }] } },
+  ]) assert.equal(seerrMediaAddedDateNormalizationCount(job), 0)
+})
 
 test('PostgreSQL migration keeps every backend active status polling', () => {
   for (const status of ['queued', 'running', 'finalizing', 'rolling_back']) {
