@@ -28,6 +28,7 @@ export const SERVICE_KEY = {
   RCLONE: "rclone",
   RIVEN_BE: "riven_backend",
   RIVEN_FE: "riven_frontend",
+  SABNZBD: "sabnzbd",
   SEERR: "seerr",
   SILO: "silo",
   SONARR: "sonarr",

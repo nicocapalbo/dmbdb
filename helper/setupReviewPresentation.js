@@ -10,6 +10,7 @@ const names = new Map([
   ['silo', 'Lets you browse and play your library'],
   ['audiobookshelf', 'Lets you browse and listen to audiobooks and podcasts'], ['seerr', 'Lets people request movies and shows'],
   ['tautulli', 'Shows activity and playback history'], ['maintainerr', 'Helps manage what stays in your library'],
+  ['sabnzbd', 'Downloads and unpacks local Usenet files; configure its connections manually'],
 ])
 const flow = ['infinidysk', 'decypharr', 'altmount', 'prowlarr', 'sonarr', 'radarr', 'lidarr', 'readarr', 'whisparr', 'bazarr', 'plex', 'jellyfin', 'emby', 'silo', 'audiobookshelf', 'seerr']
 export const setupReviewServiceName = service => service?.name || service?.label || service?.service_key || service?.key || service?.id || 'App'

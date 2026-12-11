@@ -9,6 +9,7 @@ import { resolveTraefikTarget } from '../utils/traefikTarget.js';
 import { contextualizeEmbeddedRequest } from '../utils/embeddedRequestContext.js';
 import { prepareInfiniDyskV2Request } from '../utils/infinidyskV2Embedded.js';
 import { isSiloService, lookupSiloServiceType, prepareSiloRequest } from '../utils/siloEmbedded.js';
+import { prepareSabnzbdRequest } from '../utils/sabnzbdEmbedded.js';
 
 // Helper to extract cookie value
 const getCookieValue = (req: any, cookieName: string): string | null => {
@@ -116,6 +117,9 @@ export default defineNitroPlugin(async (nitroApp) => {
       (server as any).__wsHandlerAttached = true;
 
       server.on('upgrade', async (req: any, socket: any, head: any) => {
+        // SABnzbd has no native WebSocket transport. Its root-scoped private
+        // login cookies must never enter another service's handshake.
+        prepareSabnzbdRequest(req);
         prepareInfiniDyskV2Request(req);
         const context = contextualizeEmbeddedRequest(req);
         delete req.headers['x-dumb-ui-service'];

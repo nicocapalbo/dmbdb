@@ -15,7 +15,7 @@ const categories = [
     key: 'download-workflows',
     title: 'Download workflows',
     description: 'Connect Debrid, Usenet, and mounted media workflows.',
-    serviceKeys: ['altmount', 'cli_debrid', 'cli_battery', 'decypharr', 'infinidysk', 'nzbdav', 'riven_backend', 'rclone', 'zurg']
+    serviceKeys: ['altmount', 'cli_debrid', 'cli_battery', 'decypharr', 'infinidysk', 'nzbdav', 'riven_backend', 'rclone', 'sabnzbd', 'zurg']
   },
   {
     key: 'library-automation',

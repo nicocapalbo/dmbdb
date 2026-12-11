@@ -6,6 +6,7 @@ import { parseMediaStormLogs } from "~/helper/mediastormLogsParser.js";
 import { parseAioStreamsLogs } from "~/helper/aiostreamsLogsParser.js";
 import { parseAudiobookshelfLogs } from "~/helper/audiobookshelfLogsParser.js";
 import { parseSiloLogs } from "~/helper/siloLogsParser.js";
+import { parseSabnzbdLogs } from "~/helper/sabnzbdLogsParser.js";
 import { parseClydeLogs } from "~/helper/clydeLogsParser.js";
 import {
   parseNeutArrLogs,
@@ -53,6 +54,9 @@ export function serviceTypeLP({ logsRaw, serviceKey, processName, projectName })
   }
   const normalizedProcess = String(processName || '').toLowerCase().replace(/\s+/g, ' ').trim()
   const normalizedServiceKey = String(serviceKey || '').toLowerCase().replace(/\s+/g, ' ').trim()
+  if (normalizedServiceKey === 'sabnzbd' || /^sabnzbd(?: subprocess)?$/.test(normalizedProcess)) {
+    return parseSabnzbdLogs(logsRaw, processName)
+  }
   if (normalizedServiceKey === 'silo' || /^silo(?: server)?(?: subprocess)?$/.test(normalizedProcess)) {
     return parseSiloLogs(logsRaw, processName)
   }

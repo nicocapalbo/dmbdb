@@ -17,6 +17,7 @@ import { contextualizeEmbeddedRequest, embeddedRequestContext, normalizeEmbedded
 import { injectEmbeddedBrowserAdapter } from '../utils/embeddedBrowserAdapter.js';
 import { injectEmbeddedServiceWorkerAdapter } from '../utils/embeddedServiceWorkerAdapter.js';
 import { isSiloService, lookupSiloServiceType, prepareSiloRequest, siloResponseCookies, isSiloExternalLoginRedirect, siloDocumentPolicy, injectSiloDocument } from '../utils/siloEmbedded.js';
+import { prepareSabnzbdRequest, sabnzbdResponseCookies } from '../utils/sabnzbdEmbedded.js';
 import {
   nativeInfiniDyskUi,
   legacyInfiniDyskUi,
@@ -637,6 +638,7 @@ export default defineEventHandler(async (event) => {
         const filtered = { headers: { cookie: req.headers.cookie || '' } };
         prepareInfiniDyskV2Request(filtered);
         prepareSiloRequest(filtered);
+        prepareSabnzbdRequest(filtered);
         proxyReq.removeHeader('cookie');
         if (filtered.headers.cookie) proxyReq.setHeader('cookie', filtered.headers.cookie);
       } },
@@ -679,6 +681,11 @@ export default defineEventHandler(async (event) => {
           // Both response interceptors and the streaming path must copy the
           // bounded scope and purpose-aware cache metadata.
           proxyRes.headers = headers;
+          if (res.dumbSabnzbdService) {
+            const cookies = sabnzbdResponseCookies(headers['set-cookie'], res.dumbSabnzbdService);
+            delete headers['set-cookie'];
+            if (cookies.length) headers['set-cookie'] = cookies;
+          }
           const siloService = res.dumbSiloService;
           if (siloService) {
             const cookies = siloResponseCookies(headers['set-cookie'], siloService);
@@ -1576,6 +1583,17 @@ export default defineEventHandler(async (event) => {
       console.log('[UI Service Request]:', reqUrl.split('?')[0], 'Service:', serviceFromUrl, 'Accept:', accept);
       try { await loadUnknownEmbeddedServiceType(apiUrl, serviceFromUrl); }
       catch { rejectUnknownEmbeddedService(event.node.res); return; }
+
+      if (getServiceType(serviceFromUrl) === 'sabnzbd') {
+        event.node.res.dumbSabnzbdService = serviceFromUrl;
+        prepareInfiniDyskV2Request(event.node.req);
+        prepareSiloRequest(event.node.req);
+        prepareSabnzbdRequest(event.node.req, serviceFromUrl);
+        return new Promise((resolve, reject) => {
+          uiServiceProxy(event.node.req, event.node.res, error => error ? reject(error) : resolve());
+        });
+      }
+      prepareSabnzbdRequest(event.node.req);
 
       if (['infinidysk', 'nzbdav'].includes(getServiceType(serviceFromUrl))) {
         const { inventory, missingRoutingEndpoint } = await loadInfiniDyskUiRouting(apiUrl, serviceFromUrl);

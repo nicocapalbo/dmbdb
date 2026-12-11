@@ -464,6 +464,7 @@ const serviceDocsUrlByKey = {
   pgadmin: 'https://dumbarr.com/services/optional/pgadmin/',
   rivenfrontend: 'https://dumbarr.com/services/optional/riven-frontend/',
   tautulli: 'https://dumbarr.com/services/optional/tautulli/',
+  sabnzbd: 'https://dumbarr.com/services/optional/sabnzbd/',
   bazarr: 'https://dumbarr.com/services/optional/bazarr/',
   pulsarr: 'https://dumbarr.com/services/optional/pulsarr/',
   maintainerr: 'https://dumbarr.com/services/optional/maintainerr/',

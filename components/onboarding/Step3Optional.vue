@@ -129,6 +129,7 @@ function setAllCategories(open) {
 const mediaStormSelected = computed(() => selectedKeys.value.includes('mediastorm'))
 const aioStreamsSelected = computed(() => selectedKeys.value.includes('aiostreams'))
 const audiobookshelfSelected = computed(() => selectedKeys.value.includes('audiobookshelf'))
+const sabnzbdSelected = computed(() => selectedKeys.value.includes('sabnzbd'))
 const autheliaSelected = computed(() => selectedKeys.value.includes('authelia'))
 
 </script>
@@ -258,6 +259,19 @@ const autheliaSelected = computed(() => selectedKeys.value.includes('authelia'))
                     Keep Audiobookshelf's configuration and metadata directories on persistent storage.
                     After startup, open its web UI and complete Initial Server Setup to create the root account.
                     Add audiobook and podcast libraries using media folders that DUMB can read.
+                </p>
+            </div>
+
+            <div
+                v-if="sabnzbdSelected"
+                class="rounded-md border border-amber-500/50 bg-amber-900/20 p-4 text-sm text-amber-100"
+            >
+                <p class="font-semibold text-white">SABnzbd needs manual setup</p>
+                <p class="mt-1">
+                    After startup, open SABnzbd to configure your Usenet server, access protection,
+                    download folders, and categories. Connect only the intended Arr instances yourself.
+                    This service downloads complete local files; enabling it does not change existing
+                    streaming connections or add a Keep Locally workflow.
                 </p>
             </div>
 
