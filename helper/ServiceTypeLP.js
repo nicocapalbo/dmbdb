@@ -132,7 +132,7 @@ export function serviceTypeLP({ logsRaw, serviceKey, processName, projectName })
   if (normalizedProcess.includes('postgres') || serviceKey === SERVICE_KEY.POSTGRES || serviceKey === SERVICE_KEY.POSTGRESS) {
     return parsePostgresLogs(logsRaw, processName)
   }
-  if (['sonarr', 'radarr', 'prowlarr', 'lidarr', 'whisparr'].includes(String(serviceKey).toLowerCase())) {
+  if (['sonarr', 'radarr', 'prowlarr', 'lidarr', 'whisparr', 'chaptarr'].includes(String(serviceKey).toLowerCase())) {
     return parseArrLogs(logsRaw, processName)
   }
   if (serviceKey === SERVICE_KEY.CLI_BATTERY) return parseCliBatteryLogs(logsRaw, processName)

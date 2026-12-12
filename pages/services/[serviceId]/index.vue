@@ -471,6 +471,7 @@ const serviceDocsUrlByKey = {
   mediastorm: 'https://dumbarr.com/services/optional/mediastorm/',
   aiostreams: 'https://dumbarr.com/services/optional/aiostreams/',
   audiobookshelf: 'https://dumbarr.com/services/optional/audiobookshelf/',
+  chaptarr: 'https://dumbarr.com/dev/services/optional/chaptarr/',
   traefikproxyadmin: 'https://dumbarr.com/services/optional/traefik-proxy-admin/',
   authelia: 'https://dumbarr.com/services/optional/authelia/',
   cloudflared: 'https://dumbarr.com/services/optional/cloudflared/',

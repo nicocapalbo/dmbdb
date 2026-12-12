@@ -47,7 +47,7 @@ for (const [name, browserType] of [['chromium', chromium], ['firefox', firefox]]
     const upstream = http.createServer(async (req, res) => {
       if (req.url === '/config/service-ui-map') {
         res.setHeader('content-type', 'application/json')
-        res.end(JSON.stringify({ radarr: 'radarr', radarr_second: 'radarr', decypharr: 'decypharr' }))
+        res.end(JSON.stringify({ radarr: 'radarr', radarr_second: 'radarr', decypharr: 'decypharr', chaptarr: 'chaptarr', book_manager: 'chaptarr' }))
         return
       }
       const match = req.url.match(/^\/service\/ui\/([^/]+)(\/.*)$/)
@@ -60,7 +60,7 @@ for (const [name, browserType] of [['chromium', chromium], ['firefox', firefox]]
       assert.equal(req.headers['x-dumb-ui-service'], undefined)
       let body = ''
       for await (const chunk of req) body += chunk
-      seen.push({ service, path, body, method: req.method })
+      seen.push({ service, path, body, method: req.method, cookie: req.headers.cookie || '', authorization: req.headers.authorization || '' })
       if (path.startsWith('/static/style.css')) {
         res.setHeader('content-type', 'text/css')
         res.end('@import "nested.css"; body { color: rgb(1, 2, 3); }')
@@ -81,7 +81,9 @@ for (const [name, browserType] of [['chromium', chromium], ['firefox', firefox]]
         res.end()
       } else {
         res.setHeader('content-type', 'text/html')
-        res.setHeader('set-cookie', [`${service}_session=example; Path=/; HttpOnly`, `${service}_csrf=example; Path=/`])
+        res.setHeader('set-cookie', ['chaptarr', 'book_manager'].includes(service)
+          ? ['CustomBooksAuth=example; Path=/chaptarr; HttpOnly', 'CustomBooksOidcAuth=oidc; Path=/chaptarr; HttpOnly']
+          : [`${service}_session=example; Path=/; HttpOnly`, `${service}_csrf=example; Path=/`])
         res.end(html)
       }
     })
@@ -137,7 +139,7 @@ for (const [name, browserType] of [['chromium', chromium], ['firefox', firefox]]
       const failures = []
       const browserErrors = []
       const pages = []
-      for (const service of ['radarr', 'decypharr', 'radarr_second']) {
+      for (const service of ['radarr', 'decypharr', 'radarr_second', 'chaptarr', 'book_manager']) {
         const page = await context.newPage()
         page.on('pageerror', (error) => failures.push(error.message))
         page.on('console', (message) => { if (message.type() === 'error') browserErrors.push(message.text()) })
@@ -221,8 +223,15 @@ for (const [name, browserType] of [['chromium', chromium], ['firefox', firefox]]
       }
       const sessionCookies = await context.cookies()
       for (const { service } of pages) {
-        assert.ok(sessionCookies.some((cookie) => cookie.name === `${service}_session` && cookie.httpOnly))
-        assert.ok(sessionCookies.some((cookie) => cookie.name === `${service}_csrf`))
+        if (['chaptarr', 'book_manager'].includes(service)) {
+          assert.ok(sessionCookies.some(cookie => cookie.name === 'dumb_chaptarr_' + service + '_CustomBooksAuth' && cookie.httpOnly))
+          assert.ok(seen.some(request => request.service === service && request.cookie.includes('CustomBooksAuth=example')))
+          assert.ok(seen.filter(request => request.service === service).every(request => !/dumb_|radarr_|decypharr_/.test(request.cookie)))
+        } else {
+          assert.ok(sessionCookies.some((cookie) => cookie.name === `${service}_session` && cookie.httpOnly))
+          assert.ok(sessionCookies.some((cookie) => cookie.name === `${service}_csrf`))
+          assert.ok(seen.filter(request => request.service === service).every(request => !/dumb_chaptarr_/.test(request.cookie)))
+        }
       }
       const dashboardSocket = await pages[0].page.evaluate(() => new Promise((resolve, reject) => {
         const socket = new WebSocket(`ws://${location.host}/ws/logs`)

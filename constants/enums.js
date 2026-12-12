@@ -7,6 +7,7 @@ export const SERVICE_KEY = {
   ALTMOUNT: "altmount",
   AIOSTREAMS: "aiostreams",
   AUDIOBOOKSHELF: "audiobookshelf",
+  CHAPTARR: "chaptarr",
   DECYPHARR: "decypharr",
   CLI_DEBRID: "cli_debrid",
   CLI_BATTERY: "cli_battery",

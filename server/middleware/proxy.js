@@ -18,6 +18,7 @@ import { injectEmbeddedBrowserAdapter } from '../utils/embeddedBrowserAdapter.js
 import { injectEmbeddedServiceWorkerAdapter } from '../utils/embeddedServiceWorkerAdapter.js';
 import { isSiloService, lookupSiloServiceType, prepareSiloRequest, siloResponseCookies, isSiloExternalLoginRedirect, siloDocumentPolicy, injectSiloDocument } from '../utils/siloEmbedded.js';
 import { prepareSabnzbdRequest, sabnzbdResponseCookies } from '../utils/sabnzbdEmbedded.js';
+import { prepareChaptarrRequest, chaptarrResponseCookies } from '../utils/chaptarrEmbedded.js';
 import {
   nativeInfiniDyskUi,
   legacyInfiniDyskUi,
@@ -40,13 +41,14 @@ const infiniDyskUiRouting = new Map();
 // NOTE: WebSocket proxies (wsProxy, uiServiceWsProxy) have been moved to server/plugins/websocket.ts
 
 const UI_SERVICE_COOKIE = 'dumb_ui_service';
-const ARR_API_SERVICES = new Set(['radarr', 'sonarr', 'lidarr', 'whisparr', 'prowlarr']);
+const ARR_API_SERVICES = new Set(['radarr', 'sonarr', 'lidarr', 'whisparr', 'prowlarr', 'chaptarr']);
 const ARR_CLIENT_HEADERS = new Set([
   'x-prowlarr-client',
   'x-sonarr-client',
   'x-radarr-client',
   'x-lidarr-client',
   'x-whisparr-client',
+  'x-chaptarr-client',
 ]);
 const WEB_UI_SERVICES = new Set(['emby', 'jellyfin']);
 const SEERR_SERVICES = new Set(['seerr', 'jellyseerr', 'overseerr']);
@@ -639,6 +641,7 @@ export default defineEventHandler(async (event) => {
         prepareInfiniDyskV2Request(filtered);
         prepareSiloRequest(filtered);
         prepareSabnzbdRequest(filtered);
+        prepareChaptarrRequest(filtered);
         proxyReq.removeHeader('cookie');
         if (filtered.headers.cookie) proxyReq.setHeader('cookie', filtered.headers.cookie);
       } },
@@ -658,6 +661,17 @@ export default defineEventHandler(async (event) => {
       pathRewrite: (path) => path.replace(/^\/ui\//, '/service/ui/'),
       on: {
         proxyReq: (proxyReq, req) => {
+          const service = getServiceFromRequestUrl(req.url);
+          const isChaptarr = getServiceType(service) === 'chaptarr';
+          const originalHeaderNames = Object.keys(req.headers);
+          prepareChaptarrRequest(req, isChaptarr ? service : null);
+          proxyReq.removeHeader('cookie');
+          if (req.headers.cookie) proxyReq.setHeader('cookie', req.headers.cookie);
+          if (isChaptarr) {
+            for (const name of originalHeaderNames) {
+              if (!Object.hasOwn(req.headers, name)) proxyReq.removeHeader(name);
+            }
+          }
           // If request came via HTTPS (has X-Forwarded-Proto: https), add X-Forwarded-Ssl: on
           // This helps services like Tautulli recognize they're behind HTTPS reverse proxy
           const proto = req.headers['x-forwarded-proto'];
@@ -681,6 +695,12 @@ export default defineEventHandler(async (event) => {
           // Both response interceptors and the streaming path must copy the
           // bounded scope and purpose-aware cache metadata.
           proxyRes.headers = headers;
+          const chaptarrService = getServiceFromRequestUrl(req.url);
+          if (getServiceType(chaptarrService) === 'chaptarr') {
+            const cookies = chaptarrResponseCookies(headers['set-cookie'], chaptarrService);
+            delete headers['set-cookie'];
+            if (cookies.length) headers['set-cookie'] = cookies;
+          }
           if (res.dumbSabnzbdService) {
             const cookies = sabnzbdResponseCookies(headers['set-cookie'], res.dumbSabnzbdService);
             delete headers['set-cookie'];
@@ -1584,6 +1604,8 @@ export default defineEventHandler(async (event) => {
       try { await loadUnknownEmbeddedServiceType(apiUrl, serviceFromUrl); }
       catch { rejectUnknownEmbeddedService(event.node.res); return; }
 
+      prepareChaptarrRequest(event.node.req, getServiceType(serviceFromUrl) === 'chaptarr' ? serviceFromUrl : null);
+
       if (getServiceType(serviceFromUrl) === 'sabnzbd') {
         event.node.res.dumbSabnzbdService = serviceFromUrl;
         prepareInfiniDyskV2Request(event.node.req);
@@ -1776,6 +1798,11 @@ export default defineEventHandler(async (event) => {
                     event.node.res.setHeader(key, rewriteNextAssetReferences(value, serviceFromUrl));
                   }
                 });
+                if (serviceType === 'chaptarr') {
+                  const cookies = chaptarrResponseCookies(response.headers.getSetCookie(), serviceFromUrl);
+                  event.node.res.removeHeader('set-cookie');
+                  if (cookies.length) event.node.res.setHeader('Set-Cookie', cookies);
+                }
                 event.node.res.end();
                 return;
               }
@@ -1816,7 +1843,10 @@ export default defineEventHandler(async (event) => {
                   event.node.res.setHeader(key, value);
                 }
               });
-              const responseCookies = response.headers.getSetCookie();
+              const responseCookies = serviceType === 'chaptarr'
+                ? chaptarrResponseCookies(response.headers.getSetCookie(), serviceFromUrl)
+                : response.headers.getSetCookie();
+              event.node.res.removeHeader('set-cookie');
               if (responseCookies.length) event.node.res.setHeader('Set-Cookie', responseCookies);
               event.node.res.removeHeader('etag');
               event.node.res.removeHeader('last-modified');
