@@ -1,5 +1,40 @@
 # Changelog
 
+## [1.93.0](https://github.com/nicocapalbo/dmbdb/compare/v1.92.1...v1.93.0) (2026-12-12)
+
+
+### ✨ Features
+
+* integrate Silo Server dashboard and embedded UI ([c6b6a74](https://github.com/nicocapalbo/dmbdb/commit/c6b6a742979db56fdefad17d4b5806ca81c124b3))
+* **sabnzbd:** add manual optional-service dashboard support ([6324602](https://github.com/nicocapalbo/dmbdb/commit/6324602453b4d31e253bf3310b685f221d95a6bd))
+* **setup:** add persistent checklist dismissal ([eb2b77a](https://github.com/nicocapalbo/dmbdb/commit/eb2b77a54d80661ad07590120f7e649c25508cf1))
+* **setup:** show one-shot Silo settings agreements and runtime proof ([9987d06](https://github.com/nicocapalbo/dmbdb/commit/9987d065454e1ca27b05e8d66a3306e049ad89af))
+
+
+### 🐛 Bug Fixes
+
+* **infinidysk:** distinguish completed recovery from historical warnings ([1818c53](https://github.com/nicocapalbo/dmbdb/commit/1818c5327abd3d95e427babe27194f2b66d321ae)), closes [#424](https://github.com/nicocapalbo/dmbdb/issues/424)
+* **migration:** disclose Seerr invalid-date normalization ([eb4519f](https://github.com/nicocapalbo/dmbdb/commit/eb4519f78b845443b370c41fd9aea4c3e3622a16))
+* **setup:** clarify apply results and browse library folders ([f25c34d](https://github.com/nicocapalbo/dmbdb/commit/f25c34da769f23447f861f37d27ba467d3b2440f))
+* show blocked installations and retry the saved setup ([7ab65d7](https://github.com/nicocapalbo/dmbdb/commit/7ab65d733648bca919575fa556fd3a49c8efa1d8))
+
+
+### 🤡 Other Changes
+
+* **deps:** bump actions/setup-node ([#302](https://github.com/nicocapalbo/dmbdb/issues/302)) ([fd18c82](https://github.com/nicocapalbo/dmbdb/commit/fd18c82d82671b8e94af56dbfc6da9a12be785d5))
+* **deps:** bump the github-actions group with 2 updates ([#300](https://github.com/nicocapalbo/dmbdb/issues/300)) ([0819889](https://github.com/nicocapalbo/dmbdb/commit/0819889082bc82df79fbb3a72e7f6635d78de920))
+* **deps:** bump the npm-minor-and-patch group with 7 updates ([#303](https://github.com/nicocapalbo/dmbdb/issues/303)) ([0d42f12](https://github.com/nicocapalbo/dmbdb/commit/0d42f1229963fed543294c28aa8cdfabe4fb7f2f))
+* **deps:** update validated frontend dependencies ([#301](https://github.com/nicocapalbo/dmbdb/issues/301)) ([ed49534](https://github.com/nicocapalbo/dmbdb/commit/ed4953419d115ef48c8db50396d3039100cedbe4))
+* **dev:** reconcile release and development histories ([cef3878](https://github.com/nicocapalbo/dmbdb/commit/cef3878bad78a2932adeeb247130905bd34a7b99))
+* **dev:** track next release 1.92.2 ([56c62b2](https://github.com/nicocapalbo/dmbdb/commit/56c62b2bfcd2eeedb4ef992c620202446bad1660))
+* **dev:** track next release 1.92.2 ([0d8283f](https://github.com/nicocapalbo/dmbdb/commit/0d8283fa10e3687fc218edde92649a13ec4c3ee6))
+* **dev:** track next release 1.93.0 ([58128ab](https://github.com/nicocapalbo/dmbdb/commit/58128ab300844371151ff8e9b98b87d9ceb894d6))
+
+
+### 🛠️ Build System
+
+* **dev:** repair version calculator audit ([b5e4399](https://github.com/nicocapalbo/dmbdb/commit/b5e439934fa0a83e3d8adc30f54aa73cb71b0155))
+
 ## [1.92.1](https://github.com/nicocapalbo/dmbdb/compare/v1.92.0...v1.92.1) (2026-12-01)
 
 
