@@ -19,6 +19,28 @@ const emit = defineEmits(['close', 'completed', 'job-status'])
 
 const { processService } = useService()
 const preflight = ref(null)
+const isChaptarr = computed(() => props.serviceKey === 'chaptarr')
+const chaptarrPreflightCompatible = computed(() => !isChaptarr.value || (
+  preflight.value?.supports_cache_migration === true
+  && preflight.value?.cache_migration_required === true
+  && preflight.value?.rehearsal_required === true
+  && typeof preflight.value?.sqlite?.staging?.path === 'string'
+  && preflight.value.sqlite.staging.path.trim().length > 0
+  && Array.isArray(preflight.value?.preserved_sqlite_stores)
+  && preflight.value.preserved_sqlite_stores.includes(preflight.value.sqlite.staging.path)
+  && ['main_database', 'log_database', 'cache_database'].every(key => (
+    typeof preflight.value?.postgres?.[key] === 'string'
+    && preflight.value.postgres[key].trim().length > 0
+  ))
+))
+const showCacheStore = computed(() => isChaptarr.value || preflight.value?.supports_cache_migration === true)
+const preservedSqliteStores = computed(() => (
+  Array.isArray(preflight.value?.preserved_sqlite_stores)
+    ? preflight.value.preserved_sqlite_stores.filter(path => typeof path === 'string' && path.trim())
+    : []
+))
+const sqliteSourceSize = source => source?.exists === false ? 'not present'
+  : typeof source?.display_size === 'string' && source.display_size.trim() ? source.display_size : 'unknown'
 const job = ref(null)
 const loading = ref(false)
 const starting = ref(false)
@@ -46,6 +68,7 @@ const hasSuccessfulCutover = computed(() =>
 )
 const canStart = computed(() =>
   preflight.value?.ready === true &&
+  chaptarrPreflightCompatible.value &&
   !isActive.value &&
   !namespaceOrderingBlocked.value &&
   acknowledgeUnsupported.value &&
@@ -181,7 +204,8 @@ const startMigration = async () => {
       confirmation: confirmation.value,
       acknowledge_unsupported: acknowledgeUnsupported.value,
       acknowledge_backup: acknowledgeBackup.value,
-      acknowledge_target_reset: acknowledgeTargetReset.value
+      acknowledge_target_reset: acknowledgeTargetReset.value,
+      ...(isChaptarr.value && chaptarrPreflightCompatible.value ? { acknowledge_chaptarr_scope: true } : {})
     })
     job.value = { ...queued, status: 'queued', progress: { stage: 'queued', percent: 0, message: 'Migration queued.' } }
     confirmation.value = ''
@@ -244,7 +268,14 @@ onBeforeUnmount(stopPolling)
 
       <div class="space-y-4 overflow-y-auto p-4 text-sm text-slate-300">
         <div class="rounded border border-amber-600/40 bg-amber-900/20 p-3 text-amber-100">
-          {{ preflight?.migration_notice || 'This workflow keeps the original SQLite data, validates every imported table, and automatically restores SQLite configuration when cutover fails.' }}
+          {{ preflight?.migration_notice || (isChaptarr ? 'Chaptarr preserves cold recovery state. A failure before PostgreSQL launch may restore SQLite automatically; after a launch attempt, the service is held stopped for review and explicit guarded rollback.' : 'This workflow keeps the original SQLite data, validates every imported table, and automatically restores SQLite configuration when cutover fails.') }}
+        </div>
+
+        <div v-if="isChaptarr" class="rounded border border-sky-600/40 bg-sky-950/25 p-3 text-sky-100">
+          <div class="font-semibold">Chaptarr database scope</div>
+          <p class="mt-1 text-xs text-sky-200/90">
+            All three PostgreSQL target databases must be absent, even if an existing database is empty. Chaptarr creates new owned targets; it does not reset or drop existing databases. Main and cache data move to separate PostgreSQL databases. Cache migration is required, not an optional discard; application log history is optional. Chaptarr still uses local SQLite <code>staging.db</code> after cutover. DUMB preserves its cold backup for guarded rollback because PostgreSQL startup can change staging cache state. Keep an independent backup of the complete native configuration directory and retain PostgreSQL backup coverage after cutover.
+          </p>
         </div>
 
         <div v-if="isInfiniDysk" class="rounded border border-sky-600/40 bg-sky-950/25 p-3 text-sky-100">
@@ -297,6 +328,10 @@ onBeforeUnmount(stopPolling)
             </button>
           </div>
 
+          <div v-if="isChaptarr && !chaptarrPreflightCompatible" role="alert" class="rounded border border-rose-600/40 bg-rose-900/25 p-3 text-rose-200">
+            This backend has not confirmed Chaptarr's required cache migration, rehearsal, all three PostgreSQL targets, and retained local staging path. Refresh preflight or update DUMB; a partial database plan cannot start.
+          </div>
+
           <div class="grid gap-2 md:grid-cols-2">
             <div v-for="check in checks" :key="check.id" class="rounded border p-2" :class="statusClass(check.status)">
               <div class="flex items-center justify-between gap-2">
@@ -312,12 +347,22 @@ onBeforeUnmount(stopPolling)
               <div class="text-xs uppercase tracking-wide text-slate-500">SQLite source</div>
               <div>Main: {{ preflight.sqlite?.main?.display_size || 'unknown' }}</div>
               <div v-if="preflight.supports_log_migration">Logs: {{ preflight.sqlite?.log?.display_size || 'not present' }}</div>
+              <div v-if="showCacheStore">Cache<span v-if="isChaptarr || preflight.cache_migration_required === true"> (required)</span>: {{ sqliteSourceSize(preflight.sqlite?.cache) }}</div>
+              <div v-if="showCacheStore && preflight.sqlite?.cache?.path" class="break-all font-mono text-xs text-slate-500">{{ preflight.sqlite.cache.path }}</div>
             </div>
             <div>
               <div class="text-xs uppercase tracking-wide text-slate-500">PostgreSQL targets</div>
-              <div class="font-mono text-xs">{{ preflight.postgres?.main_database }}</div>
-              <div v-if="preflight.supports_log_migration" class="font-mono text-xs">{{ preflight.postgres?.log_database }}</div>
+              <div class="font-mono text-xs"><span v-if="isChaptarr">Main: </span>{{ preflight.postgres?.main_database }}</div>
+              <div v-if="isChaptarr || preflight.supports_log_migration" class="font-mono text-xs"><span v-if="isChaptarr">Logs: </span>{{ preflight.postgres?.log_database }}</div>
+              <div v-if="showCacheStore" class="font-mono text-xs">Cache<span v-if="isChaptarr || preflight.cache_migration_required === true"> (required)</span>: {{ preflight.postgres?.cache_database || 'unknown' }}</div>
+              <div v-if="isChaptarr && !includeLogs" class="mt-1 text-xs text-slate-500">The log target starts fresh unless log migration is selected.</div>
             </div>
+          </div>
+
+          <div v-if="isChaptarr && preservedSqliteStores.length" class="rounded border border-slate-700/70 bg-slate-950/30 p-3">
+            <div class="font-semibold text-slate-100">Local SQLite retained after cutover</div>
+            <div v-for="path in preservedSqliteStores" :key="path" class="mt-1 break-all font-mono text-xs">{{ path }}</div>
+            <p class="mt-1 text-xs text-slate-400">These stores are not converted to PostgreSQL. Keep them with the native configuration and use the guarded rollback to restore their preserved cold state when required.</p>
           </div>
 
           <div v-if="hasSuccessfulRehearsal" class="flex flex-wrap items-start justify-between gap-3 rounded border border-emerald-500/50 bg-emerald-950/35 p-3 text-emerald-100">
@@ -327,6 +372,7 @@ onBeforeUnmount(stopPolling)
                 <div class="font-semibold">Rehearsal passed — ready for PostgreSQL cutover</div>
                 <p class="mt-1 text-xs text-emerald-200/90">
                   The snapshot imported and validated successfully, and {{ processName }} remains on SQLite. Cutover is selected below; review the safeguards, type the confirmation again, then click <strong>Start guarded cutover</strong>.
+                  <span v-if="isChaptarr"> This rehearsal applies only to the same runtime, SQLite schemas, and all three PostgreSQL target names; changed inputs require a fresh rehearsal.</span>
                 </p>
               </div>
             </div>
@@ -342,6 +388,9 @@ onBeforeUnmount(stopPolling)
               <p class="mt-1 text-xs text-emerald-200/90">
                 <template v-if="isInfiniDysk">
                   DUMB imported and validated the main SQLite snapshot, switched {{ processName }} to PostgreSQL, preserved the rollback backup, and recorded the cutover runtime as the minimum installable InfiniDysk commit. Verify the InfiniDysk UI, provider/queue/history state, WebDAV or rclone access, Arr categories and download client, plus sample playback and seeking. The auxiliary SQLite stores remain file-backed and still need normal backup coverage.
+                </template>
+                <template v-else-if="isChaptarr">
+                  DUMB imported and validated Chaptarr's main and required cache stores, switched their provider to PostgreSQL, and preserved the SQLite recovery backup. Log history moves only when selected; <code>staging.db</code> still uses local SQLite. Verify books, files, profiles, queue/conversion state, and the Audiobookshelf connection before accepting the cutover. Continue backing up both PostgreSQL and the remaining local state.
                 </template>
                 <template v-else>
                   DUMB imported and validated the SQLite snapshot, switched {{ processName }} to PostgreSQL, and preserved the SQLite rollback backup. Next, verify the service is healthy and confirm its data and integrations in the application UI.
@@ -401,6 +450,7 @@ onBeforeUnmount(stopPolling)
               <input v-model="mode" type="radio" value="cutover" class="mt-1 accent-amber-400" :disabled="startControlsDisabled || !hasSuccessfulRehearsal" />
               <span><strong class="text-slate-100">Cut over to PostgreSQL</strong><span class="block text-xs text-slate-400">Stops the service, takes a cold backup, imports and validates, then switches the backend. Available after a successful rehearsal.</span></span>
             </label>
+            <p v-if="isChaptarr" class="text-xs text-sky-200">The cache store is included in every rehearsal and cutover. There is no cache-discard option.</p>
             <label v-if="preflight.supports_log_migration" class="flex items-start gap-2">
               <input v-model="includeLogs" type="checkbox" class="mt-1 accent-sky-400" :disabled="startControlsDisabled" />
               <span>Migrate the service log database too <span class="block text-xs text-slate-500">Usually unnecessary; leaving this off starts fresh PostgreSQL application logs and shortens downtime.</span></span>
@@ -410,8 +460,8 @@ onBeforeUnmount(stopPolling)
           <div class="space-y-2 rounded border border-amber-600/30 bg-amber-950/15 p-3">
             <div class="font-semibold text-slate-100">3. Confirm safeguards</div>
             <label class="flex items-start gap-2"><input v-model="acknowledgeUnsupported" type="checkbox" class="mt-1 accent-amber-400" :disabled="startControlsDisabled" /><span>{{ isServarr ? 'I understand Servarr does not support assistance for this migration.' : isInfiniDysk ? 'I understand this DUMB-managed migration requires downtime and validation, and that the installed cutover commit becomes the minimum InfiniDysk revision I can use with PostgreSQL.' : 'I understand this migration requires downtime and application-level validation.' }}</span></label>
-            <label class="flex items-start gap-2"><input v-model="acknowledgeBackup" type="checkbox" class="mt-1 accent-amber-400" :disabled="startControlsDisabled" /><span>I understand DUMB will preserve SQLite and configuration backups under <code>{{ preflight.backup_root || '/config/arr-postgres-migration' }}</code><template v-if="isInfiniDysk">, and that I still need a verified independent backup of the InfiniDysk configuration directory</template>.</span></label>
-            <label class="flex items-start gap-2"><input v-model="acknowledgeTargetReset" type="checkbox" class="mt-1 accent-amber-400" :disabled="startControlsDisabled" /><span>I authorize DUMB to reset the named PostgreSQL target databases during import.</span></label>
+            <label class="flex items-start gap-2"><input v-model="acknowledgeBackup" type="checkbox" class="mt-1 accent-amber-400" :disabled="startControlsDisabled" /><span>I understand DUMB will preserve SQLite and configuration backups under <code>{{ preflight.backup_root || '/config/arr-postgres-migration' }}</code><template v-if="isInfiniDysk">, and that I still need a verified independent backup of the InfiniDysk configuration directory</template><template v-else-if="isChaptarr">, including the cold local SQLite staging store, and that I still need a verified independent backup of Chaptarr's complete native configuration directory</template>.</span></label>
+            <label class="flex items-start gap-2"><input v-model="acknowledgeTargetReset" type="checkbox" class="mt-1 accent-amber-400" :disabled="startControlsDisabled" /><span>{{ isChaptarr ? 'I authorize DUMB to create the three named PostgreSQL target databases; existing databases will not be reset or dropped.' : 'I authorize DUMB to reset the named PostgreSQL target databases during import.' }}</span></label>
             <label class="block text-xs text-slate-400">
               Type <code class="text-amber-200">{{ preflight.confirmation_text }}</code>
               <input v-model="confirmation" class="mt-1 w-full rounded border border-slate-600 bg-slate-950 px-3 py-2 font-mono text-slate-100" :disabled="startControlsDisabled" autocomplete="off" />
@@ -427,6 +477,7 @@ onBeforeUnmount(stopPolling)
             <div class="font-semibold text-rose-100">Rollback to preserved SQLite</div>
             <p class="text-xs text-rose-200">
               <template v-if="isInfiniDysk">Rollback restores the preserved main SQLite configuration; the auxiliary SQLite stores never moved. Changes made in PostgreSQL after cutover are not copied back into SQLite.</template>
+              <template v-else-if="isChaptarr">Rollback restores the preserved cold SQLite/configuration state. PostgreSQL writes and local queue/staging writes made since the launch attempt are not merged back; restoring cold local state discards those later changes. Media imports, renames, tags, and other file operations are not undone. Review the retained PostgreSQL copies and local state before confirming.</template>
               <template v-else>Rollback restores the pre-cutover SQLite configuration. Changes made after cutover are not copied back into SQLite.</template>
             </p>
             <label class="block text-xs text-slate-400">

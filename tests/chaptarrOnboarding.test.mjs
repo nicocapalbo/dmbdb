@@ -69,3 +69,19 @@ test('Chaptarr native Arr log dispatch preserves native time, severity and multi
   assert.equal(entry.process, 'ImportService')
   assert.match(entry.message, /Import failed\nDiagnostic continuation/)
 })
+
+
+test('Chaptarr migration eligibility requires an explicit new-backend service advertisement', () => {
+  const process = { config_key: 'chaptarr', process_name: 'Chaptarr', enabled: true, config: { enabled: true } }
+  for (const capabilities of [null, { postgres_migration: true }, { arr_postgres_migration: true },
+    { postgres_migration: true, postgres_migration_service_keys: [] },
+    { postgres_migration: true, postgres_migration_service_keys: ['sonarr'] },
+    { postgres_migration: true, postgres_migration_service_keys: ['chaptarr'] },
+    { postgres_migration: true, postgres_migration_service_keys: ['chaptarr'], chaptarr_postgres_migration_scope_review: 'true' },
+    { postgres_migration: 'true', postgres_migration_service_keys: ['chaptarr'] }]) {
+    const rows = buildSettingsUtilityCatalog({ processes: [process], capabilities })
+    assert.equal(rows.some(row => row.tools.some(tool => tool.id === 'database-migration')), false)
+  }
+  const rows = buildSettingsUtilityCatalog({ processes: [process], capabilities: { postgres_migration: true, postgres_migration_service_keys: ['chaptarr'], chaptarr_postgres_migration_scope_review: true } })
+  assert.deepEqual(rows[0].tools.map(tool => tool.id), ['database-migration'])
+})

@@ -200,14 +200,14 @@ const databaseHealthBadgeClass = computed(() => ({
 const databaseHealthBadgeLabel = computed(() => {
   const pressure = String(props.databaseHealth?.pressure || 'unknown')
   const label = pressure.charAt(0).toUpperCase() + pressure.slice(1)
-  const score = Number(props.databaseHealth?.score)
+  const score = props.databaseHealth?.score == null ? NaN : Number(props.databaseHealth.score)
   return `DB ${label}${Number.isFinite(score) ? ` ${score}` : ''}`
 })
 const databaseHealthTitle = computed(() => {
   if (!props.databaseHealth) return ''
   const parts = [
     `Database Health: ${props.databaseHealth.pressure || 'unknown'}`,
-    `Score: ${Number.isFinite(Number(props.databaseHealth.score)) ? Number(props.databaseHealth.score) : '-'}/100`,
+    `Score: ${props.databaseHealth.score != null && Number.isFinite(Number(props.databaseHealth.score)) ? Number(props.databaseHealth.score) : '-'}/100`,
   ]
   if (props.databaseHealth.provider) parts.push(`Provider: ${props.databaseHealth.provider}`)
   if (props.databaseHealth.mode) parts.push(`Mode: ${props.databaseHealth.mode}`)
