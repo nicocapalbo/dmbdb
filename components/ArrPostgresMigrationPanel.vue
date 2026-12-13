@@ -4,6 +4,7 @@ import useService from '~/services/useService.js'
 import {
   isActivePostgresMigrationJob,
   postgresMigrationStatusTone,
+  postgresOrphanQuarantineSummary,
   resolveInfiniDyskPostgresRecovery,
   seerrMediaAddedDateNormalizationCount,
 } from '~/helper/postgresMigration.js'
@@ -88,6 +89,7 @@ const events = computed(() => Array.isArray(job.value?.events) ? [...job.value.e
 const normalizedMediaAddedDates = computed(() => (
   props.serviceKey === 'seerr' ? seerrMediaAddedDateNormalizationCount(job.value) : 0
 ))
+const quarantinedOrphans = computed(() => postgresOrphanQuarantineSummary(job.value))
 const rollbackText = computed(() => `ROLLBACK ${props.processName}`)
 const isServarr = computed(() => ['sonarr', 'radarr', 'lidarr', 'prowlarr', 'whisparr'].includes(props.serviceKey))
 const isInfiniDysk = computed(() => props.serviceKey === 'infinidysk')
@@ -426,6 +428,12 @@ onBeforeUnmount(stopPolling)
             </div>
             <div v-if="normalizedMediaAddedDates" role="status" class="rounded border border-amber-600/40 bg-amber-900/20 p-2 text-amber-100">
               {{ normalizedMediaAddedDates.toLocaleString() }} unavailable media-added {{ normalizedMediaAddedDates === 1 ? 'date was' : 'dates were' }} imported as empty. SQLite source and backups were not changed.
+            </div>
+            <div v-if="quarantinedOrphans.count" role="status" data-testid="orphan-quarantine-summary" class="space-y-1 rounded border border-amber-600/40 bg-amber-900/20 p-2 text-amber-100">
+              <p>{{ quarantinedOrphans.count.toLocaleString() }} {{ quarantinedOrphans.count === 1 ? 'row with a broken relationship was' : 'rows with broken relationships were' }} excluded only from the imported copy. Original SQLite data and complete backups are retained for recovery. DUMB handled this automatically; no manual source repair was needed.</p>
+              <ul class="list-inside list-disc text-xs">
+                <li v-for="item in quarantinedOrphans.tables" :key="item.table">{{ item.table }}: {{ item.count.toLocaleString() }}</li>
+              </ul>
             </div>
             <details v-if="events.length" class="rounded border border-slate-700/70 p-2">
               <summary class="cursor-pointer text-xs text-slate-300">Detailed progress ({{ events.length }} events)</summary>

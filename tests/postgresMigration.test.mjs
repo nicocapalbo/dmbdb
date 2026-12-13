@@ -5,9 +5,41 @@ import {
   isActivePostgresMigrationJob,
   isSuccessfulPostgresCutover,
   postgresMigrationStatusTone,
+  postgresOrphanQuarantineSummary,
   resolveInfiniDyskPostgresRecovery,
   seerrMediaAddedDateNormalizationCount,
 } from '../helper/postgresMigration.js'
+
+test('orphan quarantine summaries cover every service and table without double-counting constraints', () => {
+  const normalizations = [
+    { action: 'quarantine_orphan_rows', table: 'Relationships', count: 3, constraints: ['parent_fk', 'owner_fk'] },
+    { action: 'quarantine_orphan_rows', table: 'DependentRows', count: 2, constraints: ['relation_fk'] },
+    { action: 'quarantine_orphan_rows', table: 'Relationships', count: 1, constraints: ['another_fk'] },
+    { action: 'invalid_date_to_null', table: 'media', count: 7 },
+  ]
+  for (const service_key of ['chaptarr', 'sonarr', 'seerr', 'future-service', undefined]) {
+    assert.deepEqual(postgresOrphanQuarantineSummary({ service_key, result: { normalizations } }), {
+      count: 6,
+      tables: [{ table: 'Relationships', count: 4 }, { table: 'DependentRows', count: 2 }],
+    })
+  }
+})
+
+test('orphan quarantine summaries ignore malformed results and never show unsafe counts', () => {
+  const entry = { action: 'quarantine_orphan_rows', table: 'Relationships', count: 2 }
+  for (const job of [null, {}, { result: {} }, { result: { normalizations: {} } }]) {
+    assert.deepEqual(postgresOrphanQuarantineSummary(job), { count: 0, tables: [] })
+  }
+  for (const item of [
+    null, {}, { ...entry, action: 'unknown' }, { ...entry, table: null }, { ...entry, table: '' }, { ...entry, table: ' ' },
+    ...[0, -1, 1.5, '2', NaN, Infinity, Number.MAX_SAFE_INTEGER + 1].map(count => ({ ...entry, count })),
+  ]) {
+    assert.deepEqual(postgresOrphanQuarantineSummary({ result: { normalizations: [item] } }), { count: 0, tables: [] })
+  }
+  assert.deepEqual(postgresOrphanQuarantineSummary({ result: { normalizations: [
+    { ...entry, count: Number.MAX_SAFE_INTEGER }, entry,
+  ] } }), { count: Number.MAX_SAFE_INTEGER, tables: [{ table: 'Relationships', count: Number.MAX_SAFE_INTEGER }] })
+})
 
 test('Seerr reports only supported nullable-date normalizations from the backend result', () => {
   const entry = { table: 'media', column: 'mediaAddedAt', action: 'invalid_date_to_null', count: 2 }

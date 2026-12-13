@@ -43,6 +43,25 @@ export const seerrMediaAddedDateNormalizationCount = (job) => {
   }, 0)
 }
 
+export const postgresOrphanQuarantineSummary = (job) => {
+  const summary = { count: 0, tables: [] }
+  if (!Array.isArray(job?.result?.normalizations)) return summary
+
+  const tables = new Map()
+  for (const item of job.result.normalizations) {
+    if (
+      item?.action !== 'quarantine_orphan_rows'
+      || typeof item?.table !== 'string' || !item.table.trim()
+      || !Number.isSafeInteger(item?.count) || item.count <= 0
+      || !Number.isSafeInteger(summary.count + item.count)
+    ) continue
+    summary.count += item.count
+    tables.set(item.table, (tables.get(item.table) || 0) + item.count)
+  }
+  summary.tables = [...tables].map(([table, count]) => ({ table, count }))
+  return summary
+}
+
 export const resolveInfiniDyskPostgresRecovery = (job) => {
   if (String(job?.service_key || '') !== 'infinidysk') return null
 
