@@ -68,7 +68,7 @@ const nativeInput = (installed = false) => {
   input.coreCatalog = [{ key: 'infinidysk', name: 'InfiniDysk', dependencies: ['rclone'], service_options: { infinidysk: { process_name: 'InfiniDysk' }, rclone: { mount_path: '/mnt/debrid/example' } }, debrid_providers: [] }]
   input.nativeRuntime = { runtime_generation: installed ? '2' : '1', mount_backend: installed ? 'fuse' : 'rclone', mode: 'fresh' }
   input.plan.arrangement_schema = { fields: [
-    { key: 'infinidysk::runtime_generation', label: 'InfiniDysk runtime generation', type: 'select', default: installed ? '2' : '1', readonly: installed, refresh_on_change: true, options: [{ value: '1', label: 'InfiniDysk 1 (default)' }, { value: '2', label: 'InfiniDysk 2 through guarded wizard' }] },
+    { key: 'infinidysk::runtime_generation', label: 'InfiniDysk runtime generation', type: 'select', default: installed ? '2' : '1', readonly: installed, refresh_on_change: true, options: [{ value: '1', label: 'InfiniDysk 1 (legacy)' }, { value: '2', label: 'InfiniDysk 2' }] },
     { key: 'infinidysk::mount_backend', label: 'InfiniDysk mount transport', type: 'select', default: installed ? 'fuse' : 'rclone', readonly: installed, refresh_on_change: true, visible_when: { key: 'infinidysk::runtime_generation', equals: '2' }, options: [{ value: 'rclone', label: 'Historical rclone over WebDAV (default)' }, { value: 'fuse', label: 'Native FUSE' }] },
   ] }
   return input
@@ -94,11 +94,18 @@ for (const [name, browserType] of [['chromium', chromium], ['firefox', firefox]]
       await showAllSettings(page)
       await page.getByLabel('InfiniDysk runtime generation', { exact: true }).waitFor()
       assert.equal(await page.getByLabel('InfiniDysk runtime generation', { exact: true }).inputValue(), '1')
+      const versionInfo = page.locator('[data-setup-installation-choices]').getByTestId('infinidysk-version-info')
+      assert.match(await versionInfo.innerText(), /Stable InfiniDysk 2 releases are available/)
+      assert.match(await versionInfo.innerText(), /InfiniDysk 1 remains the default/)
+      assert.match(await versionInfo.innerText(), /not automatically upgraded/)
+      assert.equal(await versionInfo.getByRole('link', { name: /View feature differences/ }).getAttribute('href'), 'https://dumbarr.com/dev/features/infinidysk-v2-migration/#choosing-1x-or-2x')
       await page.getByLabel('InfiniDysk runtime generation', { exact: true }).selectOption('2')
       await page.getByLabel('InfiniDysk mount transport', { exact: true }).selectOption('fuse')
       const handoff = page.locator('[data-setup-native-transition]')
       await handoff.getByRole('button', { name: 'Open guarded InfiniDysk 2 wizard', exact: true }).waitFor()
       await page.waitForFunction(() => document.querySelector('[data-setup-native-transition] button')?.disabled === false)
+      assert.match(await versionInfo.innerText(), /does not install or run InfiniDysk 1 first/)
+      assert.equal(await versionInfo.getByTestId('infinidysk-importer-info').count(), 0)
       assert.equal((await snapshot(page)).step.id, 'arrangement')
       assert.equal('rclone' in (await snapshot(page)).payload.core_services[0].service_options, false)
       await handoff.getByRole('button', { name: 'Open guarded InfiniDysk 2 wizard', exact: true }).click()
@@ -115,7 +122,7 @@ for (const [name, browserType] of [['chromium', chromium], ['firefox', firefox]]
       assert.equal(calls.find(call => call.pathname.endsWith('/preview')).body.mount_backend, 'fuse')
       assert.equal(await page.getByTestId('v2-start').isDisabled(), true)
       assert.equal(calls.some(call => call.pathname.endsWith('/start')), false)
-      await page.getByRole('button', { name: 'Close InfiniDysk 2 migration', exact: true }).click()
+      await page.getByRole('button', { name: 'Close InfiniDysk 2 wizard', exact: true }).click()
       await page.evaluate(() => window.setupWizard.setNativeJob({ job_id: 'existing-native-job', status: 'running', mode: 'migrate' }))
       assert.equal(await handoff.getByRole('button').isDisabled(), true)
       assert.equal((await snapshot(page)).native.majorJob.job_id, 'existing-native-job')
