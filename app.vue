@@ -14,12 +14,15 @@ import { initialInstallationBackupActivity } from '~/helper/installationBackupAc
 import { initialInstallationBackupState } from '~/helper/installationBackupController.js'
 import { rcloneOptimizerNotificationKind } from '~/helper/rcloneOptimizer.js'
 import { shouldPollStartupStatus } from '~/helper/startupStatus.js'
+import { useNoticePreferencesStore } from '~/stores/noticePreferences.js'
+import NoticePreferencesStatus from '~/components/NoticePreferencesStatus.vue'
 
 const processesStore = useProcessesStore()
 const logsStore = useLogsStore()
 const metricsStore = useMetricsStore()
 const statusStore = useStatusStore()
 const authStore = useAuthStore()
+const noticePreferences = useNoticePreferencesStore()
 const route = useRoute()
 const toast = useToast()
 const { initAppearance } = useAppearance()
@@ -64,6 +67,7 @@ const syncStartupPolling = () => {
 
 const handleStartupVisibilityChange = () => {
   syncStartupPolling()
+  if (canPollStartupStatus()) void noticePreferences.ensureLoaded({ force: true })
   if (canPollStartupStatus() && shouldPollStartupStatus(startupStatus.value)) void refreshStartupStatus()
 }
 
@@ -173,6 +177,7 @@ onMounted(async () => {
     console.log('Skipping data load - auth required but not authenticated')
     return
   }
+  void noticePreferences.ensureLoaded()
 
   try {
     await processesStore.getProcesses()
@@ -248,6 +253,7 @@ watchEffect(() => {
       @refresh="refreshStartupStatus"
     />
     <InstallationBackupActivityBanner />
+    <NoticePreferencesStatus v-if="!['/login', '/setup'].includes(route.path) && (!authStore.isAuthEnabled || authStore.isAuthenticated)" />
     <NuxtPage />
     <InfiniDyskMigrationNotice />
     <InfiniDyskV2Notice />

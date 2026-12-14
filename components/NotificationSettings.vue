@@ -1,6 +1,7 @@
 <script setup>
 import axios from 'axios'
 import createNotificationService from '~/services/notifications.js'
+import InAppNoticePreferences from '~/components/InAppNoticePreferences.vue'
 
 const notificationService = createNotificationService()
 const supported = ref(false)
@@ -461,8 +462,10 @@ onMounted(load)
 </script>
 
 <template>
+  <SettingsSection section-id="notifications" title="Notifications">
+  <InAppNoticePreferences />
   <div v-if="loading" class="text-sm text-slate-400">Checking notification support...</div>
-  <SettingsSection v-else-if="supported" section-id="notifications" title="Notifications">
+  <div v-else-if="supported">
     <div class="flex flex-col gap-6 px-2">
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -836,5 +839,6 @@ onMounted(load)
       </div>
       </div>
     </div>
+  </div>
   </SettingsSection>
 </template>

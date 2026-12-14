@@ -159,7 +159,7 @@ const isDumbAuthApiPath = (pathname) => {
 };
 
 const isDumbApiPath = (pathname) => {
-  return pathname === '/api/health' ||
+  return pathname === '/api/preferences/notices' || pathname === '/api/health' ||
     pathname === '/api/logs' ||
     pathname === '/api/metrics' ||
     pathname === '/api/metrics/history_series' ||

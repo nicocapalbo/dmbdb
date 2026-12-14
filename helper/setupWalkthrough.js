@@ -119,7 +119,7 @@ export function setupWalkthroughSummary(run = {}, options = {}) {
 }
 
 export function setupWalkthroughPreference(value, run = {}) {
-  const runId = typeof run.run_id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(run.run_id) ? run.run_id : null
+  const runId = typeof run.run_id === 'string' && /^[A-Za-z0-9_.:-]{1,128}$/.test(run.run_id) ? run.run_id : null
   const sameRun = value?.runId === runId
   const active = typeof value?.activeActionId === 'string' && value.activeActionId.length <= 512
     && (run.actions || []).some(action => action.id === value.activeActionId) ? value.activeActionId : null

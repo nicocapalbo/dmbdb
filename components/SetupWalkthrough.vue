@@ -1,11 +1,12 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useSetupChecklistVisibilityStore } from '~/stores/setupChecklistVisibility.js'
 import SetupActionForm from '~/components/SetupActionForm.vue'
 import SetupNativeTransition from '~/components/SetupNativeTransition.vue'
 import SetupCheckEvidence from '~/components/SetupCheckEvidence.vue'
 import { safeSetupLink, setupActionFields } from '~/helper/setupArrangements.js'
 import {
-  readSetupWalkthroughPreference, writeSetupWalkthroughPreference, setupWalkthroughPreference,
+  setupWalkthroughPreference,
   setupWalkthroughActions, setupWalkthroughOutcome, setupWalkthroughPrerequisites, setupWalkthroughSummary,
   setupWalkthroughInstructions,
 } from '~/helper/setupWalkthrough.js'
@@ -20,8 +21,16 @@ const props = defineProps({
   instanceKey: { type: String, default: '' },
 })
 const emit = defineEmits(['update:modelValue', 'operate', 'refresh', 'pause'])
-const storage = () => { try { return typeof window === 'undefined' ? null : window.localStorage } catch { return null } }
+const visibility = useSetupChecklistVisibilityStore()
 const preference = ref(setupWalkthroughPreference(null, props.run))
+const positionLoading = ref(true)
+// A passive common refresh is not guide hydration after page-local navigation.
+// Keep writes disabled until this guide has actually loaded its saved pointer.
+const positionConfirmed = ref(false)
+const positionLocalOnly = computed(() => !positionLoading.value && Boolean(visibility.positionError || !positionConfirmed.value))
+let mounted = false
+let disposed = false
+let positionWrites = Promise.resolve()
 const summaryOpen = ref(false)
 const visited = ref(new Set())
 const scope = computed(() => ({ serviceKey: props.serviceKey, instanceKey: props.instanceKey, includeOptionalChecks: preference.value.includeOptionalChecks }))
@@ -43,26 +52,46 @@ const nextUnfinished = computed(() => {
 })
 const canDefer = computed(() => active.value && active.value.automation !== 'automatic' && outcome.value.state !== 'deferred' && !['applied', 'already_present', 'not_applicable'].includes(active.value.execution))
 const canConfirm = computed(() => active.value && ['manual', 'unknown', 'unsupported'].includes(active.value.automation) && !outcome.value.manual && !outcome.value.complete)
-const save = changes => { preference.value = writeSetupWalkthroughPreference(storage(), props.run, { ...preference.value, ...changes, runId: props.run.run_id }) }
+const save = changes => {
+  if (positionLoading.value) return Promise.resolve(false)
+  const run = { run_id: props.run.run_id, actions: props.run.actions }
+  const context = visibility.contextVersion
+  const position = setupWalkthroughPreference({ ...preference.value, paused: false, ...changes, runId: run.run_id }, run)
+  preference.value = position
+  if (!positionConfirmed.value) return Promise.resolve(false)
+  positionWrites = positionWrites.then(() => context === visibility.contextVersion && run.run_id === props.run.run_id ? visibility.saveWalkthrough(run, position) : false)
+  return positionWrites
+}
 
-function chooseFirst({ includeDeferred = false } = {}) {
+function chooseFirst({ includeDeferred = false, persist = true } = {}) {
   const next = actions.value.find(action => {
     const result = setupWalkthroughOutcome(action)
     return !result.resolved && (includeDeferred || result.state !== 'deferred')
   })
-  save({ activeActionId: next?.id || null })
+  if (persist) void save({ activeActionId: next?.id || null })
+  else preference.value = setupWalkthroughPreference({ ...preference.value, activeActionId: next?.id || null }, props.run)
   summaryOpen.value = !next
 }
-function resume() {
-  preference.value = readSetupWalkthroughPreference(storage(), props.run)
+async function resume({ unpause = true } = {}) {
+  const id = props.run.run_id
+  const context = visibility.contextVersion
+  positionLoading.value = true
+  positionConfirmed.value = false
+  preference.value = setupWalkthroughPreference(null, props.run)
+  const saved = await visibility.loadWalkthrough(props.run)
+  if (disposed || props.run.run_id !== id || visibility.contextVersion !== context) return
+  preference.value = saved
+  positionConfirmed.value = visibility.ready
   visited.value = new Set()
   summaryOpen.value = false
-  if (!active.value || setupWalkthroughOutcome(active.value).resolved || setupWalkthroughOutcome(active.value).state === 'deferred') chooseFirst()
-  save({ paused: false })
+  if (!active.value || setupWalkthroughOutcome(active.value).resolved || setupWalkthroughOutcome(active.value).state === 'deferred') chooseFirst({ persist: false })
+  positionLoading.value = false
+  if (unpause && saved.paused) void save({ paused: false })
 }
-watch(() => props.run.run_id, resume, { immediate: true })
-watch(actions, () => { if (!summaryOpen.value && !active.value) chooseFirst() })
-onMounted(() => { resume(); refreshCurrent() })
+watch([() => props.run.run_id, () => visibility.contextVersion], () => { if (mounted) void resume({ unpause: false }) })
+watch(actions, () => { if (!positionLoading.value && !summaryOpen.value && !active.value) chooseFirst() })
+onMounted(async () => { mounted = true; await resume(); if (!disposed) refreshCurrent() })
+onBeforeUnmount(() => { disposed = true })
 function next() {
   if (active.value) visited.value = new Set([...visited.value, active.value.id])
   const available = actions.value.filter(action => !setupWalkthroughOutcome(action).resolved && !visited.value.has(action.id))
@@ -75,14 +104,20 @@ function previous() {
   if (action) save({ activeActionId: action.id })
 }
 function reviewRemaining() { visited.value = new Set(); chooseFirst({ includeDeferred: true }) }
-function pause() { save({ paused: true }); emit('pause') }
+function pause() { if (positionLoading.value) return; void save({ paused: true }); emit('pause') }
 function optionalChanged(event) {
-  save({ includeOptionalChecks: event.target.checked })
+  if (positionLoading.value) return
+  preference.value = setupWalkthroughPreference({ ...preference.value, includeOptionalChecks: event.target.checked }, props.run)
   visited.value = new Set()
   chooseFirst()
 }
 function operate(operation) { if (active.value && !props.busy) emit('operate', { action: active.value, operation }) }
-function refreshCurrent() { if (!props.busy) emit('refresh', active.value) }
+function refreshCurrent() { if (!props.busy && !positionLoading.value) emit('refresh', active.value) }
+async function reloadPosition() {
+  await visibility.load(props.run, { force: true })
+  if (visibility.ready && !visibility.syncError) visibility.positionError = ''
+  await resume({ unpause: false })
+}
 </script>
 
 <template>
@@ -92,16 +127,25 @@ function refreshCurrent() { if (!props.busy) emit('refresh', active.value) }
         <h3 class="text-xl font-semibold">Finish connecting your apps</h3>
         <p class="mt-1 text-sm text-gray-300">Work through one step at a time. Your saved setup stays available if you pause.</p>
       </div>
-      <button type="button" class="rounded border px-3 py-2" data-setup-walkthrough-pause @click="pause">Pause walkthrough</button>
+      <button type="button" class="rounded border px-3 py-2 disabled:opacity-50" :disabled="positionLoading" data-setup-walkthrough-pause @click="pause">Pause walkthrough</button>
     </div>
     <p v-if="busy" role="status" class="text-sm text-gray-200">DUMB is applying or checking a step. Wait for its result before changing it.</p>
+    <p v-if="positionLoading" role="status" class="text-sm text-gray-200">Loading your saved walkthrough position…</p>
+    <p v-if="visibility.positionError" role="alert" class="text-sm text-amber-200">{{ visibility.positionError }}</p>
+    <p v-else-if="visibility.syncError" role="alert" class="text-sm text-amber-200">Walkthrough position could not be synchronized. {{ visibility.syncError }}</p>
+    <button v-if="!positionLoading && !positionConfirmed" type="button" class="text-sm text-cyan-200 underline disabled:opacity-50" :disabled="visibility.saving" @click="reloadPosition">Retry loading walkthrough position</button>
+    <button v-else-if="visibility.positionError" type="button" class="text-sm text-cyan-200 underline disabled:opacity-50" :disabled="positionLoading || visibility.saving" @click="save({})">Retry saving walkthrough position</button>
+    <button v-else-if="visibility.syncError" type="button" class="text-sm text-cyan-200 underline disabled:opacity-50" :disabled="positionLoading || visibility.saving" @click="reloadPosition">Retry loading walkthrough position</button>
+    <p v-if="positionLocalOnly" role="status" class="text-xs text-amber-200" data-setup-walkthrough-local>Navigation on this page remains available; your position is not being saved.</p>
+    <p v-else-if="visibility.mode === 'browser'" class="text-xs text-gray-300">This backend saves walkthrough position only in this browser.</p>
+    <p v-else-if="!positionLoading && positionConfirmed && visibility.mode === 'server'" class="text-xs text-gray-300">Walkthrough position syncs through {{ visibility.scopeLabel }}.</p>
     <label v-if="optionalChecks" class="flex items-center gap-2 text-sm text-gray-200">
-      <input type="checkbox" :checked="preference.includeOptionalChecks" :disabled="busy" @change="optionalChanged">
+      <input type="checkbox" :checked="preference.includeOptionalChecks" :disabled="busy || positionLoading" @change="optionalChanged">
       Include optional workflow checks
     </label>
     <p class="text-sm text-gray-300" data-setup-walkthrough-count>{{ summary.verified }} checked · {{ summary.manual }} confirmed by you · {{ summary.remaining.length }} still need attention</p>
 
-    <template v-if="active && !summaryOpen">
+    <template v-if="!positionLoading && active && !summaryOpen">
       <article class="space-y-4 rounded-lg border border-gray-600 p-4" :data-setup-walkthrough-action="active.id">
         <div class="flex flex-wrap items-start justify-between gap-2">
           <h4 class="text-lg font-semibold">{{ active.label || 'Review this app connection' }}</h4>
@@ -143,7 +187,7 @@ function refreshCurrent() { if (!props.busy) emit('refresh', active.value) }
       </div>
       <p class="text-sm text-gray-300">Moving to another task does not mark this one complete.</p>
     </template>
-    <section v-else class="space-y-3" data-setup-walkthrough-summary>
+    <section v-else-if="!positionLoading" class="space-y-3" data-setup-walkthrough-summary>
       <h4 class="text-lg font-semibold">{{ !summary.total ? 'No connection tasks are available' : summary.remaining.length ? 'Some setup tasks remain unfinished' : 'No unfinished tasks in this walkthrough' }}</h4>
       <p v-if="!summary.total" class="text-sm text-gray-300">Refresh the saved setup to see the steps available for these apps.</p>
       <p v-else-if="summary.remaining.length" class="text-sm text-gray-200">{{ summary.requiredRemaining }} {{ summary.requiredRemaining === 1 ? 'required task remains' : 'required tasks remain' }} and {{ summary.deferred }} {{ summary.deferred === 1 ? 'task was left' : 'tasks were left' }} for later.</p>
@@ -158,7 +202,7 @@ function refreshCurrent() { if (!props.busy) emit('refresh', active.value) }
       <button v-if="summary.remaining.length" type="button" class="rounded border px-3 py-2" :disabled="busy" @click="reviewRemaining">Review unfinished steps</button>
       <button type="button" class="rounded bg-cyan-700 px-3 py-2" @click="pause">Return to checklist</button>
     </section>
-    <button type="button" class="text-sm text-cyan-200 underline disabled:opacity-50" :disabled="busy" @click="refreshCurrent">Refresh app choices and status</button>
+    <button type="button" class="text-sm text-cyan-200 underline disabled:opacity-50" :disabled="busy || positionLoading" @click="refreshCurrent">Refresh app choices and status</button>
     <p class="text-sm text-gray-300">Pausing closes this guide. Work already accepted by DUMB keeps running.</p>
   </section>
 </template>
