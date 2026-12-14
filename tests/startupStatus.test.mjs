@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { startupReadiness } from '../helper/startupStatus.js'
+import { shouldPollStartupStatus, startupReadiness } from '../helper/startupStatus.js'
 test('startup readiness reports actual pending reasons and elapsed time', () => {
   const view = startupReadiness({ phase: 'stabilizing', started_at: 1000, expected_services: ['API', 'Arr'], services: { API: { state: 'ready' }, Arr: { state: 'starting', reason: 'HTTP health check has not passed.' } } }, 1072000)
   assert.equal(view.elapsed, '1m 12s')
@@ -52,4 +52,70 @@ test('unknown maintenance kinds and actual startup failures never suppress recov
   assert.equal(failed.preparedMaintenance, false)
   assert.equal(failed.label, 'Installation recovery requires attention')
   assert.equal(failed.failures.length, 1)
+})
+
+test('a degraded boot with every service now ready separates recovery from retained history', () => {
+  const names = ['AIOStreams', 'PostgreSQL', 'Zilean', 'DUMB API', 'DUMB Frontend']
+  const status = {
+    phase: 'degraded', terminal: true, started_at: 1000, completed_at: 1010,
+    expected_services: names,
+    services: Object.fromEntries(names.map(name => [name, { state: 'ready' }])),
+    failures: { AIOStreams: 'The configured service failed to start; review its startup logs before retrying.' },
+  }
+  const before = structuredClone(status)
+  const view = startupReadiness(status)
+  assert.equal(view.recoveredStartup, true)
+  assert.equal(view.currentStartupError, false)
+  assert.equal(view.label, 'Services recovered after startup')
+  assert.match(view.message, /All 5 expected services now report ready/)
+  assert.match(view.failureHeading, /history/)
+  assert.equal(view.failures[0].reason, status.failures.AIOStreams)
+  assert.equal(view.elapsed, '10s')
+  assert.deepEqual(status, before, 'Rendering must not rewrite the retained boot result')
+})
+
+test('partial recovery and unknown orchestration failures never claim recovery', () => {
+  const base = {
+    phase: 'degraded', terminal: true, expected_services: ['AIOStreams'],
+    services: { AIOStreams: { state: 'ready' } },
+    failures: { AIOStreams: 'Earlier startup failure.' },
+  }
+  for (const changes of [
+    { services: { AIOStreams: { state: 'starting', reason: 'Application is not ready.' } } },
+    { services: {} },
+    { expected_services: [] },
+    { expected_services: undefined },
+    { expected_services: ['AIOStreams', null] },
+    { failures: { DUMB: 'Startup orchestration failed.' } },
+    { failures: {} },
+    { failures: ['Unrecognized legacy failure.'] },
+    { terminal: false },
+    { phase: 'recovery_required' },
+    { phase: 'shutting_down' },
+    { phase: 'unrecognized' },
+  ]) {
+    const view = startupReadiness({ ...base, ...changes })
+    assert.equal(view.recoveredStartup, false, JSON.stringify(changes))
+    assert.doesNotMatch(view.label, /recovered/i)
+  }
+  assert.equal(startupReadiness({ ...base, services: {} }).currentStartupError, true)
+})
+
+test('launch failure headings do not invent a readiness deadline', () => {
+  const view = startupReadiness({
+    phase: 'degraded', terminal: true, expected_services: ['AIOStreams'],
+    services: { AIOStreams: { state: 'failed' } },
+    failures: { AIOStreams: 'The configured service failed to start.' },
+  })
+  assert.equal(view.failureHeading, 'Startup failures:')
+  assert.doesNotMatch(view.failureHeading, /deadline|timed out/i)
+})
+
+test('terminal degraded results keep polling without reopening genuine recovery or shutdown', () => {
+  for (const status of [undefined, null, {}, { phase: 'stabilizing', terminal: false }, { phase: 'degraded', terminal: true }]) {
+    assert.equal(shouldPollStartupStatus(status), true)
+  }
+  for (const phase of ['ready', 'recovery_required', 'shutting_down', 'unknown']) {
+    assert.equal(shouldPollStartupStatus({ phase, terminal: true }), false)
+  }
 })

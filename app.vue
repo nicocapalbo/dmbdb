@@ -13,6 +13,7 @@ import { installationActivityJob } from '~/helper/installationServiceStatus.js'
 import { initialInstallationBackupActivity } from '~/helper/installationBackupActivity.js'
 import { initialInstallationBackupState } from '~/helper/installationBackupController.js'
 import { rcloneOptimizerNotificationKind } from '~/helper/rcloneOptimizer.js'
+import { shouldPollStartupStatus } from '~/helper/startupStatus.js'
 
 const processesStore = useProcessesStore()
 const logsStore = useLogsStore()
@@ -31,6 +32,7 @@ watch(() => [backupActivity.value, backupPanel.value.job, authStore.isAuthentica
 const metricsPollMs = 15000
 let metricsRefreshTimer = null
 let startupRefreshTimer = null
+let startupStatusMounted = false
 let rcloneOptimizerRefreshTimer = null
 let rcloneOptimizerPollInitialized = false
 const startupStatus = ref(null)
@@ -43,6 +45,26 @@ const logRequestFailure = (message, error, endpoint) => {
   const status = Number(error?.response?.status)
   const result = Number.isInteger(status) && status >= 100 && status <= 599 ? 'HTTP ' + status : 'no HTTP response'
   console.warn(message + ' (' + result + ' · ' + endpoint + ')')
+}
+
+const canPollStartupStatus = () => startupStatusMounted && import.meta.client
+  && document.visibilityState !== 'hidden' && !['/login', '/setup'].includes(route.path)
+  && (!authStore.isAuthEnabled || authStore.isAuthenticated)
+
+const syncStartupPolling = () => {
+  const enabled = canPollStartupStatus() && startupLifecycleSupported.value !== false
+    && shouldPollStartupStatus(startupStatus.value)
+  if (!enabled && startupRefreshTimer) {
+    clearInterval(startupRefreshTimer)
+    startupRefreshTimer = null
+  } else if (enabled && !startupRefreshTimer) {
+    startupRefreshTimer = setInterval(refreshStartupStatus, 5000)
+  }
+}
+
+const handleStartupVisibilityChange = () => {
+  syncStartupPolling()
+  if (canPollStartupStatus() && shouldPollStartupStatus(startupStatus.value)) void refreshStartupStatus()
 }
 
 const refreshRcloneOptimizerJobs = async () => {
@@ -83,7 +105,7 @@ const refreshRcloneOptimizerJobs = async () => {
 }
 
 const refreshStartupStatus = async () => {
-  if (startupLifecycleSupported.value === false || startupStatusLoading.value) return
+  if (!canPollStartupStatus() || startupLifecycleSupported.value === false || startupStatusLoading.value) return
   startupStatusLoading.value = true
   let endpoint = '/api/process/startup-status'
   try {
@@ -93,22 +115,27 @@ const refreshStartupStatus = async () => {
       startupLifecycleSupported.value = data?.startup_lifecycle === true
       if (!startupLifecycleSupported.value) {
         startupStatusError.value = ''
-        if (startupRefreshTimer) { clearInterval(startupRefreshTimer); startupRefreshTimer = null }
         return
       }
       endpoint = '/api/process/startup-status'
     }
+    if (!canPollStartupStatus()) return
     const { data } = await axios.get(endpoint, { timeout: 15000 })
     startupStatus.value = data
     startupStatusError.value = ''
-    if (data?.terminal && startupRefreshTimer) {
-      clearInterval(startupRefreshTimer)
-      startupRefreshTimer = null
-    }
   } catch (error) {
     startupStatusError.value = setupErrorText(error, 'Could not load startup readiness. Retry to check the controller.', endpoint)
-  } finally { startupStatusLoading.value = false }
+  } finally {
+    startupStatusLoading.value = false
+    syncStartupPolling()
+  }
 }
+
+watch(() => [route.path, authStore.isAuthEnabled, authStore.isAuthenticated], () => {
+  if (!startupStatusMounted) return
+  syncStartupPolling()
+  if (canPollStartupStatus() && shouldPollStartupStatus(startupStatus.value)) void refreshStartupStatus()
+})
 
 const refreshMetricsSnapshot = async () => {
   try {
@@ -123,6 +150,8 @@ const refreshMetricsSnapshot = async () => {
 
 
 onMounted(async () => {
+  startupStatusMounted = true
+  document.addEventListener('visibilitychange', handleStartupVisibilityChange)
   initAppearance()
 
   // Note: Auth initialization is handled by the middleware, not here
@@ -158,9 +187,6 @@ onMounted(async () => {
       || capabilities?.rclone_optimizer_nzbdav === true
     if (startupLifecycleSupported.value) {
       await refreshStartupStatus()
-      if (!startupStatus.value?.terminal && !startupRefreshTimer) {
-        startupRefreshTimer = setInterval(refreshStartupStatus, 5000)
-      }
     }
     if (rcloneOptimizerSupported.value) {
       await refreshRcloneOptimizerJobs()
@@ -170,9 +196,7 @@ onMounted(async () => {
     startupStatusError.value = setupErrorText(err, 'Could not check startup readiness support. Retry to check this backend.', '/api/process/capabilities')
   }
 
-  if (startupLifecycleSupported.value !== false && !startupStatus.value?.terminal && !startupRefreshTimer) {
-    startupRefreshTimer = setInterval(refreshStartupStatus, 5000)
-  }
+  syncStartupPolling()
 
   try {
     await logsStore.getAllLogs()
@@ -193,6 +217,8 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
+  startupStatusMounted = false
+  document.removeEventListener('visibilitychange', handleStartupVisibilityChange)
   if (metricsRefreshTimer) {
     clearInterval(metricsRefreshTimer)
     metricsRefreshTimer = null
