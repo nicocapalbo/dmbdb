@@ -20,6 +20,7 @@ import {
   waitForFrontendUpdateResult,
 } from '~/helper/dashboardUpdates.js'
 import useService from '~/services/useService.js'
+import { localServiceUiLaunchUrl, serviceUiMetadataSupported } from '~/helper/serviceUiLaunch.js'
 
 const processesStore = useProcessesStore()
 const configStore = useConfigStore()
@@ -38,6 +39,7 @@ const isReordering = ref(false)
 const reorderDirty = ref(false)
 const persistInFlight = ref(false)
 const backendCapabilities = ref(null)
+const serviceUiMetadata = ref(null)
 // Keep an in-flight dashboard operation outside the modal/page instance. Closing
 // the panel (or briefly navigating away) must not orphan its progress UI while
 // the existing API request continues in the background.
@@ -62,6 +64,10 @@ const enabledProcesses = computed(() => {
   )
 })
 const displayedProcesses = ref([])
+const serviceLaunchUrls = computed(() => new Map(displayedProcesses.value.map(service => [
+  service.process_name,
+  localServiceUiLaunchUrl(service, serviceUiMetadata.value, import.meta.client ? window.location : null),
+])))
 const geekModeEnabled = computed(() => !!uiStore.sidebarPreferences?.geek_mode)
 const dashboardUpdatesSupported = computed(() => backendCapabilities.value?.dashboard_bulk_updates === true)
 const updateTimingSupported = computed(() => backendCapabilities.value?.update_timing_metrics === true)
@@ -245,10 +251,24 @@ const refreshDashboardUpdateInventory = async (refreshProcesses = false) => {
   }
 }
 
+const loadDashboardServiceUi = async capabilities => {
+  serviceUiMetadata.value = null
+  if (!serviceUiMetadataSupported(capabilities)) return
+  try {
+    serviceUiMetadata.value = await configService.getServiceUiStatus({ metadataOnly: true })
+  } catch {
+    // Missing metadata means no launch affordance, never a guessed host/port.
+    console.warn('Dashboard service UI launch links are unavailable.')
+  }
+}
+
 const initializeDashboardUpdates = async () => {
   try {
     backendCapabilities.value = await processService.getCapabilities()
-    if (dashboardUpdatesSupported.value) await refreshDashboardUpdateInventory(true)
+    await Promise.all([
+      loadDashboardServiceUi(backendCapabilities.value),
+      dashboardUpdatesSupported.value ? refreshDashboardUpdateInventory(true) : null,
+    ])
   } catch (error) {
     console.warn('Dashboard bulk updates are unavailable on this backend:', error)
   }
@@ -493,6 +513,10 @@ const reorderDisplayedByName = (sourceName, targetName) => {
 }
 
 const onTileDragStart = (service, event) => {
+  if (event?.target?.closest?.('[data-service-launch]')) {
+    event.preventDefault()
+    return
+  }
   const name = String(service?.process_name || '').trim()
   if (!name) return
   isReordering.value = true
@@ -704,6 +728,7 @@ onUnmounted(() => {
       >
         <ServiceCard
           :process="service"
+          :ui-launch-url="serviceLaunchUrls.get(service.process_name) || ''"
           :geek-metrics="geekModeEnabled ? geekMetricsStore.metricsByProcessName[service.process_name] : null"
           :database-health="geekModeEnabled ? geekMetricsStore.databaseHealthByProcessName[service.process_name] : null"
           :show-drag-handle="true"

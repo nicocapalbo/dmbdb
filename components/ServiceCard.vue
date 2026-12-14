@@ -25,6 +25,7 @@ const props = defineProps({
   showDragHandle: { type: Boolean, default: false },
   updateStatus: { type: Object, default: null },
   updateLoading: { type: Boolean, default: false },
+  uiLaunchUrl: { type: String, default: '' },
 })
 const emit = defineEmits(['drag-handle-touchstart', 'install-update'])
 
@@ -271,7 +272,7 @@ watch(() => props.process?.process_name, () => {
 </script>
 
 <template>
-  <button
+  <div
     class="w-full bg-gray-800 rounded-lg shadow-md p-2.5 md:p-3 flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between hover:bg-gray-800/70 min-w-0 text-left"
     @click="goToService"
   >
@@ -283,7 +284,7 @@ watch(() => props.process?.process_name, () => {
           :title="statusTitle"
           class="w-3 h-3 md:w-4 md:h-4 rounded-full flex-none"
         />
-        <span class="text-sm md:text-lg font-bold leading-tight break-words min-w-0">{{ process.process_name }}</span>
+        <button type="button" class="text-sm md:text-lg font-bold leading-tight break-words min-w-0 text-left" @click.stop="goToService">{{ process.process_name }}</button>
         <span v-if="loading" class="material-symbols-rounded !text-[22px] animate-spin shrink-0">cached</span>
       </span>
       <span class="flex items-center gap-1.5 flex-wrap min-w-0">
@@ -333,6 +334,25 @@ watch(() => props.process?.process_name, () => {
       </span>
 
       <!--ACTION BUTTONS-->
+      <VTooltip v-if="uiLaunchUrl">
+        <a
+          :href="uiLaunchUrl"
+          target="_blank"
+          rel="noopener noreferrer"
+          :aria-label="`Open ${process.process_name} in New Tab`"
+          :title="`Open ${process.process_name} in New Tab`"
+          class="px-2 py-1.5 rounded bg-white/10 hover:bg-white/20"
+          draggable="false"
+          data-service-launch
+          @click.stop
+          @pointerdown.stop
+          @touchstart.stop
+          @dragstart.stop.prevent
+        >
+          <span class="material-symbols-rounded !text-[22px]" aria-hidden="true">open_in_new</span>
+        </a>
+        <template #popper>Open in New Tab</template>
+      </VTooltip>
       <template v-if="showServiceControls">
         <VTooltip>
           <button class="px-2 py-1.5 rounded bg-white/10 hover:bg-white/20" :disabled="displayStatus === PROCESS_STATUS.RUNNING || loading" @click.stop="executeAction(SERVICE_ACTIONS.START)">
@@ -381,5 +401,5 @@ watch(() => props.process?.process_name, () => {
         </template>
       </VTooltip>
     </span>
-  </button>
+  </div>
 </template>
