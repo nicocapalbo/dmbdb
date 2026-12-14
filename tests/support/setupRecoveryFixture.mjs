@@ -23,11 +23,12 @@ const entry = [
   "app.component('NuxtLink',{props:['to'],setup:(props,{slots})=>()=>h('a',{href:props.to},slots.default?.())})",
   "for(const name of ['InfiniDyskMigrationNotice','InfiniDyskV2Notice','UpdateNotice']) app.component(name,{render:()=>null})",
   "app.mount('#app')",
-  "globalThis.setupRecovery = { snapshot(){return {lookupState:setup.lookupState,run_id:setup.run?.run_id}}, async refresh(){await setup.refresh()}, updateActivity(job){const activity=useState('installationBackupActivity',()=>({}));activity.value={...activity.value,job,preparation:null,error:'',confirmed:true}}, async timeout(){try{await processRepository().getLatestSetupRun({timeout:30});return ''}catch(error){return setupErrorText(error,'Request failed.','/api/process/setup/runs/latest')}} }",
+  "globalThis.setupRecovery = { setupCapabilityProbes(){return globalThis.__setupRecoverySetupCapabilityProbes||0}, snapshot(){return {lookupState:setup.lookupState,run_id:setup.run?.run_id}}, async refresh(){await setup.refresh()}, updateActivity(job){const activity=useState('installationBackupActivity',()=>({}));activity.value={...activity.value,job,preparation:null,error:'',confirmed:true}}, async timeout(){try{await processRepository().getLatestSetupRun({timeout:30});return ''}catch(error){return setupErrorText(error,'Request failed.','/api/process/setup/runs/latest')}} }",
   "addEventListener('pagehide',()=>app.unmount(),{once:true})",
 ].join('\n')
 const shims = {
   'services/useService.js': "import { processRepository } from " + JSON.stringify(path.join(root, 'services/process.js')) + ";export default()=>({processService:processRepository()})",
+  'services/useService.setup.js': "import { processRepository } from " + JSON.stringify(path.join(root, 'services/process.js')) + ";export default()=>{const repository=processRepository();return {processService:{...repository,getCapabilities(...args){globalThis.__setupRecoverySetupCapabilityProbes=(globalThis.__setupRecoverySetupCapabilityProbes||0)+1;return repository.getCapabilities(...args)}}}}",
   'stores/processes.js': "export const useProcessesStore=()=>({projectName:'DUMB',getProcesses:async()=>[]})",
   'stores/logs.js': "export const useLogsStore=()=>({getAllLogs:async()=>[]})",
   'stores/metrics.js': "export const useMetricsStore=()=>({latestSnapshot:null})",
@@ -44,6 +45,7 @@ export async function createSetupRecoveryFixture() {
     plugins:[{name:'actual-setup-recovery',setup(plugin){
       plugin.onResolve({filter:/^[~@]\//},args=>{
         const name=args.path.slice(2)
+        if(name==='services/useService.js'&&args.importer===path.join(root,'stores/setupArrangements.js'))return {path:'services/useService.setup.js',namespace:'setup-recovery'}
         if(shims[name])return {path:name,namespace:'setup-recovery'}
         return {path:path.resolve(root,name)}
       })

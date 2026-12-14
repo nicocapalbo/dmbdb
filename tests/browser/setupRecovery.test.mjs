@@ -24,7 +24,7 @@ for(const [name,type]of[['Chromium',chromium],['Firefox',firefox]]){
       fixture.state.runDetail={code:'setup_storage_unavailable',controller_uid:0,configured_service_uid:1000,message:'private-input-never-render'}
       await page.reload()
       const panel=page.locator('[data-setup-status]')
-      await panel.getByRole('alert').waitFor()
+      await panel.locator('[data-setup-error]').waitFor()
       assert.match(await panel.innerText(),/HTTP 503.*setup\/runs\/latest/)
       assert.match(await panel.innerText(),/Controller UID 0/)
       assert.doesNotMatch(await panel.innerText(),/No saved setup run|private-input-never-render/)
@@ -34,7 +34,7 @@ for(const [name,type]of[['Chromium',chromium],['Firefox',firefox]]){
       await panel.getByRole('button',{name:'Recheck connections'}).waitFor()
       fixture.state.runStatus=401
       await panel.getByRole('button',{name:'Refresh',exact:true}).click()
-      await panel.getByRole('alert').waitFor()
+      await panel.locator('[data-setup-error]').waitFor()
       assert.match(await panel.innerText(),/Sign in again.*HTTP 401/)
       assert.match(await panel.innerText(),/Showing the last saved result/)
       assert.equal(await page.evaluate(()=>localStorage.getItem('dumb.setup.run')),'a'.repeat(32))
@@ -44,8 +44,11 @@ for(const [name,type]of[['Chromium',chromium],['Firefox',firefox]]){
     const {browser,page}=await open(type,{capabilityStatus:503,runStatus:200})
     try{
       const panel=page.locator('[data-setup-status]')
-      await panel.getByRole('alert').waitFor()
-      assert.match(await panel.innerText(),/HTTP 503.*capabilities/)
+      await panel.locator('[data-setup-error]').waitFor()
+      assert.match(await panel.locator('[data-setup-error]').innerText(),/HTTP 503.*capabilities/)
+      assert.ok(await page.evaluate(()=>window.setupRecovery.setupCapabilityProbes())>0)
+      await panel.getByRole('alert').filter({hasText:'Checklist preferences could not be synchronized.'}).waitFor()
+      assert.match(await panel.innerText(),/browser-only choices have not been substituted/)
       assert.doesNotMatch(await panel.innerText(),/No saved setup run|private-input-proxy-body/)
       fixture.state.capabilityStatus=200
       await panel.locator('[data-setup-toggle]').waitFor({timeout:12000})
@@ -56,7 +59,7 @@ for(const [name,type]of[['Chromium',chromium],['Firefox',firefox]]){
       assert.match(timeout,/timed out.*request timeout.*setup\/runs\/latest/)
       fixture.state.delay=0;fixture.state.offline=true
       await panel.getByRole('button',{name:'Refresh',exact:true}).click()
-      await panel.getByRole('alert').waitFor()
+      await panel.locator('[data-setup-error]').waitFor()
       assert.match(await panel.innerText(),/could not be reached.*no HTTP response/)
       assert.doesNotMatch(await panel.innerText(),/No saved setup run/)
     }finally{await browser.close()}
@@ -168,8 +171,11 @@ for(const [name,type]of[['Chromium',chromium],['Firefox',firefox]]){
       await panel.locator('[data-setup-installation-hold]').waitFor()
       await page.locator('[data-testid="installation-backup-activity-error"]').waitFor()
       assert.match(await panel.innerText(),/paused while the installation backup runs/)
-      assert.equal(await panel.getByRole('alert').count(),0)
-      assert.equal(fixture.requests.filter(path=>path==='/api/process/capabilities').length,2)
+      assert.equal(await panel.locator('[data-setup-error], [data-setup-run-error]').count(),0)
+      await panel.getByRole('alert').filter({hasText:'Checklist preferences could not be synchronized.'}).waitFor()
+      assert.match(await panel.innerText(),/browser-only choices have not been substituted/)
+      assert.equal(await page.evaluate(()=>window.setupRecovery.setupCapabilityProbes()),0)
+      assert.equal(fixture.requests.filter(path=>path.startsWith('/api/process/setup/')).length,0)
       assert.equal(fixture.requests.filter(path=>path.startsWith('/api/process/setup/runs/')).length,0)
       assert.deepEqual(errors,[])
     }finally{await browser.close()}

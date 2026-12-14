@@ -165,7 +165,7 @@ async function operate({ action, operation, values: suppliedValues }) {
       <p>{{ installationHoldMessage }}</p>
       <NuxtLink to="/settings#backups" class="text-cyan-200 underline">Open Backup and restore for status</NuxtLink>
     </div>
-    <p v-if="setup.error && !installationPaused" role="alert" class="text-amber-200">{{ setup.error }}</p>
+    <p v-if="setup.error && !installationPaused" role="alert" class="text-amber-200" data-setup-error>{{ setup.error }}</p>
     <div v-if="runErrors.length && !installationPaused" role="alert" class="space-y-3 rounded-lg border border-amber-500 bg-amber-950/30 p-4 text-amber-100" data-setup-run-error>
       <p class="font-semibold">Setup could not finish</p>
       <p v-for="message in runErrors" :key="message">{{ message }}</p>
