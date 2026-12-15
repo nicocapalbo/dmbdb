@@ -12,15 +12,15 @@ const binding = snapshot => snapshot ? JSON.stringify([snapshot.installation_id,
 export const initialNoticePreferences = () => ({ mode: 'unknown', loaded: false, loading: false, saving: false, error: '', errorCode: '', snapshot: null, observedAt: 0, contextVersion: 0 })
 export const noticePreferencesReady = state => state.mode === 'browser' || (state.mode === 'server' && state.loaded)
 
-export const normalizeNoticePreferences = value => {
+export const normalizeNoticePreferences = (value, { allowedKinds = kinds, maxRecords = 4096 } = {}) => {
   if (!object(value) || value.schema_version !== 1
     || !(value.installation_id === null || boundedText(value.installation_id, 128))
     || !['account', 'shared'].includes(value.principal_scope) || !boundedText(value.principal_id, 256)
     || !Number.isSafeInteger(value.server_time) || value.server_time < 0 || !Number.isSafeInteger(value.revision) || value.revision < 0
-    || !Array.isArray(value.records) || value.records.length > 4096) throw new Error('Unsupported notice preference snapshot.')
+    || !Array.isArray(value.records) || value.records.length > maxRecords) throw new Error('Unsupported notice preference snapshot.')
   const unique = new Set()
   const records = value.records.map(record => {
-    if (!object(record) || !kinds.has(record.kind) || !boundedText(record.subject, 512) || typeof record.dismissed !== 'boolean'
+    if (!object(record) || !allowedKinds.has(record.kind) || !boundedText(record.subject, 512) || typeof record.dismissed !== 'boolean'
       || ['snoozed_until', 'seen_at', 'updated_at'].some(key => !Number.isSafeInteger(record[key]) || record[key] < 0)) throw new Error('Unsupported notice preference record.')
     const key = record.kind + '\0' + record.subject
     if (unique.has(key)) throw new Error('Duplicate notice preference record.')
@@ -43,7 +43,7 @@ export const normalizeNoticePreferences = value => {
     principal_id: value.principal_id, server_time: timestamp(value.server_time), revision: value.revision, records }
 }
 
-export const createNoticePreferencesController = ({ state, repository, getCapabilities, getContext = () => 'shared', clock = () => Date.now() }) => {
+export const createNoticePreferencesController = ({ state, repository, getCapabilities, getContext = () => 'shared', clock = () => Date.now(), normalizeSnapshot = normalizeNoticePreferences, legacyBrowser = true }) => {
   let epoch = 0
   let context = getContext()
   let pending = null
@@ -94,14 +94,14 @@ export const createNoticePreferencesController = ({ state, repository, getCapabi
           if (!plainObject(capabilities) || ![undefined, false, true].includes(capabilities.notice_preferences)) throw new Error('Notice preference support is unconfirmed.')
           if (capabilities.notice_preferences !== true) {
             if (state.mode === 'server') throw new Error('Notice preference support could not be confirmed.')
-            state.mode = 'browser'; state.loaded = true; state.error = ''; state.errorCode = ''
+            state.mode = legacyBrowser ? 'browser' : 'unsupported'; state.loaded = true; state.error = ''; state.errorCode = ''
             return null
           }
           state.mode = 'server'
           if (capabilities.notice_preferences_protocol !== 1) throw new Error('Unsupported notice preference protocol.')
           protocolConfirmed = true
         }
-        const snapshot = normalizeNoticePreferences(await repository.get())
+        const snapshot = normalizeSnapshot(await repository.get())
         if (!current(generation, origin)) return null
         const previousBinding = binding(state.snapshot)
         apply(snapshot, { observed: true })
@@ -138,7 +138,7 @@ export const createNoticePreferencesController = ({ state, repository, getCapabi
         for (let offset = 0; offset < updates.length; offset += 16) {
           if (!current(generation, origin)) return false
           const expected = state.snapshot
-          const snapshot = normalizeNoticePreferences(await repository.patch({
+          const snapshot = normalizeSnapshot(await repository.patch({
             expected_installation_id: expected.installation_id,
             expected_principal_id: expected.principal_id,
             updates: updates.slice(offset, offset + 16),

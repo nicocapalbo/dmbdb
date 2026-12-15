@@ -35,8 +35,8 @@ const listen = async server => {
   await once(server, 'listening')
   return `http://127.0.0.1:${server.address().port}`
 }
-const fixture = async ({ supported = true } = {}) => {
-  const state = { supported, run: setupRun(), calls: [], failure: '', unexpectedMutations: [] }
+const fixture = async ({ supported = true, startupControls = false } = {}) => {
+  const state = { supported, startupControls, startup: null, run: setupRun(), calls: [], failure: '', unexpectedMutations: [] }
   const services = [{
     process_name: 'Plex', config_key: 'plex', version: '1.0.0',
     config: { enabled: true, process_name: 'Plex' },
@@ -59,8 +59,8 @@ const fixture = async ({ supported = true } = {}) => {
       if (path === '/api/health') return send({ status: 'healthy' })
       if (path === '/api/config/onboarding-status') return send({ needs_onboarding: false, completed: true, onboarding_completed: true })
       if (path === '/api/config/') return send({ dumb: { onboarding_completed: true, ui: { sidebar: {}, log_timestamp: {} } }, plex: services[0].config })
-      if (path === '/api/process/capabilities') return send(state.supported ? { api_version: '2.25.0', setup_arrangements: true } : { startup_lifecycle: true })
-      if (path === '/api/process/startup-status') return send({ phase: 'ready', terminal: true, expected_services: [], services: {} })
+      if (path === '/api/process/capabilities') return send(state.supported ? { api_version: '2.25.0', setup_arrangements: true, ...(state.startupControls ? { startup_lifecycle: true, startup_readiness_recheck: true, startup_readiness_recheck_protocol: 1 } : {}) } : { startup_lifecycle: true })
+      if (path === '/api/process/startup-status') return send(state.startup || { phase: 'ready', terminal: true, expected_services: [], services: {} })
       if (path === '/api/process/processes') return send({ processes: [
         { process_name: 'DUMB API', config_key: 'dumb', version: '2.25.0', config: { enabled: true, onboarding_completed: true } },
         ...services,
@@ -304,6 +304,39 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       assert.equal(await page.locator('[data-setup-status], [data-setup-dismiss]').count(), 0)
       assert.equal(app.state.calls.some(call => call.path.startsWith('/api/process/setup/')), false)
       assert.ok(app.state.calls.some(call => call.path === '/api/process/capabilities'))
+      assertNoMutations(app.state)
+      assert.deepEqual(errors, [])
+    } finally { await browser?.close(); await app.close() }
+  })
+}
+
+for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
+  test(name + ': packaged current readiness polls after a healthy boot and expires even a server-marked fresh result', builtOnly, async () => {
+    const app = await fixture({ startupControls: true })
+    let browser
+    const ready = checked_at => ({ phase: 'ready', terminal: true, startup_id: 'a'.repeat(64), expected_services: ['Plex'],
+      services: { Plex: { state: 'ready' } }, failures: {}, current_readiness: { protocol: 1, state: 'ready', fresh: true, checked_at },
+      recheck: { state: 'idle' }, startup_history_dismissible: false })
+    try {
+      const opened = await openBrowser(type, app.origin); browser = opened.browser
+      const { page, errors } = opened
+      app.state.startup = ready(Date.now() / 1000)
+      await page.goto(app.origin + '/')
+      const banner = page.locator('[data-startup-status]')
+      await banner.getByRole('heading', { name: 'Services ready', exact: true }).waitFor()
+      const before = app.state.calls.filter(call => call.path === '/api/process/startup-status').length
+      app.state.startup = { ...ready(Date.now() / 1000), services: { Plex: { state: 'failed', reason: 'Current application readiness failed.' } }, current_readiness: { protocol: 1, state: 'degraded', fresh: true, checked_at: Date.now() / 1000 } }
+      await banner.getByRole('heading', { name: 'Current service readiness needs attention' }).waitFor()
+      assert.ok(app.state.calls.filter(call => call.path === '/api/process/startup-status').length > before)
+      assert.match(await banner.innerText(), /Current application readiness failed/)
+      app.state.startup = ready(Date.now() / 1000)
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+      await banner.getByRole('heading', { name: 'Services ready', exact: true }).waitFor()
+      app.state.startup = ready(Date.now() / 1000 - 27)
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+      await banner.getByRole('heading', { name: 'Current service readiness needs attention' }).waitFor()
+      assert.match(await banner.innerText(), /Current readiness has not been verified/)
+      assert.equal(await banner.getByRole('button', { name: 'Dismiss recovered notice' }).count(), 0)
       assertNoMutations(app.state)
       assert.deepEqual(errors, [])
     } finally { await browser?.close(); await app.close() }

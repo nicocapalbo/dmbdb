@@ -1,4 +1,5 @@
 const phases = {
+  ready: 'Services ready',
   initializing: 'Initializing DUMB', preinstalling: 'Preinstalling enabled services',
   starting_services: 'Starting enabled services', stabilizing: 'Waiting for service readiness',
   degraded: 'Startup completed with degraded services',
@@ -10,10 +11,16 @@ export function startupDuration(seconds) {
   return elapsed >= 3600 ? Math.floor(elapsed / 3600) + 'h ' + Math.floor(elapsed % 3600 / 60) + 'm'
     : elapsed >= 60 ? Math.floor(elapsed / 60) + 'm ' + elapsed % 60 + 's' : elapsed + 's'
 }
+export function startupProofFresh(status, now = Date.now()) {
+  const current = status?.current_readiness
+  const checked = current?.checked_at
+  const age = typeof checked === 'number' && Number.isFinite(checked) && checked > 0 ? now - checked * 1000 : NaN
+  return current?.protocol === 1 && current.fresh === true && Number.isFinite(age) && age >= -1000 && age <= 30000
+}
 export function shouldPollStartupStatus(status) {
   // A terminal degraded result retains boot history, while service readiness
   // can still change after a retry. Keep that distinction current when visible.
-  return status?.phase === 'degraded' || status?.terminal !== true
+  return (status?.phase === 'ready' && status?.current_readiness?.protocol === 1) || status?.recheck?.state === 'running' || status?.phase === 'degraded' || status?.terminal !== true
 }
 export function startupReadiness(status, now = Date.now()) {
   const data = status && typeof status === 'object' ? status : {}
@@ -32,8 +39,11 @@ export function startupReadiness(status, now = Date.now()) {
   const completeFailures = data.failures !== null && typeof data.failures === 'object'
     && !Array.isArray(data.failures) && Object.keys(data.failures).length <= 200
   const recoveredStartup = data.phase === 'degraded' && data.terminal === true && completeExpected
-    && completeFailures && pending.length === 0 && failures.length > 0 && failures.every(failure => names.includes(failure.name))
-  const currentStartupError = (data.phase === 'degraded' && !recoveredStartup)
+    && completeFailures && (!Object.hasOwn(data, 'current_readiness') || (data.current_readiness?.protocol === 1 && data.current_readiness.state === 'ready' && startupProofFresh(data, now)))
+    && pending.length === 0 && failures.length > 0 && failures.every(failure => names.includes(failure.name))
+  const currentReadinessError = ['ready', 'degraded'].includes(data.phase) && Object.hasOwn(data, 'current_readiness')
+    && (!startupProofFresh(data, now) || data.current_readiness?.state !== 'ready')
+  const currentStartupError = !!currentReadinessError || (data.phase === 'degraded' && !recoveredStartup)
     || (data.phase === 'recovery_required' && !preparedMaintenance)
   const failureHeading = data.phase === 'recovery_required' ? 'Recovery details:'
     : recoveredStartup ? 'Earlier startup failures (history):' : 'Startup failures:'
@@ -47,5 +57,15 @@ export function startupReadiness(status, now = Date.now()) {
   else if (data.phase === 'recovery_required') message = 'Normal services and background workers are paused. Complete installation recovery, then restart DUMB before normal services resume.'
   else if (data.phase === 'stabilizing' && names.length && !pending.length) message += ' DUMB is confirming that readiness remains stable.'
   else if (pending.length) message += ' Waiting for the services listed below.'
-  return { label: recoveredStartup ? 'Services recovered after startup' : preparedMaintenance ? 'InfiniDysk migration maintenance' : phases[data.phase] || 'Starting DUMB', elapsed, message, pending, failures, preparedMaintenance, recoveredStartup, currentStartupError, failureHeading }
+  else if (currentReadinessError) message += ' Current readiness has not been verified; recheck before treating this startup as recovered.'
+  return { label: data.phase === 'ready' && currentReadinessError ? 'Current service readiness needs attention' : recoveredStartup ? 'Services recovered after startup' : preparedMaintenance ? 'InfiniDysk migration maintenance' : phases[data.phase] || 'Starting DUMB', elapsed, message, pending, failures, preparedMaintenance, recoveredStartup, currentStartupError, failureHeading }
 }
+
+const identity = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
+export const startupCanRecheck = (status, capabilities) => capabilities?.startup_readiness_recheck === true
+  && capabilities.startup_readiness_recheck_protocol === 1 && identity(status?.startup_id)
+  && status.terminal === true && ['ready', 'degraded'].includes(status.phase)
+export const startupHistorySubject = (status, now = Date.now()) => startupReadiness(status, now).recoveredStartup
+  && status?.startup_history_dismissible === true && identity(status.startup_id) && identity(status.startup_history_subject)
+  && status.current_readiness?.protocol === 1 && status.current_readiness.state === 'ready'
+  && startupProofFresh(status, now) && status.recheck?.state !== 'error' ? status.startup_history_subject : ''

@@ -13,7 +13,8 @@ import { installationActivityJob } from '~/helper/installationServiceStatus.js'
 import { initialInstallationBackupActivity } from '~/helper/installationBackupActivity.js'
 import { initialInstallationBackupState } from '~/helper/installationBackupController.js'
 import { rcloneOptimizerNotificationKind } from '~/helper/rcloneOptimizer.js'
-import { shouldPollStartupStatus } from '~/helper/startupStatus.js'
+import { shouldPollStartupStatus, startupCanRecheck, startupHistorySubject } from '~/helper/startupStatus.js'
+import { useStartupHistoryPreferencesStore } from '~/stores/startupHistoryPreferences.js'
 import { useNoticePreferencesStore } from '~/stores/noticePreferences.js'
 import NoticePreferencesStatus from '~/components/NoticePreferencesStatus.vue'
 
@@ -23,6 +24,7 @@ const metricsStore = useMetricsStore()
 const statusStore = useStatusStore()
 const authStore = useAuthStore()
 const noticePreferences = useNoticePreferencesStore()
+const startupHistoryPreferences = useStartupHistoryPreferencesStore()
 const route = useRoute()
 const toast = useToast()
 const { initAppearance } = useAppearance()
@@ -42,6 +44,23 @@ const startupStatus = ref(null)
 const startupLifecycleSupported = ref(null)
 const startupStatusError = ref('')
 const startupStatusLoading = ref(false)
+const startupCapabilities = ref(null)
+const startupRechecking = ref(false)
+let startupEpoch = 0
+let startupRequest = null
+let startupFreshnessTimer = null
+const startupProofNow = ref(Date.now())
+const startupContext = () => ['/login', '/setup'].includes(route.path) ? null : authStore.isAuthEnabled
+  ? authStore.isAuthenticated ? 'account:' + (authStore.authMode || 'local') + ':' + (authStore.user?.username || '') : null : 'shared'
+const startupHistorySupported = computed(() => startupCapabilities.value?.startup_history_preferences === true && startupCapabilities.value.startup_history_preferences_protocol === 1)
+const currentHistorySubject = computed(() => startupHistorySupported.value && !startupStatusError.value ? startupHistorySubject(startupStatus.value, startupProofNow.value) : '')
+const startupHistoryHidden = computed(() => !!currentHistorySubject.value && startupHistoryPreferences.ready && startupHistoryPreferences.isHidden('startup_history', currentHistorySubject.value))
+const startupRecheckAllowed = computed(() => startupCanRecheck(startupStatus.value, startupCapabilities.value))
+const changeStartupHistory = async action => {
+  const subject = currentHistorySubject.value
+  if (!subject || !canPollStartupStatus() || !startupHistoryPreferences.ready || startupStatusLoading.value || startupStatus.value?.recheck?.state === 'running') return
+  await startupHistoryPreferences.change('startup_history', subject, action)
+}
 const rcloneOptimizerSupported = ref(false)
 const rcloneOptimizerStatusKey = 'dumb.rcloneOptimizer.jobStatuses'
 const logRequestFailure = (message, error, endpoint) => {
@@ -67,7 +86,10 @@ const syncStartupPolling = () => {
 
 const handleStartupVisibilityChange = () => {
   syncStartupPolling()
-  if (canPollStartupStatus()) void noticePreferences.ensureLoaded({ force: true })
+  if (canPollStartupStatus()) {
+    void noticePreferences.ensureLoaded({ force: true })
+    if (startupHistorySupported.value) void startupHistoryPreferences.ensureLoaded({ force: true })
+  }
   if (canPollStartupStatus() && shouldPollStartupStatus(startupStatus.value)) void refreshStartupStatus()
 }
 
@@ -108,34 +130,63 @@ const refreshRcloneOptimizerJobs = async () => {
   }
 }
 
-const refreshStartupStatus = async () => {
+const refreshStartupStatus = async ({ recheck = false } = {}) => {
   if (!canPollStartupStatus() || startupLifecycleSupported.value === false || startupStatusLoading.value) return
+  if (recheck && !startupRecheckAllowed.value) return
+  const generation = startupEpoch, origin = startupContext()
+  const request = new AbortController()
+  startupRequest = request
+  const current = () => startupStatusMounted && generation === startupEpoch && origin === startupContext()
   startupStatusLoading.value = true
+  startupRechecking.value = recheck
   let endpoint = '/api/process/startup-status'
   try {
     if (startupLifecycleSupported.value === null) {
       endpoint = '/api/process/capabilities'
-      const { data } = await axios.get(endpoint, { timeout: 15000 })
+      const { data } = await axios.get(endpoint, { timeout: 15000, signal: request.signal })
+      if (!current()) return
+      startupCapabilities.value = data
       startupLifecycleSupported.value = data?.startup_lifecycle === true
-      if (!startupLifecycleSupported.value) {
-        startupStatusError.value = ''
-        return
-      }
+      if (!startupLifecycleSupported.value) { startupStatusError.value = ''; return }
       endpoint = '/api/process/startup-status'
     }
-    if (!canPollStartupStatus()) return
-    const { data } = await axios.get(endpoint, { timeout: 15000 })
-    startupStatus.value = data
+    if (!canPollStartupStatus() || !current()) return
+    let response
+    if (recheck) {
+      endpoint += '/recheck'
+      response = await axios.post(endpoint, { expected_startup_id: startupStatus.value.startup_id }, { timeout: 15000, signal: request.signal })
+    } else response = await axios.get(endpoint, { timeout: 15000, signal: request.signal })
+    if (!current()) return
+    startupStatus.value = response.data
     startupStatusError.value = ''
+    if (startupHistorySupported.value) void startupHistoryPreferences.ensureLoaded()
   } catch (error) {
-    startupStatusError.value = setupErrorText(error, 'Could not load startup readiness. Retry to check the controller.', endpoint)
+    if (current() && !request.signal.aborted) startupStatusError.value = setupErrorText(error, recheck ? 'Could not recheck startup readiness. Refresh the result before retrying.' : 'Could not load startup readiness. Retry to check the controller.', endpoint)
   } finally {
-    startupStatusLoading.value = false
-    syncStartupPolling()
+    if (startupRequest === request) {
+      startupRequest = null
+      startupStatusLoading.value = false
+      startupRechecking.value = false
+      syncStartupPolling()
+    }
   }
 }
 
-watch(() => [route.path, authStore.isAuthEnabled, authStore.isAuthenticated], () => {
+watch(startupContext, () => {
+  startupEpoch++
+  startupRequest?.abort()
+  startupRequest = null
+  startupStatus.value = null
+  startupCapabilities.value = null
+  startupLifecycleSupported.value = null
+  startupStatusError.value = ''
+  startupStatusLoading.value = false
+  startupRechecking.value = false
+  if (!startupStatusMounted) return
+  syncStartupPolling()
+  if (canPollStartupStatus()) void refreshStartupStatus()
+}, { flush: 'sync' })
+watch(() => route.path, () => {
   if (!startupStatusMounted) return
   syncStartupPolling()
   if (canPollStartupStatus() && shouldPollStartupStatus(startupStatus.value)) void refreshStartupStatus()
@@ -155,6 +206,7 @@ const refreshMetricsSnapshot = async () => {
 
 onMounted(async () => {
   startupStatusMounted = true
+  startupFreshnessTimer = setInterval(() => { startupProofNow.value = Date.now() }, 1000)
   document.addEventListener('visibilitychange', handleStartupVisibilityChange)
   initAppearance()
 
@@ -185,20 +237,17 @@ onMounted(async () => {
     logRequestFailure('Could not load services.', err, '/api/process')
   }
 
+  await refreshStartupStatus()
   try {
     const { data: capabilities } = await axios.get('/api/process/capabilities', { timeout: 15000 })
-    startupLifecycleSupported.value = capabilities?.startup_lifecycle === true
     rcloneOptimizerSupported.value = capabilities?.rclone_optimizer_infinidysk === true
       || capabilities?.rclone_optimizer_nzbdav === true
-    if (startupLifecycleSupported.value) {
-      await refreshStartupStatus()
-    }
     if (rcloneOptimizerSupported.value) {
       await refreshRcloneOptimizerJobs()
       rcloneOptimizerRefreshTimer = setInterval(refreshRcloneOptimizerJobs, 5000)
     }
   } catch (err) {
-    startupStatusError.value = setupErrorText(err, 'Could not check startup readiness support. Retry to check this backend.', '/api/process/capabilities')
+    logRequestFailure('Could not check optional background features.', err, '/api/process/capabilities')
   }
 
   syncStartupPolling()
@@ -223,6 +272,11 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   startupStatusMounted = false
+  clearInterval(startupFreshnessTimer)
+  startupFreshnessTimer = null
+  startupEpoch++
+  startupRequest?.abort()
+  startupRequest = null
   document.removeEventListener('visibilitychange', handleStartupVisibilityChange)
   if (metricsRefreshTimer) {
     clearInterval(metricsRefreshTimer)
@@ -248,9 +302,16 @@ watchEffect(() => {
 <template>
   <NuxtLayout>
     <StartupStatusBanner
-      v-if="startupLifecycleSupported !== false && ((startupStatus && startupStatus.phase !== 'ready') || startupStatusError)"
+      v-if="startupContext() && startupLifecycleSupported !== false && ((startupStatus && startupStatus.phase !== 'ready') || startupStatusError || startupRecheckAllowed)"
       :status="startupStatus" :error="startupStatusError" :loading="startupStatusLoading"
-      @refresh="refreshStartupStatus"
+      :can-recheck="startupRecheckAllowed" :rechecking="startupRechecking"
+      :history-sync-pending="!!currentHistorySubject && !startupHistoryPreferences.ready && !startupHistoryPreferences.error"
+      :can-dismiss="!!currentHistorySubject && startupHistoryPreferences.ready" :history-hidden="startupHistoryHidden"
+      :preference-loading="startupHistoryPreferences.loading" :preference-saving="startupHistoryPreferences.saving"
+      :preference-error="startupHistorySupported ? startupHistoryPreferences.error : ''"
+      @refresh="refreshStartupStatus" @recheck="refreshStartupStatus({ recheck: true })"
+      @dismiss="changeStartupHistory('dismiss')" @restore="changeStartupHistory('restore')"
+      @sync-preferences="startupHistoryPreferences.ensureLoaded({ force: true })"
     />
     <InstallationBackupActivityBanner />
     <NoticePreferencesStatus v-if="!['/login', '/setup'].includes(route.path) && (!authStore.isAuthEnabled || authStore.isAuthenticated)" />

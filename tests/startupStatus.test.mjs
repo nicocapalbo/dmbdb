@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { shouldPollStartupStatus, startupReadiness } from '../helper/startupStatus.js'
+import { shouldPollStartupStatus, startupReadiness, startupCanRecheck, startupHistorySubject, startupProofFresh } from '../helper/startupStatus.js'
 test('startup readiness reports actual pending reasons and elapsed time', () => {
   const view = startupReadiness({ phase: 'stabilizing', started_at: 1000, expected_services: ['API', 'Arr'], services: { API: { state: 'ready' }, Arr: { state: 'starting', reason: 'HTTP health check has not passed.' } } }, 1072000)
   assert.equal(view.elapsed, '1m 12s')
@@ -118,4 +118,47 @@ test('terminal degraded results keep polling without reopening genuine recovery 
   for (const phase of ['ready', 'recovery_required', 'shutting_down', 'unknown']) {
     assert.equal(shouldPollStartupStatus({ phase, terminal: true }), false)
   }
+})
+
+const controls = { startup_readiness_recheck: true, startup_readiness_recheck_protocol: 1 }
+const verified = () => ({ phase: 'degraded', terminal: true, startup_id: 'a'.repeat(64), startup_history_subject: 'b'.repeat(64), startup_history_dismissible: true,
+  expected_services: ['API'], services: { API: { state: 'ready' } }, failures: { API: 'Earlier failure.' }, current_readiness: { protocol: 1, state: 'ready', fresh: true, checked_at: Date.now() / 1000 }, recheck: { state: 'idle' } })
+test('only fresh verified recovery with exact bounded run and history identities can be dismissed', () => {
+  assert.equal(startupHistorySubject(verified()), 'b'.repeat(64))
+  for (const changes of [{ startup_id: null }, { startup_history_subject: 'bad' }, { startup_history_dismissible: false }, { phase: 'recovery_required' }, { terminal: false },
+    { services: {} }, { recheck: { state: 'error' } }, { current_readiness: null }, { current_readiness: { protocol: 2, state: 'ready', fresh: true } },
+    { current_readiness: { protocol: 1, state: 'ready', fresh: false } }, { current_readiness: { protocol: 1, state: 'unknown', fresh: true } }]) {
+    assert.equal(startupHistorySubject({ ...verified(), ...changes }), '', JSON.stringify(changes))
+  }
+})
+test('manual readiness checks require the supported protocol, a run identity and a finished normal startup', () => {
+  assert.equal(startupCanRecheck(verified(), controls), true)
+  for (const capability of [null, {}, { startup_readiness_recheck: true }, { ...controls, startup_readiness_recheck_protocol: 2 }]) assert.equal(startupCanRecheck(verified(), capability), false)
+  for (const changes of [{ startup_id: 'bad' }, { phase: 'recovery_required' }, { phase: 'shutting_down' }, { terminal: false }]) assert.equal(startupCanRecheck({ ...verified(), ...changes }, controls), false)
+  assert.equal(shouldPollStartupStatus({ phase: 'ready', terminal: true, recheck: { state: 'running' } }), true)
+})
+test('a stale or current degraded readiness observation cannot be presented as recovered from green historical tiles', () => {
+  for (const current_readiness of [{ protocol: 1, fresh: false, state: 'ready' }, { protocol: 1, fresh: true, state: 'degraded' }]) {
+    const view = startupReadiness({ ...verified(), current_readiness })
+    assert.equal(view.recoveredStartup, false)
+    assert.equal(view.currentStartupError, true)
+    assert.equal(startupReadiness({ ...verified(), phase: 'ready', current_readiness }).currentStartupError, true)
+  }
+})
+
+test('new ready observations keep polling and readiness proof expires locally at bounded clock skew', () => {
+  const status = verified(), now = 1000000
+  status.current_readiness.checked_at = 1000
+  assert.equal(shouldPollStartupStatus({ ...status, phase: 'ready' }), true)
+  assert.equal(shouldPollStartupStatus({ phase: 'ready', terminal: true }), false)
+  for (const offset of [-1001, 30001]) {
+    assert.equal(startupProofFresh(status, now + offset), false)
+    assert.equal(startupHistorySubject(status, now + offset), '')
+    assert.equal(startupReadiness(status, now + offset).currentStartupError, true)
+  }
+  for (const offset of [-1000, 0, 30000]) assert.equal(startupProofFresh(status, now + offset), true)
+  for (const checked_at of [null, undefined, '1000', NaN, Infinity, -1]) {
+    assert.equal(startupProofFresh({ ...status, current_readiness: { ...status.current_readiness, checked_at } }, now), false)
+  }
+  assert.equal(startupReadiness({ ...status, phase: 'ready', current_readiness: null }, now).currentStartupError, true)
 })

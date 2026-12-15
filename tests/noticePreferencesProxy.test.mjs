@@ -7,7 +7,7 @@ import { loadProxyHarness } from './support/proxyHarness.mjs'
 const listen = async server => { server.listen(0, '127.0.0.1'); await once(server, 'listening'); return `http://127.0.0.1:${server.address().port}` }
 const close = server => new Promise(resolve => { server.close(resolve); server.closeAllConnections() })
 
-test('dashboard notice preference GET/PATCH remain DUMB API calls despite stale service cookies', async () => {
+test('dashboard notice preferences and readiness checks remain DUMB API calls despite stale service cookies', async () => {
   const calls = []
   const backend = http.createServer(async (request, response) => {
     response.setHeader('content-type', 'application/json')
@@ -27,17 +27,20 @@ test('dashboard notice preference GET/PATCH remain DUMB API calls despite stale 
   try {
     const address = await listen(frontend)
     for (const service of ['silo', 'infinidysk']) {
-      for (const method of ['GET', 'PATCH']) {
-        const body = method === 'PATCH' ? JSON.stringify({ updates: [] }) : undefined
-        const result = await fetch(address + '/api/preferences/notices', { method, body,
+      for (const [path, methods] of [['/preferences/notices', ['GET', 'PATCH']], ['/preferences/startup-history', ['GET', 'PATCH']], ['/process/startup-status', ['GET']], ['/process/startup-status/recheck', ['POST']]]) {
+      for (const method of methods) {
+        const body = method === 'PATCH' ? JSON.stringify({ updates: [] }) : method === 'POST' ? JSON.stringify({ expected_startup_id: 'a'.repeat(64) }) : undefined
+        const result = await fetch(address + '/api' + path, { method, body,
           headers: { cookie: `dumb_ui_service=${service}`, referer: `${address}/settings`, authorization: 'Bearer fixture-only-token', ...(body ? { 'content-type': 'application/json' } : {}) } })
         assert.equal(result.status, 200)
-        assert.deepEqual(await result.json(), { path: '/preferences/notices' })
+        assert.deepEqual(await result.json(), { path })
         assert.equal(calls.at(-1).method, method)
+        assert.equal(calls.at(-1).body, body || '')
         assert.equal(calls.at(-1).authorization, 'Bearer fixture-only-token')
       }
+      }
     }
-    assert.equal(calls.length, 4)
+    assert.equal(calls.length, 12)
     assert.equal(calls.some(call => call.path.includes('/service/ui/')), false)
   } finally { await close(frontend); await close(backend) }
 })
