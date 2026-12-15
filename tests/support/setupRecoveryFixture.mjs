@@ -12,6 +12,7 @@ const entry = [
   "import { useAuthStore } from '~/stores/auth.js'",
   "import App from './app.vue'",
   "import InAppNoticePreferences from './components/InAppNoticePreferences.vue'",
+  "import StartupReadinessAction from './components/StartupReadinessAction.vue'",
   "import SetupStatusPanel from './components/SetupStatusPanel.vue'",
   "import { useSetupArrangementsStore } from './stores/setupArrangements.js'",
   "import { processRepository } from './services/process.js'",
@@ -21,7 +22,7 @@ const entry = [
   "if(new URLSearchParams(location.search).get('fixture-held')==='1')useState('installationBackupActivity',()=>({})).value={capabilities:null,resolved:false,job:{job_id:'b'.repeat(32),job_type:'installation_backup',status:'running',stage:'inventorying',updated_at:Date.now()/1000},preparation:null,recoveryJob:null,error:'',loading:false,confirmed:true,notifiedKey:null,authorizationRejected:false}",
   "const app = createApp(App);const pinia=createPinia();app.use(pinia);const setup=useSetupArrangementsStore(pinia)",
   "app.component('NuxtLayout',{setup:(_, {slots})=>()=>h('main', slots.default?.())})",
-  "app.component('NuxtPage',{setup:()=>()=>h('div',[h(SetupStatusPanel),new URLSearchParams(location.search).has('notice-settings')?h(InAppNoticePreferences):null])})",
+  "app.component('NuxtPage',{setup:()=>()=>h('div',[h(StartupReadinessAction),h(SetupStatusPanel),new URLSearchParams(location.search).has('notice-settings')?h(InAppNoticePreferences):null])})",
   "app.component('NuxtLink',{props:['to'],setup:(props,{slots})=>()=>h('a',{href:props.to},slots.default?.())})",
   "for(const name of ['InfiniDyskMigrationNotice','InfiniDyskV2Notice','UpdateNotice']) app.component(name,{render:()=>null})",
   "app.mount('#app')",
@@ -64,7 +65,7 @@ export async function createSetupRecoveryFixture() {
   const calls=[]
   const reset = updates => {
     Object.keys(state).forEach(key=>delete state[key])
-    Object.assign(state,{capabilityStatus:200,runStatus:404,runDetail:'No setup run has been created.',startup:{phase:'ready',terminal:true,expected_services:[],services:{}},delay:0,offline:false,backupSupported:false,installationJob:null,startupControls:false,historyRecords:[],historyPrincipal:'shared_A',historyWriteStatus:200,historyRevision:0,recheckStatus:200},updates)
+    Object.assign(state,{capabilityStatus:200,runStatus:404,runDetail:'No setup run has been created.',startup:{phase:'ready',terminal:true,expected_services:[],services:{}},delay:0,offline:false,backupSupported:false,installationJob:null,startupControls:false,historyRecords:[],historyPrincipal:'shared_A',historyWriteStatus:200,historyRevision:0,recheckStatus:200,startupReadStatus:200},updates)
     requests.splice(0)
     calls.splice(0)
   }
@@ -100,7 +101,7 @@ export async function createSetupRecoveryFixture() {
       send(200,state.startup);return
     }
     if(pathname==='/api/process/startup-status'){
-send(200,state.startup);return}
+send(state.startupReadStatus,state.startupReadStatus===200?state.startup:{detail:'Startup readiness is temporarily unavailable.'});return}
     if(pathname.startsWith('/api/process/setup/runs/')){
       if(state.offline){request.socket.destroy();return}
       const reply=()=>send(state.runStatus,state.runStatus===200?{run_id:'a'.repeat(32),status:'partial',services:[],actions:[]}: {detail:state.runDetail})

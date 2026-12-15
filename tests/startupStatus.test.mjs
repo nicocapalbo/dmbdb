@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { shouldPollStartupStatus, startupReadiness, startupCanRecheck, startupHistorySubject, startupProofFresh } from '../helper/startupStatus.js'
+import { shouldPollStartupStatus, startupReadiness, startupCanRecheck, startupHistorySubject, startupProofFresh, shouldShowStartupBanner } from '../helper/startupStatus.js'
 test('startup readiness reports actual pending reasons and elapsed time', () => {
   const view = startupReadiness({ phase: 'stabilizing', started_at: 1000, expected_services: ['API', 'Arr'], services: { API: { state: 'ready' }, Arr: { state: 'starting', reason: 'HTTP health check has not passed.' } } }, 1072000)
   assert.equal(view.elapsed, '1m 12s')
@@ -161,4 +161,27 @@ test('new ready observations keep polling and readiness proof expires locally at
     assert.equal(startupProofFresh({ ...status, current_readiness: { ...status.current_readiness, checked_at } }, now), false)
   }
   assert.equal(startupReadiness({ ...status, phase: 'ready', current_readiness: null }, now).currentStartupError, true)
+})
+
+test('a clean successful startup clears its notice without losing independent readiness polling', () => {
+  const status = { ...verified(), phase: 'ready', failures: {}, startup_history_dismissible: false }
+  assert.equal(shouldShowStartupBanner(status), false)
+  assert.equal(shouldShowStartupBanner({ ...status, recheck: { state: 'complete', error: null } }), false)
+  assert.equal(shouldShowStartupBanner({ phase: 'ready', terminal: true, services: {} }), false, 'Older ready snapshots also stay clear')
+  assert.equal(shouldPollStartupStatus(status), true, 'Hiding presentation must not stop current readiness monitoring')
+  assert.equal(shouldShowStartupBanner({ ...status, phase: 'stabilizing', terminal: false }), true)
+})
+test('dismissal fully hides only verified recovered history; active or uncertain states always reappear', () => {
+  const status = verified()
+  assert.equal(shouldShowStartupBanner(status), true)
+  assert.equal(shouldShowStartupBanner(status, { historyHidden: true }), false)
+  for (const options of [{ error: 'Read failed.' }, { preferenceError: 'Save was not confirmed.' }, { rechecking: true }]) {
+    assert.equal(shouldShowStartupBanner(status, { historyHidden: true, ...options }), true)
+  }
+  for (const changes of [
+    { phase: 'recovery_required' }, { phase: 'stabilizing', terminal: false }, { services: {} },
+    { recheck: { state: 'running' } }, { recheck: { state: 'error' } },
+    { current_readiness: { protocol: 1, state: 'degraded', fresh: true, checked_at: Date.now() / 1000 } },
+    { current_readiness: { protocol: 1, state: 'ready', fresh: true, checked_at: Date.now() / 1000 - 31 } },
+  ]) assert.equal(shouldShowStartupBanner({ ...status, ...changes }, { historyHidden: true }), true, JSON.stringify(changes))
 })

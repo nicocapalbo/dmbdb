@@ -1,8 +1,8 @@
 <script setup>
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { startupReadiness } from '~/helper/startupStatus.js'
-const props = defineProps({ status: { type: Object, default: null }, error: { type: String, default: '' }, loading: Boolean, canRecheck: Boolean, rechecking: Boolean, canDismiss: Boolean, historyHidden: Boolean, historySyncPending: Boolean, preferenceLoading: Boolean, preferenceSaving: Boolean, preferenceError: { type: String, default: '' } })
-defineEmits(['refresh', 'recheck', 'dismiss', 'restore', 'sync-preferences'])
+const props = defineProps({ status: { type: Object, default: null }, error: { type: String, default: '' }, loading: Boolean, canRecheck: Boolean, rechecking: Boolean, canDismiss: Boolean, historySyncPending: Boolean, preferenceLoading: Boolean, preferenceSaving: Boolean, preferenceError: { type: String, default: '' } })
+defineEmits(['refresh', 'recheck', 'dismiss', 'sync-preferences'])
 const now = ref(Date.now())
 const view = computed(() => startupReadiness(props.status, now.value))
 let clock
@@ -13,16 +13,16 @@ onBeforeUnmount(() => clearInterval(clock))
   <section class="startup-status-banner mx-auto mt-3 w-[calc(100%-1.5rem)] max-w-7xl rounded-lg border border-sky-700 bg-sky-950 px-4 py-3 text-sm text-sky-100"
     :class="{ 'startup-status-error': view.currentStartupError || !!error }" data-startup-status aria-live="polite">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <h2 class="font-semibold">{{ historySyncPending ? 'Checking saved startup notice choice…' : historyHidden ? 'Recovered startup history dismissed' : status ? view.label : 'Startup readiness is unavailable' }}</h2>
+      <h2 class="font-semibold">{{ historySyncPending ? 'Checking saved startup notice choice…' : status ? view.label : 'Startup readiness is unavailable' }}</h2>
       <span v-if="view.elapsed">{{ view.preparedMaintenance ? 'Maintenance boot elapsed' : status?.phase === 'recovery_required' ? 'Recovery boot elapsed' : 'Startup elapsed' }}: {{ view.elapsed }}</span>
     </div>
     <p v-if="error" role="alert" class="mt-1">{{ error }}</p>
-    <p v-if="status && !historyHidden && !historySyncPending" class="mt-1">{{ view.message }}</p>
+    <p v-if="status && !historySyncPending" class="mt-1">{{ view.message }}</p>
     <p v-if="status && error" class="mt-1">Showing the last received startup result.</p>
-    <ul v-if="!historyHidden && !historySyncPending && view.pending.length" class="mt-2 space-y-1">
+    <ul v-if="!historySyncPending && view.pending.length" class="mt-2 space-y-1">
       <li v-for="service in view.pending" :key="service.name"><strong>{{ service.name }}</strong>: {{ service.reason }}</li>
     </ul>
-    <template v-if="!historyHidden && !historySyncPending && view.failures.length">
+    <template v-if="!historySyncPending && view.failures.length">
       <p class="mt-2 font-semibold">{{ view.failureHeading }}</p>
       <ul class="space-y-1"><li v-for="service in view.failures" :key="service.name"><strong>{{ service.name }}</strong>: {{ service.reason }}</li></ul>
     </template>
@@ -33,8 +33,7 @@ onBeforeUnmount(() => clearInterval(clock))
     <p v-else-if="status?.recheck?.state === 'error'" class="mt-2" role="alert">The readiness check could not be completed. Review DUMB logs, then retry.</p>
     <div class="mt-2 flex flex-wrap gap-2">
       <button v-if="canRecheck" type="button" class="rounded border border-current px-3 py-1 disabled:opacity-50" :disabled="loading || rechecking || status?.recheck?.state === 'running'" @click="$emit('recheck')">Recheck readiness</button>
-      <button v-if="canDismiss && !historyHidden" type="button" class="rounded border border-current px-3 py-1 disabled:opacity-50" :disabled="loading || rechecking || preferenceLoading || preferenceSaving || !!preferenceError || status?.recheck?.state === 'running'" @click="$emit('dismiss')">{{ preferenceSaving ? 'Saving…' : 'Dismiss recovered notice' }}</button>
-      <button v-if="historyHidden" type="button" class="rounded border border-current px-3 py-1 disabled:opacity-50" :disabled="preferenceSaving || preferenceLoading" @click="$emit('restore')">Show startup history</button>
+      <button v-if="canDismiss" type="button" class="rounded border border-current px-3 py-1 disabled:opacity-50" :disabled="loading || rechecking || preferenceLoading || preferenceSaving || !!preferenceError || status?.recheck?.state === 'running'" @click="$emit('dismiss')">{{ preferenceSaving ? 'Saving…' : 'Dismiss recovered notice' }}</button>
       <button v-if="preferenceError" type="button" class="rounded border border-current px-3 py-1 disabled:opacity-50" :disabled="preferenceSaving || preferenceLoading" @click="$emit('sync-preferences')">Retry startup history sync</button>
     </div>
     <button v-if="error" type="button" class="mt-2 rounded border border-current px-3 py-1 disabled:opacity-50" :disabled="loading" @click="$emit('refresh')">Retry startup status</button>

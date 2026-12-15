@@ -1,4 +1,5 @@
 <script setup>
+import { provide } from 'vue'
 import { useProcessesStore } from "~/stores/processes.js";
 import { useLogsStore } from "~/stores/logs.js";
 import { useMetricsStore } from "~/stores/metrics.js";
@@ -13,7 +14,7 @@ import { installationActivityJob } from '~/helper/installationServiceStatus.js'
 import { initialInstallationBackupActivity } from '~/helper/installationBackupActivity.js'
 import { initialInstallationBackupState } from '~/helper/installationBackupController.js'
 import { rcloneOptimizerNotificationKind } from '~/helper/rcloneOptimizer.js'
-import { shouldPollStartupStatus, startupCanRecheck, startupHistorySubject } from '~/helper/startupStatus.js'
+import { STARTUP_READINESS_ACTIONS, shouldPollStartupStatus, shouldShowStartupBanner, startupCanRecheck, startupHistorySubject } from '~/helper/startupStatus.js'
 import { useStartupHistoryPreferencesStore } from '~/stores/startupHistoryPreferences.js'
 import { useNoticePreferencesStore } from '~/stores/noticePreferences.js'
 import NoticePreferencesStatus from '~/components/NoticePreferencesStatus.vue'
@@ -56,6 +57,14 @@ const startupHistorySupported = computed(() => startupCapabilities.value?.startu
 const currentHistorySubject = computed(() => startupHistorySupported.value && !startupStatusError.value ? startupHistorySubject(startupStatus.value, startupProofNow.value) : '')
 const startupHistoryHidden = computed(() => !!currentHistorySubject.value && startupHistoryPreferences.ready && startupHistoryPreferences.isHidden('startup_history', currentHistorySubject.value))
 const startupRecheckAllowed = computed(() => startupCanRecheck(startupStatus.value, startupCapabilities.value))
+const startupPreferenceError = computed(() => currentHistorySubject.value ? startupHistoryPreferences.error : '')
+const startupBannerVisible = computed(() => shouldShowStartupBanner(startupStatus.value, {
+  error: startupStatusError.value,
+  rechecking: startupRechecking.value,
+  historyHidden: startupHistoryHidden.value,
+  preferenceError: startupPreferenceError.value,
+  now: startupProofNow.value,
+}))
 const changeStartupHistory = async action => {
   const subject = currentHistorySubject.value
   if (!subject || !canPollStartupStatus() || !startupHistoryPreferences.ready || startupStatusLoading.value || startupStatus.value?.recheck?.state === 'running') return
@@ -171,6 +180,13 @@ const refreshStartupStatus = async ({ recheck = false } = {}) => {
     }
   }
 }
+
+provide(STARTUP_READINESS_ACTIONS, {
+  available: computed(() => !!startupContext() && startupRecheckAllowed.value),
+  busy: computed(() => startupRechecking.value || startupStatus.value?.recheck?.state === 'running'),
+  disabled: computed(() => startupStatusLoading.value || startupRechecking.value || startupStatus.value?.recheck?.state === 'running'),
+  request: () => refreshStartupStatus({ recheck: true }),
+})
 
 watch(startupContext, () => {
   startupEpoch++
@@ -302,15 +318,15 @@ watchEffect(() => {
 <template>
   <NuxtLayout>
     <StartupStatusBanner
-      v-if="startupContext() && startupLifecycleSupported !== false && ((startupStatus && startupStatus.phase !== 'ready') || startupStatusError || startupRecheckAllowed)"
+      v-if="startupContext() && startupLifecycleSupported !== false && startupBannerVisible"
       :status="startupStatus" :error="startupStatusError" :loading="startupStatusLoading"
       :can-recheck="startupRecheckAllowed" :rechecking="startupRechecking"
       :history-sync-pending="!!currentHistorySubject && !startupHistoryPreferences.ready && !startupHistoryPreferences.error"
-      :can-dismiss="!!currentHistorySubject && startupHistoryPreferences.ready" :history-hidden="startupHistoryHidden"
+      :can-dismiss="!!currentHistorySubject && startupHistoryPreferences.ready"
       :preference-loading="startupHistoryPreferences.loading" :preference-saving="startupHistoryPreferences.saving"
-      :preference-error="startupHistorySupported ? startupHistoryPreferences.error : ''"
+      :preference-error="startupPreferenceError"
       @refresh="refreshStartupStatus" @recheck="refreshStartupStatus({ recheck: true })"
-      @dismiss="changeStartupHistory('dismiss')" @restore="changeStartupHistory('restore')"
+      @dismiss="changeStartupHistory('dismiss')"
       @sync-preferences="startupHistoryPreferences.ensureLoaded({ force: true })"
     />
     <InstallationBackupActivityBanner />

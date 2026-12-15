@@ -5,6 +5,7 @@ const phases = {
   degraded: 'Startup completed with degraded services',
   recovery_required: 'Installation recovery requires attention',
 }
+export const STARTUP_READINESS_ACTIONS = 'dumb.startupReadinessActions'
 export function startupDuration(seconds) {
   if (!Number.isFinite(seconds) || seconds < 0) return ''
   const elapsed = Math.floor(seconds)
@@ -59,6 +60,16 @@ export function startupReadiness(status, now = Date.now()) {
   else if (pending.length) message += ' Waiting for the services listed below.'
   else if (currentReadinessError) message += ' Current readiness has not been verified; recheck before treating this startup as recovered.'
   return { label: data.phase === 'ready' && currentReadinessError ? 'Current service readiness needs attention' : recoveredStartup ? 'Services recovered after startup' : preparedMaintenance ? 'InfiniDysk migration maintenance' : phases[data.phase] || 'Starting DUMB', elapsed, message, pending, failures, preparedMaintenance, recoveredStartup, currentStartupError, failureHeading }
+}
+
+export function shouldShowStartupBanner(status, { error = '', rechecking = false, historyHidden = false, preferenceError = '', now = Date.now() } = {}) {
+  if (error || rechecking || preferenceError || ['running', 'error'].includes(status?.recheck?.state)) return true
+  if (!status) return false
+  const view = startupReadiness(status, now)
+  if (view.currentStartupError) return true
+  if (status.phase === 'ready' && status.terminal === true && !view.pending.length && !view.failures.length) return false
+  if (view.recoveredStartup && historyHidden) return false
+  return true
 }
 
 const identity = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)

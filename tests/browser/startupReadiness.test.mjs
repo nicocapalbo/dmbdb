@@ -23,7 +23,7 @@ import Banner from '~/components/StartupStatusBanner.vue'
 Banner.__scopeId = 'data-v-startup-fixture'
 const state = reactive({ status: window.__startupInput, error: '', refreshes: 0 })
 window.startupFixture = { update(value) { Object.assign(state, value) }, snapshot() { return JSON.parse(JSON.stringify(state)) } }
-createApp({ setup: () => () => h(Banner, { status: state.status, error: state.error, canRecheck: state.canRecheck, canDismiss: state.canDismiss, historyHidden: state.historyHidden, onRefresh: () => { state.refreshes++ } }) }).mount('#app')
+createApp({ setup: () => () => h(Banner, { status: state.status, error: state.error, canRecheck: state.canRecheck, canDismiss: state.canDismiss, onRefresh: () => { state.refreshes++ } }) }).mount('#app')
 `
 let component
 before(async () => {
@@ -58,7 +58,7 @@ before(async () => {
 })
 after(async () => { await component?.close() })
 
-const open = async (type, origin, input) => {
+const open = async (type, origin, input, { expectBanner = true } = {}) => {
   const browser = await type.launch({ headless: true })
   try {
     const page = await browser.newPage({ viewport: { width: 1100, height: 850 } })
@@ -71,8 +71,10 @@ const open = async (type, origin, input) => {
       window.__startupVisibility = 'visible'
       Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => window.__startupVisibility })
     }, input)
+    const readyRead = expectBanner ? null : page.waitForResponse(response => new URL(response.url()).pathname === '/api/process/startup-status')
     await page.goto(origin)
-    await page.locator('[data-startup-status]').waitFor()
+    if (readyRead) await readyRead
+    if (expectBanner) await page.locator('[data-startup-status]').waitFor()
     return { browser, page, errors }
   } catch (error) { await browser.close(); throw error }
 }
@@ -224,23 +226,24 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       const banner = first.page.locator('[data-startup-status]')
       await banner.getByRole('button', { name: 'Dismiss recovered notice' }).waitFor()
       await banner.getByRole('button', { name: 'Dismiss recovered notice' }).click()
-      await banner.getByRole('heading', { name: 'Recovered startup history dismissed' }).waitFor()
+      await banner.waitFor({ state: 'hidden' })
       assert.equal(fixture.state.historyRecords[0].kind, 'startup_history')
       assert.equal(fixture.state.historyRecords[0].dismissed, true)
       assert.equal(await banner.getByText('Earlier startup failures (history):', { exact: true }).count(), 0)
       const fresh = await browser.newPage()
       await fresh.goto(fixture.origin + '/?notice-settings=1')
       const freshBanner = fresh.locator('[data-startup-status]')
-      await freshBanner.getByRole('heading', { name: 'Recovered startup history dismissed' }).waitFor()
+      await fresh.getByRole('button', { name: 'Show recovered startup history again', exact: true }).waitFor()
+      await freshBanner.waitFor({ state: 'hidden' })
       assert.equal(await fresh.evaluate(() => Object.keys(localStorage).some(key => /startup/i.test(key))), false)
       await fresh.getByRole('button', { name: 'Show recovered startup history again', exact: true }).click()
       await freshBanner.getByText('Earlier startup failures (history):', { exact: true }).waitFor()
       assert.equal(fixture.state.historyRecords[0].dismissed, false)
       await freshBanner.getByRole('button', { name: 'Dismiss recovered notice' }).click()
-      await freshBanner.getByRole('button', { name: 'Show startup history' }).click()
+      await fresh.getByRole('button', { name: 'Show recovered startup history again', exact: true }).click()
       await freshBanner.getByText('Earlier startup failures (history):', { exact: true }).waitFor()
       await freshBanner.getByRole('button', { name: 'Dismiss recovered notice' }).click()
-      await freshBanner.getByRole('heading', { name: 'Recovered startup history dismissed' }).waitFor()
+      await freshBanner.waitFor({ state: 'hidden' })
       fixture.state.startup = controlledStartup({ startup_history_subject: 'c'.repeat(64) })
       await fresh.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
       await freshBanner.getByText('Earlier startup failures (history):', { exact: true }).waitFor()
@@ -271,8 +274,8 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       await banner.getByRole('button', { name: 'Retry startup history sync' }).click()
       await banner.getByRole('button', { name: 'Retry startup history sync' }).waitFor({ state: 'hidden' })
       await banner.getByRole('button', { name: 'Dismiss recovered notice' }).click()
-      await banner.getByRole('heading', { name: 'Recovered startup history dismissed' }).waitFor()
-      const check = banner.getByRole('button', { name: 'Recheck readiness', exact: true })
+      await banner.waitFor({ state: 'hidden' })
+      const check = page.locator('[data-startup-recheck]')
       const accepted = page.waitForResponse(response => new URL(response.url()).pathname === '/api/process/startup-status/recheck')
       await check.click()
       await accepted
@@ -283,9 +286,9 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       assert.deepEqual(fixture.calls.find(call => call.path.endsWith('/recheck')).payload, { expected_startup_id: 'a'.repeat(64) })
       fixture.state.startup = controlledStartup({ recheck: { id: 'check_A', state: 'complete', started_at: 100, completed_at: 101, error: null } })
       await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
-      await banner.getByText('Readiness check complete. Container health updates on its next scheduled health check.', { exact: true }).waitFor()
+      await banner.waitFor({ state: 'hidden' })
       assert.equal(await check.isDisabled(), false)
-      await banner.getByRole('heading', { name: 'Recovered startup history dismissed' }).waitFor()
+      await banner.waitFor({ state: 'hidden' })
       assert.deepEqual(fixture.state.startup.failures, startup().failures)
       fixture.state.recheckStatus = 409
       await check.click()
@@ -307,6 +310,7 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       assert.equal(await banner.getByRole('button', { name: 'Recheck readiness', exact: true }).count(), 0)
       assert.equal(await banner.getByRole('button', { name: 'Dismiss recovered notice' }).count(), 0)
       assert.equal(fixture.requests.includes('/api/preferences/startup-history'), false)
+      assert.equal(await page.locator('[data-startup-recheck]').count(), 0, 'Unsupported backends have no toolbar recheck')
       let holding = true
       await page.route('**/api/process/startup-status', async route => {
         if (holding) {
@@ -329,21 +333,19 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       assert.doesNotMatch(await banner.innerText(), /configured service failed to start/)
       await page.evaluate(() => setupRecovery.auth({ isAuthenticated: false, user: null }))
       await banner.waitFor({ state: 'hidden' })
+      assert.equal(await page.locator('[data-startup-recheck]').count(), 0, 'Signing out hides the shared action immediately')
       assert.deepEqual(errors, [])
     } finally { release?.(); await browser?.close(); await fixture.close() }
   })
 }
 
 for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
-  test(name + ': actual scoped startup controls and dismissed row remain legible in both mobile themes', { timeout: 30000 }, async () => {
+  test(name + ': actual scoped startup controls remain legible in both mobile themes', { timeout: 30000 }, async () => {
     const { browser, page } = await open(type, component.origin, controlledStartup())
     try {
       await update(page, { canRecheck: true, canDismiss: true })
       await page.getByRole('button', { name: 'Dismiss recovered notice' }).waitFor()
       await capture(page, name, 'recovered-controls')
-      await update(page, { historyHidden: true })
-      await page.getByRole('button', { name: 'Show startup history' }).waitFor()
-      await capture(page, name, 'recovered-dismissed')
       assert.equal(await page.locator('html').evaluate(element => getComputedStyle(element).backgroundColor), 'rgba(0, 0, 0, 0)', 'Scoped ancestor rules must not color html')
     } finally { await browser.close() }
   })
@@ -355,9 +357,10 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
     fixture.reset({ startupControls: true, startup: controlledStartup({ phase: 'ready', failures: {}, startup_history_dismissible: false }) })
     let browser
     try {
-      const opened = await open(type, fixture.origin); browser = opened.browser
+      const opened = await open(type, fixture.origin, undefined, { expectBanner: false }); browser = opened.browser
       const banner = opened.page.locator('[data-startup-status]')
-      await banner.getByRole('heading', { name: 'Services ready', exact: true }).waitFor()
+      await opened.page.locator('[data-startup-recheck]').waitFor()
+      assert.equal(await banner.count(), 0, 'A clean successful startup must not leave a banner')
       const before = fixture.requests.filter(path => path === '/api/process/startup-status').length
       fixture.state.startup = controlledStartup({ ...startup(false), phase: 'ready', failures: {}, startup_history_dismissible: false,
         current_readiness: { protocol: 1, fresh: true, checked_at: Date.now() / 1000, state: 'degraded' } })
@@ -378,7 +381,7 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       const { page, errors } = opened
       const banner = page.locator('[data-startup-status]')
       await banner.getByRole('button', { name: 'Dismiss recovered notice' }).click()
-      await banner.getByRole('heading', { name: 'Recovered startup history dismissed' }).waitFor()
+      await banner.waitFor({ state: 'hidden' })
       fixture.state.startup = controlledStartup({ current_readiness: { protocol: 1, state: 'ready', fresh: true, checked_at: Date.now() / 1000 - 27 } })
       await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
       await page.waitForTimeout(250)
@@ -398,8 +401,62 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       assert.equal(held, 1)
       fixture.state.startup = controlledStartup()
       release()
-      await banner.getByRole('heading', { name: 'Recovered startup history dismissed' }).waitFor()
+      await banner.waitFor({ state: 'hidden' })
       assert.deepEqual(errors, [])
     } finally { release?.(); await browser?.close(); await fixture.close() }
+  })
+}
+
+for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
+  test(name + ': startup clears automatically and the hidden-banner toolbar recheck only displays active work or errors', { timeout: 45000 }, async () => {
+    const fixture = await createSetupRecoveryFixture()
+    const ready = extra => controlledStartup({ phase: 'ready', failures: {}, startup_history_dismissible: false, ...extra })
+    fixture.reset({ startupControls: true, startup: ready({ phase: 'stabilizing', terminal: false }) })
+    let browser
+    try {
+      const opened = await open(type, fixture.origin); browser = opened.browser
+      const { page, errors } = opened
+      const banner = page.locator('[data-startup-status]')
+      await banner.getByRole('heading', { name: 'Waiting for service readiness', exact: true }).waitFor()
+      fixture.state.startup = ready()
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+      await banner.waitFor({ state: 'hidden' })
+      const toolbar = page.locator('[data-startup-recheck]')
+      await toolbar.waitFor()
+      assert.equal(await page.getByRole('button', { name: 'Recheck readiness', exact: true }).count(), 1)
+      const accepted = page.waitForResponse(response => new URL(response.url()).pathname === '/api/process/startup-status/recheck')
+      await toolbar.click()
+      await accepted
+      await banner.getByText('Checking current service readiness… No services are started or restarted.', { exact: true }).waitFor()
+      assert.equal(await toolbar.isDisabled(), true)
+      fixture.state.startup = ready({ recheck: { id: 'check_A', state: 'complete', started_at: 100, completed_at: 101, error: null } })
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+      await banner.waitFor({ state: 'hidden' })
+      assert.equal(await toolbar.isEnabled(), true)
+      assert.equal(await page.getByRole('heading', { name: 'Services ready', exact: true }).count(), 0)
+      assert.equal(fixture.calls.filter(call => call.path.endsWith('/recheck')).length, 1)
+      fixture.state.recheckStatus = 409
+      await toolbar.click()
+      await banner.getByRole('alert').waitFor()
+      assert.match(await banner.innerText(), /HTTP 409/)
+      assert.equal(await banner.getByRole('button', { name: 'Dismiss recovered notice' }).count(), 0)
+      fixture.state.recheckStatus = 200
+      fixture.state.startup = ready()
+      await banner.getByRole('button', { name: 'Retry startup status', exact: true }).click()
+      await banner.waitFor({ state: 'hidden' })
+      fixture.state.startupReadStatus = 503
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+      await banner.getByRole('alert').waitFor()
+      assert.match(await banner.innerText(), /HTTP 503/)
+      fixture.state.startupReadStatus = 200
+      fixture.state.startup = ready({ recheck: { state: 'error', error: 'A readiness check failed.' } })
+      await banner.getByRole('button', { name: 'Retry startup status', exact: true }).click()
+      await banner.getByText('The readiness check could not be completed. Review DUMB logs, then retry.', { exact: true }).waitFor()
+      fixture.state.startup = ready({ phase: 'recovery_required', failures: { 'Installation recovery': 'Resolve recovery before normal startup.' } })
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+      await banner.getByRole('heading', { name: 'Installation recovery requires attention' }).waitFor()
+      assert.equal(fixture.calls.some(call => call.method !== 'GET' && call.path !== '/api/process/startup-status/recheck'), false)
+      assert.deepEqual(errors, [])
+    } finally { await browser?.close(); await fixture.close() }
   })
 }

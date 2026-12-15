@@ -1,6 +1,7 @@
 <script setup>
 import { nextTick } from 'vue'
 import SetupStatusPanel from '~/components/SetupStatusPanel.vue'
+import StartupReadinessAction from '~/components/StartupReadinessAction.vue'
 import { useConfigStore } from '~/stores/config.js'
 import { useUiStore } from '~/stores/ui.js'
 import { useGeekMetricsStore } from '~/stores/geekMetrics.js'
@@ -858,7 +859,8 @@ onUnmounted(() => {
           </span>
         </p>
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <StartupReadinessAction />
         <button
           v-if="dashboardUpdatesSupported"
           class="button-small border border-emerald-500/30 hover:start !py-2 !px-3 !gap-1"

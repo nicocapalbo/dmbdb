@@ -36,7 +36,7 @@ const listen = async server => {
   return `http://127.0.0.1:${server.address().port}`
 }
 const fixture = async ({ supported = true, startupControls = false } = {}) => {
-  const state = { supported, startupControls, startup: null, run: setupRun(), calls: [], failure: '', unexpectedMutations: [] }
+  const state = { supported, startupControls, startup: null, recheckStatus: 200, historyRecords: [], historyRevision: 0, run: setupRun(), calls: [], failure: '', unexpectedMutations: [] }
   const services = [{
     process_name: 'Plex', config_key: 'plex', version: '1.0.0',
     config: { enabled: true, process_name: 'Plex' },
@@ -44,22 +44,61 @@ const fixture = async ({ supported = true, startupControls = false } = {}) => {
   const backend = http.createServer(async (request, response) => {
     try {
       const url = new URL(request.url, 'http://fixture.invalid')
-      const path = /^\/(process|auth|config|logs|metrics|health)(?:\/|$)/.test(url.pathname)
+      const path = /^\/(process|auth|config|logs|metrics|health|preferences)(?:\/|$)/.test(url.pathname)
         ? '/api' + url.pathname : url.pathname
-      state.calls.push({ path, method: request.method })
-      for await (const _chunk of request) { /* Drain bodies without retaining credentials. */ }
+      const call = { path, method: request.method }
+      state.calls.push(call)
+      let readinessBody = ''
+      for await (const chunk of request) { if (['/api/process/startup-status/recheck', '/api/preferences/startup-history', '/api/config/'].includes(path)) readinessBody += chunk }
+      // Authentication bodies are drained. Config input is classified below, never retained or logged.
       response.setHeader('content-type', 'application/json')
       const send = (value, status = 200) => {
         response.statusCode = status
         response.end(JSON.stringify(value))
+      }
+      const permittedNonGet = (request.method === 'POST' && ['/api/auth/verify', '/api/config/', '/api/process/startup-status/recheck'].includes(path))
+        || (request.method === 'PATCH' && path === '/api/preferences/startup-history')
+      if (request.method !== 'GET' && !permittedNonGet) {
+        state.unexpectedMutations.push(path)
+        return send({ detail: 'The fixture refuses unrelated API mutations.' }, 409)
       }
       if (path === '/api/auth/status') return send({ enabled: true, has_users: true, mode: 'local' })
       if (path === '/api/auth/verify') return send({ valid: true, username: 'fixture_operator' })
       if (path === '/api/auth/users') return send({ users: [] })
       if (path === '/api/health') return send({ status: 'healthy' })
       if (path === '/api/config/onboarding-status') return send({ needs_onboarding: false, completed: true, onboarding_completed: true })
+      if (path === '/api/config/' && request.method === 'POST') {
+        const payload = JSON.parse(readinessBody || '{}')
+        const only = (value, key) => value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 1 && Object.hasOwn(value, key)
+        const sidebar = payload?.updates?.dumb?.ui?.sidebar
+        const keys = ['show_all_services', 'compact_mode', 'tools_open', 'auto_hide_on_navigation', 'quick_filter', 'service_search', 'service_order', 'saved_views', 'active_saved_view_id', 'service_shortcuts', 'geek_mode']
+        call.presentationOnly = !!(only(payload, 'updates') && only(payload.updates, 'dumb') && only(payload.updates.dumb, 'ui') && only(payload.updates.dumb.ui, 'sidebar')
+          && sidebar && typeof sidebar === 'object' && !Array.isArray(sidebar) && Object.keys(sidebar).every(key => keys.includes(key)))
+        if (!call.presentationOnly) { state.unexpectedMutations.push(path); return send({ detail: 'The fixture rejects non-presentation config writes.' }, 409) }
+        return send({})
+      }
       if (path === '/api/config/') return send({ dumb: { onboarding_completed: true, ui: { sidebar: {}, log_timestamp: {} } }, plex: services[0].config })
-      if (path === '/api/process/capabilities') return send(state.supported ? { api_version: '2.25.0', setup_arrangements: true, ...(state.startupControls ? { startup_lifecycle: true, startup_readiness_recheck: true, startup_readiness_recheck_protocol: 1 } : {}) } : { startup_lifecycle: true })
+      if (path === '/api/process/capabilities') return send(state.supported ? { api_version: '2.25.0', setup_arrangements: true, ...(state.startupControls ? { startup_lifecycle: true, startup_readiness_recheck: true, startup_readiness_recheck_protocol: 1, startup_history_preferences: true, startup_history_preferences_protocol: 1 } : {}) } : { startup_lifecycle: true })
+      if (path === '/api/preferences/startup-history') {
+        const snapshot = () => ({ schema_version: 1, installation_id: 'fixture_installation', principal_scope: 'account', principal_id: 'fixture_principal', server_time: Math.floor(Date.now() / 1000), revision: state.historyRevision, records: state.historyRecords })
+        if (request.method === 'GET') return send(snapshot())
+        if (request.method !== 'PATCH') return send({}, 405)
+        const payload = JSON.parse(readinessBody || '{}')
+        if (payload.expected_installation_id !== 'fixture_installation' || payload.expected_principal_id !== 'fixture_principal') return send({ detail: 'Preference binding changed.' }, 409)
+        for (const update of payload.updates || []) {
+          if (update.kind !== 'startup_history' || update.subject !== state.startup?.startup_history_subject || (update.action === 'dismiss' && state.startup?.startup_history_dismissible !== true)) return send({ detail: 'History changed.' }, 409)
+          state.historyRecords = update.action === 'forget' ? [] : [{ kind: 'startup_history', subject: update.subject, dismissed: update.action === 'dismiss', snoozed_until: 0, seen_at: 0, updated_at: Math.floor(Date.now() / 1000) }]
+        }
+        state.historyRevision++
+        return send(snapshot())
+      }
+      if (path === '/api/process/startup-status/recheck') {
+        if (request.method !== 'POST') return send({}, 405)
+        if (state.recheckStatus !== 200) return send({ detail: 'Startup readiness recheck is unavailable.' }, state.recheckStatus)
+        if (JSON.parse(readinessBody || '{}').expected_startup_id !== state.startup?.startup_id) return send({ detail: 'Startup changed.' }, 409)
+        state.startup = { ...state.startup, startup_history_dismissible: false, recheck: { state: 'running', id: 'check_A', started_at: Date.now() / 1000 } }
+        return send(state.startup)
+      }
       if (path === '/api/process/startup-status') return send(state.startup || { phase: 'ready', terminal: true, expected_services: [], services: {} })
       if (path === '/api/process/processes') return send({ processes: [
         { process_name: 'DUMB API', config_key: 'dumb', version: '2.25.0', config: { enabled: true, onboarding_completed: true } },
@@ -174,7 +213,7 @@ const settledHidden = async page => page.waitForFunction(() => {
 const capture = async (page, browserName, scene) => {
   if (!process.env.DUMB_TEST_SCREENSHOT_DIR) return
   await mkdir(process.env.DUMB_TEST_SCREENSHOT_DIR, { recursive: true })
-  const modes = ['ambient-header', 'settings-reopen', 'restored-collapsed'].includes(scene) ? ['light', 'dark'] : ['light']
+  const modes = (['ambient-header', 'settings-reopen', 'restored-collapsed'].includes(scene) || scene.startsWith('startup-')) ? ['light', 'dark'] : ['light']
   for (const mode of modes) {
     await page.emulateMedia({ colorScheme: mode })
     await page.waitForFunction(expected => document.documentElement.dataset.appearanceMode === expected, mode)
@@ -186,7 +225,7 @@ const capture = async (page, browserName, scene) => {
         await hide.click()
         await page.getByRole('button', { name: 'Show sidebar', exact: true }).waitFor()
       }
-      await page.screenshot({ path: join(process.env.DUMB_TEST_SCREENSHOT_DIR, `${browserName}-checklist-${scene}-${mode}-${width}.png`), fullPage: true, animations: 'disabled' })
+      await page.screenshot({ path: join(process.env.DUMB_TEST_SCREENSHOT_DIR, `${browserName}-${scene.startsWith('startup-') ? scene : 'checklist-' + scene}-${mode}-${width}.png`), fullPage: true, animations: 'disabled' })
       if (closeSidebar) {
         await page.setViewportSize({ width: 1100, height: 900 })
         await page.getByRole('button', { name: 'Show sidebar', exact: true }).click()
@@ -323,7 +362,8 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       app.state.startup = ready(Date.now() / 1000)
       await page.goto(app.origin + '/')
       const banner = page.locator('[data-startup-status]')
-      await banner.getByRole('heading', { name: 'Services ready', exact: true }).waitFor()
+      await page.locator('[data-startup-recheck]').waitFor()
+      assert.equal(await banner.count(), 0, 'A clean successful startup must not leave a banner')
       const before = app.state.calls.filter(call => call.path === '/api/process/startup-status').length
       app.state.startup = { ...ready(Date.now() / 1000), services: { Plex: { state: 'failed', reason: 'Current application readiness failed.' } }, current_readiness: { protocol: 1, state: 'degraded', fresh: true, checked_at: Date.now() / 1000 } }
       await banner.getByRole('heading', { name: 'Current service readiness needs attention' }).waitFor()
@@ -331,12 +371,72 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       assert.match(await banner.innerText(), /Current application readiness failed/)
       app.state.startup = ready(Date.now() / 1000)
       await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
-      await banner.getByRole('heading', { name: 'Services ready', exact: true }).waitFor()
+      await banner.waitFor({ state: 'hidden' })
       app.state.startup = ready(Date.now() / 1000 - 27)
       await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
       await banner.getByRole('heading', { name: 'Current service readiness needs attention' }).waitFor()
       assert.match(await banner.innerText(), /Current readiness has not been verified/)
       assert.equal(await banner.getByRole('button', { name: 'Dismiss recovered notice' }).count(), 0)
+      assertNoMutations(app.state)
+      assert.deepEqual(errors, [])
+    } finally { await browser?.close(); await app.close() }
+  })
+}
+
+for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
+  test(name + ': packaged startup and toolbar recheck return to a banner-free dashboard on success', builtOnly, async () => {
+    const app = await fixture({ startupControls: true })
+    const ready = extra => ({ phase: 'ready', terminal: true, startup_id: 'a'.repeat(64), expected_services: ['Plex'],
+      services: { Plex: { state: 'ready' } }, failures: {}, current_readiness: { protocol: 1, state: 'ready', fresh: true, checked_at: Date.now() / 1000 },
+      recheck: { state: 'idle' }, startup_history_dismissible: false, ...extra })
+    let browser
+    try {
+      const opened = await openBrowser(type, app.origin); browser = opened.browser
+      const { page, errors } = opened
+      app.state.startup = ready({ phase: 'stabilizing', terminal: false })
+      await page.goto(app.origin + '/')
+      const banner = page.locator('[data-startup-status]')
+      await banner.getByRole('heading', { name: 'Waiting for service readiness', exact: true }).waitFor()
+      app.state.startup = ready()
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+      await banner.waitFor({ state: 'hidden' })
+      const toolbar = page.locator('[data-startup-recheck]')
+      await toolbar.waitFor()
+      assert.equal(await page.getByRole('button', { name: 'Recheck readiness', exact: true }).count(), 1)
+      await capture(page, name, 'startup-clean-ready')
+      const accepted = page.waitForResponse(response => new URL(response.url()).pathname === '/api/process/startup-status/recheck')
+      await toolbar.click()
+      await accepted
+      await banner.getByText('Checking current service readiness… No services are started or restarted.', { exact: true }).waitFor()
+      assert.equal(await toolbar.isDisabled(), true)
+      app.state.startup = ready({ recheck: { state: 'complete', id: 'check_A', completed_at: Date.now() / 1000 } })
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+      await banner.waitFor({ state: 'hidden' })
+      assert.equal(await toolbar.isEnabled(), true)
+      assert.equal(await page.getByRole('heading', { name: 'Services ready', exact: true }).count(), 0)
+      assert.equal(app.state.calls.filter(call => call.path === '/api/process/startup-status/recheck').length, 1)
+      app.state.recheckStatus = 409
+      await toolbar.click()
+      await banner.getByRole('alert').waitFor()
+      assert.match(await banner.innerText(), /HTTP 409/)
+      app.state.recheckStatus = 200
+      app.state.startup = ready({ phase: 'degraded', failures: { Plex: 'Earlier startup failure; current service is ready.' }, startup_history_subject: 'b'.repeat(64), startup_history_dismissible: true })
+      await banner.getByRole('button', { name: 'Retry startup status', exact: true }).click()
+      await banner.getByRole('heading', { name: 'Services recovered after startup', exact: true }).waitFor()
+      await banner.getByRole('button', { name: 'Dismiss recovered notice', exact: true }).waitFor()
+      await capture(page, name, 'startup-recovered-with-dismiss')
+      await banner.getByRole('button', { name: 'Dismiss recovered notice', exact: true }).click()
+      await banner.waitFor({ state: 'hidden' })
+      assert.equal(app.state.historyRecords[0].dismissed, true)
+      await capture(page, name, 'startup-dismissed-recovered')
+      await page.goto(app.origin + '/settings#notifications')
+      await page.getByRole('button', { name: 'Show recovered startup history again', exact: true }).click()
+      await banner.getByRole('heading', { name: 'Services recovered after startup', exact: true }).waitFor()
+      assert.equal(app.state.historyRecords[0].dismissed, false)
+      const expectedMutation = call => (call.method === 'POST' && ['/api/process/startup-status/recheck', '/api/auth/verify'].includes(call.path))
+        || (call.method === 'PATCH' && call.path === '/api/preferences/startup-history')
+        || (call.method === 'POST' && call.path === '/api/config/' && call.presentationOnly === true)
+      assert.deepEqual(app.state.calls.filter(call => call.method !== 'GET' && !expectedMutation(call)), [], 'Only readiness, notice, auth verification and verified sidebar-presentation calls are permitted')
       assertNoMutations(app.state)
       assert.deepEqual(errors, [])
     } finally { await browser?.close(); await app.close() }
