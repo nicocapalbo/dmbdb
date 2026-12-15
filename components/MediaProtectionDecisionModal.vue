@@ -13,9 +13,9 @@ const servers = computed(() => props.preflight?.media_servers || [])
 
 <template>
   <div class="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/85 p-3" @click.self="emit('cancel')">
-    <div class="w-full max-w-2xl overflow-hidden rounded-lg border border-amber-500/40 bg-slate-900 shadow-2xl">
+    <div class="w-full max-w-2xl overflow-hidden rounded-lg border border-amber-500/40 bg-slate-900 shadow-2xl" style="background-color: var(--app-surface); color: var(--app-text)">
       <div class="border-b border-slate-700 px-5 py-4">
-        <h2 class="text-lg font-semibold text-amber-100">Media library protection</h2>
+        <h2 class="text-lg font-semibold" style="color: var(--app-text)">Media library protection</h2>
         <p class="mt-1 text-sm text-slate-300">
           This operation affects storage used by {{ summary.serverCount }} protected media server<span v-if="summary.serverCount !== 1">s</span>.
         </p>
@@ -26,22 +26,23 @@ const servers = computed(() => props.preflight?.media_servers || [])
           v-for="entry in servers"
           :key="entry.process_name"
           class="rounded border border-slate-700 bg-slate-800/50 p-3"
+          style="background-color: var(--app-bg-soft); border-color: var(--app-border); color: var(--app-text)"
         >
           <div class="flex items-center justify-between gap-3">
             <span class="font-medium">{{ entry.process_name }}</span>
-            <span class="rounded-full border px-2 py-0.5 text-[11px] uppercase" :class="{
+            <span class="rounded-full border px-2 py-0.5 text-[11px] uppercase" style="color: var(--app-text)" :class="{
               'border-rose-500/50 text-rose-200': entry.activity?.state === 'busy',
               'border-amber-500/50 text-amber-200': entry.activity?.state === 'unknown',
               'border-emerald-500/50 text-emerald-200': ['idle', 'stopped'].includes(entry.activity?.state),
             }">{{ entry.activity?.state || 'unknown' }}</span>
           </div>
-          <p v-if="entry.activity?.active_sessions" class="mt-1 text-xs text-rose-200">
+          <p v-if="entry.activity?.active_sessions" class="mt-1 text-xs" style="color: var(--app-text)">
             {{ entry.activity.active_sessions }} active stream<span v-if="entry.activity.active_sessions !== 1">s</span>
           </p>
           <p v-if="entry.activity?.reason" class="mt-1 text-xs text-slate-400">{{ entry.activity.reason }}</p>
         </div>
 
-        <div v-if="summary.blocked" class="rounded border border-amber-500/40 bg-amber-950/30 p-3 text-xs text-amber-100">
+        <div v-if="summary.blocked" class="rounded border border-amber-500/40 p-3 text-xs" style="background-color: var(--app-bg-soft); color: var(--app-text)">
           Safe automation is deferred because activity is busy or could not be verified. No stream will be interrupted unless you explicitly choose <strong>Stop now</strong>.
         </div>
       </div>

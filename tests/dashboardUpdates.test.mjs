@@ -3,6 +3,9 @@ import assert from 'node:assert/strict'
 
 import {
   createDashboardUpdateRows,
+  dashboardProtectionSummary,
+  dashboardUpdateIdentity,
+  runProtectedDashboardUpdate,
   dashboardInstallableNames,
   formatDashboardUpdateTiming,
   formatDashboardUpdateStatus,
@@ -297,4 +300,123 @@ test('per-service update completion remains isolated by process name', () => {
   assert.equal(serviceUpdateOperationBusy(serviceUpdateOperationFor(operations, 'InfiniDysk')), false)
   assert.equal(serviceUpdateOperationFor(operations, 'InfiniDysk').update_status.install_duration_seconds, 42)
   assert.equal(serviceUpdateOperationFor(operations, 'Pulsarr').operation, 'checking')
+})
+
+const protection = (name = 'Provider A', state = 'idle') => ({
+  process_name: name, action: 'update', protected: true, blocked: state !== 'idle',
+  media_servers: [{ key: 'plex', process_name: 'Plex Main', running: true, activity: { state, active_sessions: state === 'busy' ? 1 : 0 } }],
+})
+
+test('protection gate makes no install request when preflight fails or is unbound', async () => {
+  for (const read of [
+    async () => { throw new Error('offline') },
+    async () => ({ protected: false }),
+    async () => protection('Different target'),
+    async () => protection('Provider A', 'unrecognized'),
+    async () => ({ ...protection('Provider A', 'unknown'), blocked: false }),
+  ]) {
+    let installs = 0
+    await assert.rejects(runProtectedDashboardUpdate({
+      processName: 'Provider A', protectionSupported: true, preflight: read,
+      install: async () => { installs++ }, choose: async () => 'stop_now',
+    }), error => error.code === 'MEDIA_PROTECTION_PREFLIGHT_FAILED')
+    assert.equal(installs, 0)
+  }
+})
+
+test('each protected update requires its own decision and exact override payload', async () => {
+  const choices = ['safe', 'keep_running', 'stop_now']
+  const sent = []
+  for (const choice of choices) {
+    let decisions = 0
+    const result = await runProtectedDashboardUpdate({
+      processName: 'Provider A', protectionSupported: true,
+      preflight: async () => protection(),
+      choose: async () => { decisions++; return choice },
+      install: async override => { sent.push(override); return { status: 'updated' } },
+    })
+    assert.equal(result.status, 'updated')
+    assert.equal(decisions, 1)
+  }
+  assert.deepEqual(sent, choices)
+})
+
+test('decline, stale target and backend recovery hold never dispatch', async () => {
+  for (const mode of ['decline', 'stale', 'hold']) {
+    let current = true
+    let installs = 0
+    const result = await runProtectedDashboardUpdate({
+      processName: 'Provider A', protectionSupported: true,
+      preflight: async () => mode === 'hold'
+        ? { process_name: 'Provider A', action: 'update', protected: false, blocked: true, migration_blocked: true, media_servers: [] }
+        : protection(),
+      choose: async () => { if (mode === 'stale') current = false; return mode === 'decline' ? null : 'stop_now' },
+      isCurrent: () => current,
+      install: async () => { installs++; return { status: 'updated' } },
+    })
+    assert.equal(installs, 0)
+    assert.ok(['deferred', 'blocked'].includes(result.status))
+  }
+})
+
+test('late protection response cannot reuse the earlier override', async () => {
+  const sent = []
+  let decisions = 0
+  let snapshot = protection()
+  const result = await runProtectedDashboardUpdate({
+    processName: 'Provider A', protectionSupported: true,
+    preflight: async () => snapshot,
+    choose: async value => { decisions++; assert.equal(value.blocked, decisions > 1); return decisions === 1 ? 'safe' : null },
+    install: async override => {
+      sent.push(override); snapshot = protection('Provider A', 'busy')
+      return { status: 'protection_required', media_protection: snapshot }
+    },
+  })
+  assert.deepEqual(sent, ['safe'])
+  assert.equal(decisions, 2)
+  assert.equal(result.status, 'deferred')
+})
+
+test('a changed activity snapshot after a choice requires another review before dispatch', async () => {
+  let reads = 0
+  let decisions = 0
+  let installs = 0
+  const result = await runProtectedDashboardUpdate({
+    processName: 'Provider A', protectionSupported: true,
+    preflight: async () => ++reads === 1 ? protection() : protection('Provider A', 'unknown'),
+    choose: async () => ++decisions === 1 ? 'safe' : null,
+    install: async () => { installs++; return { status: 'updated' } },
+  })
+  assert.equal(installs, 0)
+  assert.equal(decisions, 2)
+  assert.equal(result.status, 'deferred')
+})
+
+test('legacy backend can proceed without invented protection endpoints, but blocked remains blocked', async () => {
+  let sent
+  const result = await runProtectedDashboardUpdate({
+    processName: 'Old service', protectionSupported: false,
+    preflight: async () => assert.fail('No unsupported endpoint'),
+    choose: async () => assert.fail('No fabricated decision'),
+    install: async override => { sent = override; return { status: 'blocked', message: 'Review source' } },
+  })
+  assert.equal(sent, null)
+  assert.equal(result.status, 'blocked')
+})
+
+test('protection summary and target identity retain real instance/version boundaries', () => {
+  assert.match(dashboardProtectionSummary(protection('Provider A', 'busy')), /Plex|1 busy/)
+  const a = createDashboardUpdateRows([{ process_name: 'Sonarr Series', config_key: 'sonarr', config: { enabled: true, branch: 'main' }, supports_manual_update: true, update_status: { status: 'update_available', available_version: '1.2' } }])[0]
+  assert.notEqual(dashboardUpdateIdentity(a), dashboardUpdateIdentity({ ...a, update_status: { ...a.update_status, available_version: '1.3' } }))
+  assert.notEqual(dashboardUpdateIdentity(a), dashboardUpdateIdentity({ ...a, process_name: 'Sonarr UHD' }))
+})
+
+test('a deferred target is not inherited by a changed source when the backend omits its version', () => {
+  const service = { process_name: 'Provider A', config_key: 'decypharr', config: { enabled: true, branch: 'main' }, supports_manual_update: true, update_status: { status: 'update_available', available_version: '2.0' } }
+  const previous = mergeDashboardUpdateResult(createDashboardUpdateRows([service]), 'Provider A', { status: 'protection_required', available_version: '2.0' }, 'deferred')
+  const unchanged = reconcileDashboardUpdateRows([{ ...service, update_status: { status: 'protection_required' } }], previous)
+  assert.equal(unchanged[0].update_status.available_version, '2.0')
+  const changed = reconcileDashboardUpdateRows([{ ...service, config: { ...service.config, branch: 'custom' }, update_status: { status: 'protection_required' } }], previous)
+  assert.equal(changed[0].update_status.available_version, undefined)
+  assert.deepEqual(dashboardInstallableNames(changed), [])
 })
