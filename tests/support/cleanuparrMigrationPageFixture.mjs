@@ -1,0 +1,176 @@
+import assert from 'node:assert/strict'
+import http from 'node:http'
+import { once } from 'node:events'
+import { spawn } from 'node:child_process'
+import { setTimeout as delay } from 'node:timers/promises'
+import { fileURLToPath } from 'node:url'
+
+const root = fileURLToPath(new URL('../../', import.meta.url))
+const listen = async server => { server.listen(0, '127.0.0.1'); await once(server, 'listening'); return 'http://127.0.0.1:' + server.address().port }
+const close = server => new Promise(resolve => { if (!server?.listening) return resolve(); server.close(resolve); server.closeAllConnections() })
+const sourceKeys = ['InfiniDysk', 'Debrid']
+const sourceSubject = key => (key === 'InfiniDysk' ? 'a' : 'b').repeat(64)
+const sources = sourceKeys.map(instance => ({ instance, process_name: 'NeutArr ' + instance, enabled: true,
+  core_services: [instance === 'InfiniDysk' ? 'infinidysk' : 'decypharr'], arr_instance_name: instance, notice_subject: sourceSubject(instance) }))
+const sourceProcess = row => ({ process_name: row.process_name, config_key: 'neutarr', version: '1.12.0',
+  config: { enabled: true, process_name: row.process_name, port: row.instance === 'InfiniDysk' ? 9705 : 9706,
+    core_service: row.core_services[0], arr_instance_name: row.instance } })
+
+export async function createCleanuparrMigrationPageFixture() {
+  const state = { calls: [], unexpected: [], records: { a: [], b: [] }, revisions: { a: 0, b: 0 }, time: Math.floor(Date.now() / 1000),
+    jobs: {}, targets: {}, preparePosts: 0, pollReads: 0, autoComplete: true, failPreferences: false }
+  const actorOf = (request, url) => (url.searchParams.get('token') || String(request.headers.authorization || '')).includes('fixture-b') ? 'b' : 'a'
+  const snapshot = (actor, records = state.records[actor]) => ({ schema_version: 1, installation_id: 'migration_fixture_installation', principal_scope: 'account', principal_id: 'migration_principal_' + actor,
+    server_time: state.time, revision: state.revisions[actor], records: structuredClone(records) })
+  const backend = http.createServer(async (request, response) => {
+    response.setHeader('content-type', 'application/json')
+    const send = (value, status = 200) => { response.statusCode = status; response.end(JSON.stringify(value)) }
+    try {
+      const url = new URL(request.url, 'http://fixture.invalid')
+      const path = url.pathname.startsWith('/api/') ? url.pathname.slice(4) : url.pathname
+      const actor = actorOf(request, url)
+      let raw = ''; for await (const chunk of request) raw += chunk
+      const body = raw ? JSON.parse(raw) : {}
+      const call = { path, method: request.method }
+      state.calls.push(call)
+      if (path === '/auth/status') return send({ enabled: true, has_users: true, mode: 'local' })
+      if (path === '/auth/verify') return send({ valid: true, username: 'fixture_operator_' + actor })
+      if (path === '/auth/users') return send({ users: [] })
+      if (path === '/health') return send({ status: 'healthy' })
+      if (path === '/config/onboarding-status') return send({ needs_onboarding: false, completed: true, onboarding_completed: true })
+      if (path === '/process/capabilities') return send({ api_version: '2.28.0', neutarr_cleanuparr_migration: true,
+        neutarr_cleanuparr_migration_protocol: 1, cleanuparr_managed_service: true, cleanuparr_native_credentials: true,
+        cleanuparr_transition_options: true, cleanuparr_transition_options_protocol: 2, cleanuparr_transition_auto_target: true,
+        cleanuparr_transition_preferences: true, cleanuparr_transition_preferences_protocol: 1, notice_preferences: true, notice_preferences_protocol: 1 })
+      if (path === '/preferences/notices') {
+        if (request.method !== 'GET') { state.unexpected.push(path); return send({}, 409) }
+        return send(snapshot(actor, []))
+      }
+      if (path === '/preferences/cleanuparr-migration') {
+        if (state.failPreferences) return send({ detail: 'Fixture preference service is unavailable.' }, 503)
+        if (request.method === 'GET') return send(snapshot(actor))
+        if (request.method !== 'PATCH') return send({}, 405)
+        if (body.expected_installation_id !== 'migration_fixture_installation' || body.expected_principal_id !== 'migration_principal_' + actor) return send({ detail: 'Preference account changed.' }, 409)
+        call.actor = actor; call.updates = structuredClone(body.updates)
+        for (const update of body.updates || []) {
+          if (update.kind !== 'cleanuparr_migration' || !sources.some(row => row.notice_subject === update.subject)) return send({ detail: 'Unknown source preference.' }, 422)
+          const previous = state.records[actor].find(row => row.subject === update.subject)
+          state.records[actor] = state.records[actor].filter(row => row.subject !== update.subject)
+          if (update.action === 'forget') continue
+          state.records[actor].push({ kind: update.kind, subject: update.subject, dismissed: update.action === 'dismiss',
+            snoozed_until: update.action === 'snooze' ? state.time + update.duration_seconds : 0, seen_at: previous?.seen_at || 0, updated_at: state.time })
+        }
+        state.revisions[actor]++
+        return send(snapshot(actor))
+      }
+      if (path === '/config/' && request.method === 'GET') return send({ dumb: { onboarding_completed: true, ui: { sidebar: {}, log_timestamp: {} } },
+        neutarr: { instances: Object.fromEntries(sources.map(row => [row.instance, sourceProcess(row).config])) }, cleanuparr: { instances: state.targets } })
+      if (path === '/config/' && request.method === 'POST') {
+        const sidebar = body.updates?.dumb?.ui?.sidebar
+        if (!sidebar || Object.keys(body.updates || {}).join() !== 'dumb') { state.unexpected.push(path); return send({}, 409) }
+        return send({})
+      }
+      if (path === '/config/schema' || path === '/config/process-config/schema') return send({ type: 'object', properties: {} })
+      if (path === '/config/service-config') {
+        if (body.updates) state.unexpected.push(path)
+        return send({ config: {}, config_format: 'json' })
+      }
+      if (path === '/config/service-ui') return send({ enabled: true, services: [] })
+      if (path === '/config/service-ui-map') return send({ neutarr_infinidysk: 'neutarr', neutarr_debrid: 'neutarr', cleanuparr_infinidysk: 'cleanuparr' })
+      const processes = () => [{ process_name: 'DUMB API', config_key: 'dumb', version: '2.28.0', config: { enabled: true, onboarding_completed: true } },
+        ...sources.map(sourceProcess), ...Object.entries(state.targets).map(([instance, config]) => ({ process_name: config.process_name, config_key: 'cleanuparr', instance_name: instance, config }))]
+      if (path === '/process/processes') return send({ processes: processes() })
+      if (path === '/process/') return send(processes().find(row => row.process_name === url.searchParams.get('process_name')) || {})
+      if (path === '/process/service-status') return send({ process_name: url.searchParams.get('process_name'), status: 'running', healthy: true, health_status: 'healthy' })
+      if (path === '/process/startup-status') return send({ phase: 'ready', terminal: true, expected_services: [], services: {} })
+      if (path === '/process/core-services') return send({ core_services: [] })
+      if (path === '/process/optional-services') return send({ optional_services: [] })
+      if (path === '/process/cleanuparr-native-credentials') {
+        const instance = url.searchParams.get('instance')
+        if (!Object.hasOwn(state.targets, instance)) return send({}, 404)
+        return send({ instance, username: 'dumb-fixture', password: 'native-fixture-password' })
+      }
+      if (path === '/process/cleanuparr-transition/options') {
+        const requested = url.searchParams.get('source_instance')
+        const requestedProcess = url.searchParams.get('source_process_name')
+        const source = sources.find(row => requested ? row.instance === requested : requestedProcess ? row.process_name === requestedProcess : false) || sources[0]
+        if (requestedProcess && source.process_name !== requestedProcess) return send({ detail: 'Exact service identity changed.' }, 409)
+        call.source_instance = requested; call.source_process_name = requestedProcess
+        return send({ protocol_version: 2, auto_create_target: true, sources, source_instance: source.instance,
+          suggested_target: { instance: source.instance, process_name: 'Cleanuparr ' + source.instance, exists: Object.hasOwn(state.targets, source.instance), would_create: !Object.hasOwn(state.targets, source.instance),
+            owned_preparation: Object.values(state.jobs).some(job => job.target_instance === source.instance), collision: Object.hasOwn(state.targets, source.instance) && !Object.values(state.jobs).some(job => job.target_instance === source.instance), core_services: source.core_services, arr_instance_name: source.arr_instance_name, target_mode: 'create' },
+          existing_targets: Object.entries(state.targets).map(([instance, config]) => ({ instance, process_name: config.process_name })) })
+      }
+      if (path === '/process/cleanuparr-transition/status') {
+        const id = url.searchParams.get('prepared_id')
+        const source = url.searchParams.get('source_instance')
+        const job = id ? state.jobs[id] : Object.values(state.jobs).find(row => row.source_instance === source)
+        if (!job) return send({ protocol_version: 1, status: 'not_started', source_instance: source })
+        if (job.status === 'preparing') {
+          state.pollReads++
+          if (state.autoComplete && state.pollReads >= 3) { job.status = 'prepared'; job.phase = 'prepared'; job.progress = { message: 'Replacement native API and selected connections verified.' } }
+          else { job.phase = state.pollReads >= 2 ? 'native_api' : 'installer'; job.progress = { message: state.pollReads >= 2 ? 'Checking native API and connections.' : 'Installing the replacement runtime.' } }
+        }
+        return send(job)
+      }
+      if (path.startsWith('/process/cleanuparr-transition/')) {
+        const operation = path.split('/').at(-1)
+        if (request.method !== 'POST') return send({}, 405)
+        call.operation = operation; call.payload = structuredClone(body)
+        const source = sources.find(row => row.instance === body.source_instance)
+        if (operation === 'preview') {
+          if (!source) return send({ detail: 'Unknown exact source.' }, 422)
+          const target = body.target_instance || source.instance
+          return send({ protocol_version: 1, status: 'preview', source_instance: source.instance, target_instance: target, source_fingerprint: 'source-' + source.instance, target_fingerprint: 'target-' + target,
+            target_process_name: 'Cleanuparr ' + target, source_preserved: true, warnings: [], checks: [], target_creation: { would_create: !Object.hasOwn(state.targets, target), target_mode: body.target_mode },
+            mappings: [{ source_app: 'sonarr', source_name: source.instance, target_app: 'sonarr', enabled: true, source_policy: { missing_count: 2, upgrade_count: 1, sleep_seconds: 900 }, proposed_policy: { active_download_limit: 10, min_cycle_days: 2, use_cutoff: true, monitored_only: true }, unmapped_settings: ['Independent search intervals require review'] }] })
+        }
+        if (operation === 'prepare') {
+          if (!source || body.source_fingerprint !== 'source-' + source.instance || body.target_fingerprint !== 'target-' + body.target_instance) return send({ detail: 'Preview fingerprint changed.' }, 409)
+          const id = 'prepared-' + source.instance
+          if (state.jobs[id]?.status === 'preparing') return send(state.jobs[id])
+          state.preparePosts++
+          const target = body.target_instance || source.instance
+          state.targets[target] = { process_name: 'Cleanuparr ' + target, instance_name: 'stale embedded legacy name', enabled: true, core_service: source.core_services[0], arr_instance_name: source.arr_instance_name, port: 11011 }
+          state.jobs[id] = { protocol_version: 1, prepared_id: id, status: 'preparing', phase: 'queued', source_instance: source.instance, target_instance: target, target_process_name: 'Cleanuparr ' + target,
+            source_fingerprint: body.source_fingerprint, target_fingerprint: body.target_fingerprint, source_preserved: true, target_creation: { would_create: true }, progress: { message: 'Replacement preparation queued.' }, warnings: [], checks: [] }
+          return send(state.jobs[id])
+        }
+        const job = state.jobs[body.prepared_id]
+        if (!job) return send({ detail: 'Unknown saved job.' }, 404)
+        if (job.status === 'preparing') return send({ detail: 'Preparation is still active.' }, 409)
+        if (operation === 'cutover') { if (!body.confirm_policy_review) return send({}, 422); job.status = 'cutover_complete' }
+        else if (operation === 'rollback') job.status = 'rolled_back'
+        else return send({}, 404)
+        return send(job)
+      }
+      if (request.method !== 'GET') { state.unexpected.push(path); return send({ detail: 'Unrelated fixture mutation refused.' }, 409) }
+      return send(path.includes('/logs') ? { logs: [] } : {})
+    } catch { return send({ detail: 'Invalid fixture request.' }, 500) }
+  })
+  backend.on('upgrade', (_request, socket) => socket.destroy())
+  let child
+  try {
+    const backendOrigin = await listen(backend)
+    const reservation = http.createServer(); const origin = await listen(reservation); await close(reservation)
+    let output = ''
+    child = spawn(process.execPath, ['.output/server/index.mjs'], { cwd: root,
+      env: { PATH: process.env.PATH, NODE_ENV: 'production', NITRO_HOST: '127.0.0.1', NITRO_PORT: new URL(origin).port, DUMB_API_URL: backendOrigin, DMB_API_URL: backendOrigin, DUMB_TRAEFIK_URL: backendOrigin }, stdio: ['ignore', 'pipe', 'pipe'] })
+    for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { output = (output + chunk).slice(-4000) })
+    let ready = false
+    for (let attempt = 0; attempt < 120; attempt++) {
+      if (child.exitCode !== null) throw new Error('Built frontend exited: ' + output)
+      try { if ((await fetch(origin + '/api/health', { signal: AbortSignal.timeout(500) })).ok) { ready = true; break } } catch {}
+      await delay(100)
+    }
+    assert.equal(ready, true, 'Built frontend must start: ' + output)
+    return { state, origin, subject: sourceSubject, snapshot,
+      close: async () => {
+        if (child?.exitCode === null && child.signalCode === null) { const ended = once(child, 'exit'); child.kill('SIGTERM'); const timer = setTimeout(() => child.kill('SIGKILL'), 4000); try { await ended } finally { clearTimeout(timer) } }
+        await close(backend)
+      } }
+  } catch (error) {
+    if (child?.exitCode === null && child.signalCode === null) { child.kill('SIGKILL'); await once(child, 'exit') }
+    await close(backend); throw error
+  }
+}

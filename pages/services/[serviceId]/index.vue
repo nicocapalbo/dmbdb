@@ -167,6 +167,7 @@ const updateError = ref('')
 // panel or navigating between service pages must not orphan progress and results.
 const serviceUpdateOperations = useState('serviceUpdateOperations', () => ({}))
 const backendCapabilities = ref(null)
+const cleanuparrTransitionPanel = ref(null)
 const runtimeApiLogLevelSupported = ref(false)
 const runtimeApiLogLevel = ref(null)
 const runtimeApiLogLevelLoading = ref(false)
@@ -5701,6 +5702,15 @@ const serviceToolGroups = computed(() => [
     label: 'Data',
     items: [
       {
+        id: 'cleanuparr-migration',
+        icon: 'swap_horiz',
+        label: 'Migration to Cleanuparr',
+        description: 'Review the optional replacement or open its saved migration and recovery controls.',
+        visible: currentServiceConfigKey.value === 'neutarr' && cleanuparrTransitionSupported(backendCapabilities.value),
+        status: cleanuparrTransitionPanel.value?.status || '',
+        onSelect: () => { void nextTick(() => cleanuparrTransitionPanel.value?.open()) },
+      },
+      {
         id: 'database-migration',
         icon: 'database',
         label: 'Database Migration',
@@ -5834,6 +5844,7 @@ watch(
     serviceToolGroups.value, showRcloneOptimizer.value],
   ([utility, processName, currentName, isLoading]) => {
     if (isLoading || !processName || processName !== currentName) return
+    if (utility === 'cleanuparr-migration' && !backendCapabilities.value) return
     const key = `${processName}:${typeof utility === 'string' ? utility : ''}`
     if (key === openedUtilityQuery) return
     const groups = [...serviceToolGroups.value, { items: [{ id: 'rclone-optimizer', visible: showRcloneOptimizer.value, onSelect: openRcloneOptimizer }] }]
@@ -5850,7 +5861,7 @@ watch(
 )
 
 const serviceToolsNeedAttention = computed(() => (
-  updateOperationBusy.value || hasActivePostgresMigration.value || Boolean(postgresMigrationRecovery.value)
+  cleanuparrTransitionPanel.value?.needsAttention || updateOperationBusy.value || hasActivePostgresMigration.value || Boolean(postgresMigrationRecovery.value)
   || (isNzbDavService.value && (infinidyskV2NeedsAttention(infinidyskV2State.value.majorJob) || infinidyskV2NoticeVisible(infinidyskV2State.value.postgresJob)))
 ))
 
@@ -6361,8 +6372,7 @@ onMounted(async () => {
 
     <div v-else class="h-full flex flex-col">
       <SetupStatusPanel :service-key="currentServiceConfigKey" :process-name="currentServiceName" />
-      <CleanuparrNativeCredentials v-if="currentServiceConfigKey === 'cleanuparr' && backendCapabilities?.cleanuparr_native_credentials === true" :key="currentServiceName" :instance-name="service?.config?.instance_name || service?.instance_name || ''" />
-      <CleanuparrTransitionPanel v-if="currentServiceConfigKey === 'neutarr' && cleanuparrTransitionSupported(backendCapabilities)" :key="currentServiceName" :source-instance="service?.config?.instance_name || service?.instance_name || ''" />
+      <CleanuparrNativeCredentials v-if="currentServiceConfigKey === 'cleanuparr' && backendCapabilities?.cleanuparr_native_credentials === true" :key="currentServiceName" :instance-name="service?.instance_name || service?.config?.instance_name || ''" />
       <p v-if="utilityNavigationNotice" role="status" class="mx-4 my-2 rounded border border-amber-500/40 p-3 text-sm" data-testid="service-utility-notice">{{ utilityNavigationNotice }}</p>
       <ArrPostgresMigrationPanel
         :open="arrPostgresMigrationPanelOpen"
@@ -6577,6 +6587,8 @@ onMounted(async () => {
           :current-tab="selectedTab"
         />
       </div>
+
+      <CleanuparrTransitionPanel ref="cleanuparrTransitionPanel" v-if="currentServiceConfigKey === 'neutarr' && cleanuparrTransitionSupported(backendCapabilities)" :key="currentServiceName" :source-instance="service?.instance_name || service?.config?.instance_name || ''" :process-name="currentServiceName" :capabilities="backendCapabilities" />
 
       <div
         v-if="isMediaStormService && mediaStormInitialAdminPasswordSupported && (mediaStormInitialAdminPasswordAvailable || mediaStormInitialAdminPasswordError)"

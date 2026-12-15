@@ -15,6 +15,10 @@ export const processRepository = () => ({
     const { data } = await axios.get('/api/process/cleanuparr-native-credentials', { params: { instance }, headers: { 'Cache-Control': 'no-store' }, timeout: 15000 })
     return data
   },
+  async getCleanuparrTransitionOptions(sourceInstance = null, sourceProcessName = null) {
+    const { data } = await axios.get('/api/process/cleanuparr-transition/options', { params: { ...(sourceInstance ? { source_instance: sourceInstance } : {}), ...(sourceProcessName ? { source_process_name: sourceProcessName } : {}) }, timeout: 15000 })
+    return data
+  },
   async cleanuparrTransition(operation, payload) {
     if (!['preview', 'prepare', 'cutover', 'rollback'].includes(operation)) throw new Error('Unknown Cleanuparr transition operation')
     const { data } = await axios.post('/api/process/cleanuparr-transition/' + operation, payload, { timeout: 180000 })

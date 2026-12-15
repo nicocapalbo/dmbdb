@@ -1,11 +1,44 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { onboardingAutomation, filterOnboardingAutomation, cleanuparrTransitionSupported } from '../helper/cleanuparr.js'
+import { onboardingAutomation, filterOnboardingAutomation, cleanuparrTransitionSupported, normalizeCleanuparrTransitionOptions, resolveCleanuparrTransitionSource, legacyNeutarrTransitionSources, cleanuparrTransitionNeedsAttention, cleanuparrPreparationRetryPayload } from '../helper/cleanuparr.js'
+import { normalizeCleanuparrMigrationPreferences } from '../helper/cleanuparrMigrationPreferences.js'
+import { normalizeNoticePreferences } from '../helper/noticePreferences.js'
 import { postgresMigrationSupported } from '../helper/backendCapabilities.js'
 import { parseCleanuparrLogs } from '../helper/cleanuparrLogsParser.js'
 import { injectCleanuparrDocument, prepareCleanuparrRequest } from '../server/utils/cleanuparrEmbedded.js'
 
 const catalog = [{ key: 'sonarr' }, { key: 'neutarr' }, { key: 'cleanuparr' }]
+test('migration choices resolve exact service identity without instance_name or display-name guesses', () => {
+  const sources = [{ instance: 'InfiniDysk', process_name: 'Nightly backlog', notice_subject: 'a'.repeat(64) }, { instance: 'Debrid', process_name: 'NeutArr Debrid', notice_subject: 'b'.repeat(64) }]
+  const options = normalizeCleanuparrTransitionOptions({ protocol_version: 2, auto_create_target: true, sources, existing_targets: [] })
+  assert.equal(resolveCleanuparrTransitionSource(options.sources, { processName: 'Nightly backlog' }), 'InfiniDysk')
+  assert.equal(resolveCleanuparrTransitionSource(options.sources, { processName: 'NeutArr InfiniDysk' }), '')
+  assert.equal(resolveCleanuparrTransitionSource(options.sources, { processName: 'Nightly backlog', sourceInstance: 'Debrid' }), '')
+  assert.deepEqual(legacyNeutarrTransitionSources({ neutarr: { instances: { InfiniDysk: { process_name: 'Nightly backlog', enabled: true } } } }).map(row => row.instance), ['InfiniDysk'])
+  assert.throws(() => normalizeCleanuparrTransitionOptions({ protocol_version: 2, auto_create_target: true, sources: [sources[0], sources[0]], existing_targets: [] }), /ambiguous/)
+})
+test('migration dismissal uses its own protocol and never contaminates global notice records', () => {
+  const snapshot = { schema_version: 1, installation_id: 'fixture', principal_scope: 'account', principal_id: 'operator', server_time: 100, revision: 1,
+    records: [{ kind: 'cleanuparr_migration', subject: 'a'.repeat(64), dismissed: true, snoozed_until: 0, seen_at: 0, updated_at: 100 }] }
+  assert.equal(normalizeCleanuparrMigrationPreferences(snapshot).records.length, 1)
+  assert.throws(() => normalizeNoticePreferences(snapshot), /Unsupported/)
+  assert.throws(() => normalizeCleanuparrMigrationPreferences({ ...snapshot, records: [{ ...snapshot.records[0], subject: 'display-name-guess' }] }), /identity/)
+})
+test('safe paused preparation can be hidden while active or uncertain recovery retains a compact alert', () => {
+  assert.equal(cleanuparrTransitionNeedsAttention({ status: 'prepared', prepared_id: 'saved' }), false)
+  assert.equal(cleanuparrTransitionNeedsAttention({ status: 'cutover_complete', prepared_id: 'saved' }), false)
+  assert.equal(cleanuparrTransitionNeedsAttention({ status: 'cutting_over', prepared_id: 'saved' }), true)
+  assert.equal(cleanuparrTransitionNeedsAttention({ status: 'prepared', recovery_required: true }), true)
+  assert.equal(cleanuparrTransitionNeedsAttention(null, true), true)
+})
+test('preparation retry accepts only the exact server-proved source and owned replacement payload', () => {
+  const payload = { source_instance: 'InfiniDysk', target_instance: 'InfiniDysk', target_mode: 'create', source_fingerprint: 'source-proof', target_fingerprint: 'owned-target-proof' }
+  const failed = { status: 'prepare_failed', target_instance: 'InfiniDysk', can_retry: true, retryable: true, retry_payload: payload }
+  assert.deepEqual(cleanuparrPreparationRetryPayload(failed, 'InfiniDysk'), payload)
+  assert.equal(cleanuparrPreparationRetryPayload(failed, 'Debrid'), null)
+  assert.equal(cleanuparrPreparationRetryPayload({ ...failed, can_retry: false }, 'InfiniDysk'), null)
+  assert.equal(cleanuparrPreparationRetryPayload({ ...failed, retry_payload: { ...payload, unrelated_choice: true } }, 'InfiniDysk'), null)
+})
 test('replacement onboarding requires capability and catalog while legacy backends keep their original contract', () => {
   assert.deepEqual(onboardingAutomation({}, catalog), { key: 'neutarr', label: 'NeutArr', flag: 'use_neutarr' })
   assert.deepEqual(onboardingAutomation({ cleanuparr_managed_service: true }, catalog), { key: 'cleanuparr', label: 'Cleanuparr', flag: 'use_cleanuparr' })

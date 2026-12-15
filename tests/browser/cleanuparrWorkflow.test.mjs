@@ -10,6 +10,7 @@ let bundle
 async function panelFixture() {
   bundle ||= await buildVueComponentHarness(`
     import { createApp, h, ref } from 'vue'
+    import { createPinia } from 'pinia'
     import Transition from '~/components/CleanuparrTransitionPanel.vue'
     import Database from '~/components/ArrPostgresMigrationPanel.vue'
     import NativeCredentials from '~/components/CleanuparrNativeCredentials.vue'
@@ -20,16 +21,19 @@ async function panelFixture() {
     window.changeNativeInstance = value => { nativeInstance.value = value }
     const app = createApp({render: () => input.kind === 'credentials' ? h(NativeCredentials, {instanceName:nativeInstance.value}) : input.kind === 'database'
       ? h(Database, {open:true,processName:'Cleanuparr Automation',serviceKey:'cleanuparr'})
-      : h(Transition, {sourceInstance:'Automation'})})
-    app.mount('#app')
+      : h(Transition, {sourceInstance:'Automation',processName:'NeutArr Automation',capabilities:input.capabilities||{cleanuparr_transition_options:true,cleanuparr_transition_options_protocol:2,cleanuparr_transition_auto_target:true}})})
+    app.use(createPinia());app.mount('#app')
     addEventListener('pagehide', () => app.unmount(), {once:true})
   `, { modules: {
-    '~/services/useService.js': `export default () => ({processService:{
+    '~/stores/auth.js': `export const useAuthStore=()=>({isAuthEnabled:false,isAuthenticated:false})`,
+    '~/services/useService.js': `export default () => ({configService:{getConfig:async()=>({neutarr:{instances:{Automation:{process_name:'NeutArr Automation',enabled:true}}}})},processService:{
+      getCapabilities: async()=>({}),
+      getCleanuparrTransitionOptions: async source => ({protocol_version:2,auto_create_target:true,sources:[{instance:'Automation',process_name:'NeutArr Automation',notice_subject:'a'.repeat(64),enabled:true,core_services:['infinidysk']}],source_instance:source||'Automation',suggested_target:{instance:source||'Automation',would_create:true,collision:false},existing_targets:[]}),
       cleanuparrTransition: async (operation,payload) => {
         window.calls.push({operation,payload:structuredClone(payload)})
         await new Promise(resolve => setTimeout(resolve, 100))
-        if (operation === 'preview') return {protocol_version:1,status:'preview',source_fingerprint:'source-sha',source_preserved:true,warnings:['Custom schedules require review'],mappings:[{source_app:'sonarr',source_name:'Shows',target_app:'sonarr',enabled:true,source_policy:{missing_count:2,upgrade_count:1,sleep_seconds:900},proposed_policy:{active_download_limit:10,min_cycle_days:2,use_cutoff:true,monitored_only:true},unmapped_settings:['Independent search intervals']}]}
-        if (operation === 'prepare') return window.savedTransition = {protocol_version:1,status:'prepared',source_fingerprint:'source-sha',prepared_id:'transition-fixture',source_preserved:true,target_process_name:'Cleanuparr Replacement'}
+        if (operation === 'preview') return {protocol_version:1,status:'preview',target_fingerprint:'target-sha',target_creation:{would_create:true},source_fingerprint:'source-sha',source_preserved:true,warnings:['Custom schedules require review'],mappings:[{source_app:'sonarr',source_name:'Shows',target_app:'sonarr',enabled:true,source_policy:{missing_count:2,upgrade_count:1,sleep_seconds:900},proposed_policy:{active_download_limit:10,min_cycle_days:2,use_cutoff:true,monitored_only:true},unmapped_settings:['Independent search intervals']}]}
+        if (operation === 'prepare') return window.savedTransition = {protocol_version:1,status:'prepared',source_fingerprint:'source-sha',prepared_id:'transition-fixture',source_preserved:true,target_instance:payload.target_instance,target_process_name:'Cleanuparr '+payload.target_instance}
         return {protocol_version:1,status:operation === 'cutover' ? 'cutover_complete':'rolled_back',source_fingerprint:'source-sha',prepared_id:'transition-fixture',source_preserved:true}
       },
       getCleanuparrTransition: async () => window.savedTransition || {protocol_version:1,status:'not_started'},
@@ -95,11 +99,11 @@ for (const [name,type] of [['chromium',chromium],['firefox',firefox]]) {
       assert.equal(await page.getByText('Minimum search cycle: 2 days',{exact:true}).count(),1)
       assert.equal(await page.getByText('Cycle interval: 900 seconds',{exact:true}).count(),1)
       assert.equal(await page.getByRole('button',{name:'Switch to Cleanuparr',exact:true}).count(),0)
-      await page.getByRole('button',{name:'Prepare paused Cleanuparr instance',exact:true}).click()
+      await page.getByRole('button',{name:'Create and prepare paused Cleanuparr',exact:true}).click()
       await page.getByText('Migration status:',{exact:false}).filter({hasText:'prepared'}).waitFor()
       const switchButton=page.getByRole('button',{name:'Switch to Cleanuparr',exact:true})
       assert.equal(await switchButton.isDisabled(),true)
-      assert.equal(await page.getByRole('link',{name:'Open prepared Cleanuparr in a new tab'}).getAttribute('href'),'/services/Cleanuparr%20Replacement')
+      assert.equal(await page.getByRole('link',{name:'Open prepared Cleanuparr in a new tab'}).getAttribute('href'),'/services/Cleanuparr%20Automation')
       await page.getByRole('checkbox',{name:/I have reviewed Cleanuparr/}).check()
       await switchButton.click()
       await page.getByText('cutover_complete',{exact:true}).waitFor()
@@ -109,7 +113,26 @@ for (const [name,type] of [['chromium',chromium],['firefox',firefox]]) {
       const calls=await page.evaluate(()=>window.calls)
       assert.deepEqual(calls.map(row=>row.operation),['preview','prepare','cutover','rollback'])
       assert.equal(calls[1].payload.source_fingerprint,'source-sha')
+      assert.equal(calls[0].payload.target_instance,'Automation')
+      assert.equal(calls[0].payload.target_mode,'create')
+      assert.equal(calls[1].payload.target_fingerprint,'target-sha')
       assert.equal(calls[2].payload.confirm_policy_review,true)
+      assert.deepEqual(errors,[])
+    } finally {await browser?.close();await fixture.close()}
+  })
+  test(name+': old protocol1 prepared work remains usable without promising new automatic creation', {timeout:90000},async()=>{
+    const fixture=await panelFixture();let browser
+    try {
+      browser=await type.launch({headless:true});const {page,errors}=await open(browser,fixture,{kind:'transition',capabilities:{neutarr_cleanuparr_migration:true},savedTransition:{protocol_version:1,status:'prepared',source_instance:'Automation',target_instance:'Existing target',target_process_name:'Cleanuparr Existing target',prepared_id:'legacy-saved',source_fingerprint:'legacy-source'}})
+      await page.getByText('Move this NeutArr instance to Cleanuparr',{exact:true}).click()
+      await page.getByText('Update DUMB to create a replacement automatically.',{exact:false}).waitFor()
+      assert.equal(await page.getByRole('combobox',{name:'Source NeutArr instance'}).inputValue(),'Automation')
+      assert.equal(await page.getByRole('button',{name:'Preview migration',exact:true}).count(),0)
+      await page.getByRole('checkbox',{name:/I have reviewed Cleanuparr/}).check()
+      await page.getByRole('button',{name:'Switch to Cleanuparr',exact:true}).click()
+      await page.getByText('cutover_complete',{exact:true}).waitFor()
+      const calls=await page.evaluate(()=>window.calls)
+      assert.equal(calls.length,1);assert.equal(calls[0].payload.prepared_id,'legacy-saved')
       assert.deepEqual(errors,[])
     } finally {await browser?.close();await fixture.close()}
   })
@@ -119,7 +142,7 @@ for (const [name,type] of [['chromium',chromium],['firefox',firefox]]) {
       browser=await type.launch({headless:true});const {page,errors}=await open(browser,fixture,{kind:'transition',savedTransition:{protocol_version:1,status:'prepared',source_instance:'Automation',target_instance:'Replacement',prepared_id:'saved-transition',source_fingerprint:'saved-source'}})
       await page.getByText('Move this NeutArr instance to Cleanuparr',{exact:true}).click()
       await page.getByText('prepared',{exact:true}).waitFor()
-      assert.equal(await page.getByRole('textbox',{name:'Target Cleanuparr instance'}).inputValue(),'Replacement')
+      assert.equal(await page.getByRole('combobox',{name:'Source NeutArr instance'}).inputValue(),'Automation')
       assert.deepEqual(await page.evaluate(()=>window.calls),[])
       assert.equal(await page.getByRole('button',{name:'Switch to Cleanuparr',exact:true}).isDisabled(),true)
       await page.getByRole('checkbox',{name:/I have reviewed Cleanuparr/}).check()

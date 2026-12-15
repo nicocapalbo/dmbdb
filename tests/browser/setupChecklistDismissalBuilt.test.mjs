@@ -49,15 +49,25 @@ const fixture = async ({ supported = true, startupControls = false } = {}) => {
       const call = { path, method: request.method }
       state.calls.push(call)
       let readinessBody = ''
-      for await (const chunk of request) { if (['/api/process/startup-status/recheck', '/api/preferences/startup-history', '/api/config/'].includes(path)) readinessBody += chunk }
+      for await (const chunk of request) { if (['/api/process/startup-status/recheck', '/api/preferences/startup-history', '/api/config/', '/api/config/process-config/schema', '/api/config/service-config'].includes(path)) readinessBody += chunk }
       // Authentication bodies are drained. Config input is classified below, never retained or logged.
       response.setHeader('content-type', 'application/json')
       const send = (value, status = 200) => {
         response.statusCode = status
         response.end(JSON.stringify(value))
       }
+      const metadataField = path === '/api/config/process-config/schema' ? 'process_name'
+        : path === '/api/config/service-config' ? 'service_name' : null
+      let metadataRead = false
+      if (metadataField && request.method === 'POST') {
+        const payload = JSON.parse(readinessBody || '{}')
+        metadataRead = payload && typeof payload === 'object' && !Array.isArray(payload)
+          && Object.keys(payload).length === 1 && typeof payload[metadataField] === 'string'
+          && ['DUMB API', ...services.map(service => service.process_name)].includes(payload[metadataField])
+        call.readOnlyMetadata = metadataRead
+      }
       const permittedNonGet = (request.method === 'POST' && ['/api/auth/verify', '/api/config/', '/api/process/startup-status/recheck'].includes(path))
-        || (request.method === 'PATCH' && path === '/api/preferences/startup-history')
+        || (request.method === 'PATCH' && path === '/api/preferences/startup-history') || metadataRead
       if (request.method !== 'GET' && !permittedNonGet) {
         state.unexpectedMutations.push(path)
         return send({ detail: 'The fixture refuses unrelated API mutations.' }, 409)
@@ -78,6 +88,8 @@ const fixture = async ({ supported = true, startupControls = false } = {}) => {
         return send({})
       }
       if (path === '/api/config/') return send({ dumb: { onboarding_completed: true, ui: { sidebar: {}, log_timestamp: {} } }, plex: services[0].config })
+      if (metadataRead && path === '/api/config/process-config/schema') return send({ type: 'object', properties: {} })
+      if (metadataRead && path === '/api/config/service-config') return send({ config: {}, config_format: 'json' })
       if (path === '/api/process/capabilities') return send(state.supported ? { api_version: '2.25.0', setup_arrangements: true, ...(state.startupControls ? { startup_lifecycle: true, startup_readiness_recheck: true, startup_readiness_recheck_protocol: 1, startup_history_preferences: true, startup_history_preferences_protocol: 1 } : {}) } : { startup_lifecycle: true })
       if (path === '/api/preferences/startup-history') {
         const snapshot = () => ({ schema_version: 1, installation_id: 'fixture_installation', principal_scope: 'account', principal_id: 'fixture_principal', server_time: Math.floor(Date.now() / 1000), revision: state.historyRevision, records: state.historyRecords })
@@ -240,6 +252,24 @@ const assertNoMutations = state => {
   assert.deepEqual(state.unexpectedMutations, [], 'Viewing, dismissing and restoring must not start, abandon or reset setup')
   assert.equal(state.run.actions[0].execution, 'waiting_input', 'Visibility never completes an unfinished action')
 }
+
+test('packaged fixture permits exact metadata reads but still rejects updates and unknown-service probes', builtOnly, async () => {
+  const app = await fixture()
+  const request = (path, body, method = 'POST') => fetch(app.origin + '/api/config/' + path, {
+    method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  })
+  try {
+    assert.equal((await request('process-config/schema', { process_name: 'Plex' })).status, 200)
+    assert.equal((await request('service-config', { service_name: 'Plex' })).status, 200)
+    assert.deepEqual(app.state.unexpectedMutations, [])
+    assert.equal((await request('process-config/schema', { process_name: 'Plex', updates: { enabled: false } })).status, 409)
+    assert.equal((await request('service-config', { service_name: 'Plex', updates: { enabled: false }, config_format: 'json' })).status, 409)
+    assert.equal((await request('service-config', { service_name: 'Unknown service' })).status, 409)
+    assert.equal((await request('service-config', { service_name: 'Plex' }, 'PATCH')).status, 409)
+    assert.equal(app.state.unexpectedMutations.length, 4)
+    assert.equal(app.state.run.status, 'waiting_input')
+  } finally { await app.close() }
+})
 
 for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
   test(`${name}: packaged checklist dismissal survives routes/reload and Settings reopens or restores without onboarding`, builtOnly, async () => {
