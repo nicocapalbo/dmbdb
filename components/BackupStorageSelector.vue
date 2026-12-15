@@ -28,63 +28,81 @@ const payload = computed(() => ({ id: id.value.trim(), name: name.value.trim() |
 const validInput = computed(() => /^[a-z0-9][a-z0-9_-]{0,63}$/.test(payload.value.id) && payload.value.path.startsWith('/') && !payload.value.path.startsWith('//'))
 const previewMatches = computed(() => profilePreview.value?.protocol === 1 && profilePreview.value?.ready === true
   && profilePreview.value.input === JSON.stringify(payload.value))
-watch(payload, () => { profilePreview.value = null; saved.value = '' })
+let registrationGeneration = 0
+let supportGeneration = 0
+const invalidateRegistration = () => { registrationGeneration++; profilePreview.value = null; saved.value = '' }
+const registrationCurrent = generation => supported.value && generation === registrationGeneration
+const supportCurrent = generation => supported.value && generation === supportGeneration
+// Polling replaces the capability object even when these registration inputs stay identical.
+watch(() => JSON.stringify(payload.value), invalidateRegistration)
 watch(sharedPermissionsSupported, value => { if (!value) allowSharedPermissions.value = false })
 const load = async () => {
   if (!props.active || !supported.value || busy.value || managementBusy.value) return
+  const generation = supportGeneration
   const preserveDefaultDraft = catalog.value && defaultDraft.value !== catalog.value.default_destination_id
   busy.value = true; catalogError.value = ''
   try {
     const result = backupStorageCatalog(await repository.catalog())
+    if (!supportCurrent(generation)) return
     if (!result) throw new Error('Unsupported storage protocol')
     const changed = catalog.value !== null && JSON.stringify(catalog.value) !== JSON.stringify(result)
     catalog.value = result
     if (!preserveDefaultDraft) defaultDraft.value = result.default_destination_id
     if (changed) emit('catalog-changed')
-  } catch (value) { catalogError.value = backupStorageError(value) }
+  } catch (value) { if (supportCurrent(generation)) catalogError.value = backupStorageError(value) }
   finally { busy.value = false }
 }
-watch([supported, () => props.active], ([supported, active]) => { if (!supported) catalog.value = null; else if (active) load() }, { immediate: true })
+watch([supported, () => props.active], ([supported, active]) => {
+  if (!supported) { supportGeneration++; catalog.value = null; invalidateRegistration() }
+  else if (active) load()
+}, { immediate: true, flush: 'sync' })
 const preview = async () => {
-  if (busy.value || managementBusy.value || props.disabled || !validInput.value) return
+  if (!supported.value || busy.value || managementBusy.value || props.disabled || !validInput.value) return
+  const generation = registrationGeneration
   busy.value = true; error.value = ''; profilePreview.value = null; saved.value = ''
   const input = JSON.stringify(payload.value)
   try {
     const result = await repository.preview(payload.value)
+    if (!registrationCurrent(generation) || input !== JSON.stringify(payload.value)) return
     if (result?.protocol !== 1 || typeof result.ready !== 'boolean') throw new Error('Unconfirmed storage preview')
     profilePreview.value = { ...result, input }
   }
-  catch (value) { error.value = backupStorageError(value) }
+  catch (value) { if (registrationCurrent(generation)) error.value = backupStorageError(value) }
   finally { busy.value = false }
 }
 const save = async () => {
-  if (busy.value || managementBusy.value || props.disabled || !previewMatches.value) return
+  if (!supported.value || busy.value || managementBusy.value || props.disabled || !previewMatches.value) return
+  const generation = registrationGeneration
+  const input = JSON.stringify(payload.value)
   busy.value = true; error.value = ''; saved.value = ''
   let confirmed = false
   try {
     const result = await repository.save(payload.value)
+    if (!registrationCurrent(generation) || input !== JSON.stringify(payload.value)) return
     if (result?.protocol !== 1 || !result.profile) throw new Error('Unconfirmed profile')
     saved.value = 'Destination registered. Existing service paths and defaults were preserved.'
     profilePreview.value = null
     confirmed = true
-  } catch (value) { error.value = backupStorageError(value) }
+  } catch (value) { if (registrationCurrent(generation)) error.value = backupStorageError(value) }
   finally { busy.value = false }
   if (confirmed) await load()
 }
 const saveDefault = async destination => {
-  if (busy.value || managementBusy.value || props.disabled || !catalog.value) return
+  if (!supported.value || busy.value || managementBusy.value || props.disabled || !catalog.value) return
+  const generation = supportGeneration
   if (destination && !registered(backupDestinationProfile(catalog.value, destination))) return
   busy.value = true; error.value = ''; saved.value = ''
   let confirmed = false
   try {
     const result = await repository.setDefault(destination)
+    if (!supportCurrent(generation)) return
     if (result?.protocol !== 1 || result.default_destination_id !== destination) throw new Error('Unconfirmed default')
     catalog.value = { ...catalog.value, default_destination_id: destination }
     defaultDraft.value = destination
     emit('catalog-changed')
     saved.value = destination ? 'Global default saved. Only selections using the global default adopt it.' : 'Global default cleared. Existing backup selections and paths were preserved.'
     confirmed = true
-  } catch (value) { error.value = backupStorageError(value) }
+  } catch (value) { if (supportCurrent(generation)) error.value = backupStorageError(value) }
   finally { busy.value = false }
   if (confirmed) await load()
 }
