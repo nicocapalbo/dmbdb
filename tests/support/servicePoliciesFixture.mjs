@@ -8,7 +8,7 @@ import { buildVueComponentHarness } from './vueComponentHarness.mjs'
 const digest = value => createHash('sha256').update(String(value)).digest('hex')
 const clone = value => JSON.parse(JSON.stringify(value))
 const defaults = () => ({ enabled: false, restart_on_unhealthy: true, healthcheck_interval: 30, unhealthy_threshold: 3, max_restarts: 3, window_seconds: 300, backoff_seconds: [0.5, 5, 15], grace_period_seconds: 30 })
-export const servicePolicySnapshot = () => {
+export const servicePolicySnapshot = ({ silo = false } = {}) => {
   const values = defaults()
   const row = (name, instance, enabled, { member = false, overrides = {}, update = true, level = true, pin = null } = {}) => ({
     process_name: name, label: name, config_key: instance ? 'sonarr' : 'plex', instance_name: instance || null, enabled,
@@ -21,11 +21,19 @@ export const servicePolicySnapshot = () => {
     support: { auto_update: update, auto_update_mode: update, auto_update_start_time: update, auto_restart: true, logging: { log_level: level, suppress_logging: true } },
     constraints: { update_blocked: Boolean(pin), update_block_reason: pin, update_effect: enabled ? 'reschedule' : 'future_start', auto_restart_effect: 'live', logging_effect: 'service_restart' },
   })
-  return { protocol: 1, context_id: digest('controller-context'), defaults: { values, revision: digest('defaults'), support: { auto_restart: true } }, services: [
+  const services = [
     row('Sonarr Series', 'Series', true, { member: true, overrides: { max_restarts: 5 }, pin: 'commit' }),
     row('Plex', null, true, { update: false, level: false }),
     row('Sonarr Kids', 'Kids', false),
-  ] }
+  ]
+  if (silo) {
+    const api = row('Silo API', null, true, { member: true })
+    api.config_key = 'silo'
+    // The server's Silo engine preset is effective without a user override.
+    api.policies.auto_restart.effective.grace_period_seconds = 600
+    services.push(api)
+  }
+  return { protocol: 1, context_id: digest('controller-context'), defaults: { values, revision: digest('defaults'), support: { auto_restart: true } }, services }
 }
 
 const entry = `

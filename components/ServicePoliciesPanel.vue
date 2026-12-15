@@ -169,7 +169,8 @@ onBeforeUnmount(() => { disposed = true; discoveryEpoch++; controller.clear() })
                     <label v-if="field.type === 'boolean'" class="service-policies__check"><input v-model="state.draft.auto_restart.overrides[field.key]" type="checkbox" :disabled="!state.draft.auto_restart.enabled" />{{ field.label }}</label>
                     <label v-else>{{ field.label }}<input v-model="state.draft.auto_restart.overrides[field.key]" :type="field.type === 'number' ? 'number' : 'text'" :min="field.min" :step="fieldStep(field)" :disabled="!state.draft.auto_restart.enabled" /></label>
                   </template>
-                  <p v-else class="service-policies__muted">Inherited: {{ restartValue(state.snapshot.defaults.values[field.key]) }}</p>
+                  <p v-else-if="selected.policies.auto_restart.overrides[field.key] != null" class="service-policies__muted">Override removal pending; the inherited value will be confirmed after saving.</p>
+                  <p v-else class="service-policies__muted">Inherited: {{ restartValue(selected.policies.auto_restart.effective[field.key] ?? state.snapshot.defaults.values[field.key]) }}</p>
                 </div>
               </div>
               <button type="button" @click="inheritAll">Use global defaults for this service</button>
