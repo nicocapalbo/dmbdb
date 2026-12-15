@@ -2,6 +2,9 @@
 import { openServiceUtility } from '~/helper/serviceUtilityNavigation.js'
 import { isLocalServiceUiHost, serviceUiDefaultEmbedSrc, serviceUiDirectUrl } from '~/helper/serviceUiLaunch.js'
 import SetupStatusPanel from '~/components/SetupStatusPanel.vue'
+import CleanuparrTransitionPanel from '~/components/CleanuparrTransitionPanel.vue'
+import CleanuparrNativeCredentials from '~/components/CleanuparrNativeCredentials.vue'
+import { cleanuparrTransitionSupported } from '~/helper/cleanuparr.js'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import JsonEditorVue from 'json-editor-vue'
 import 'vanilla-jsoneditor/themes/jse-theme-dark.css'
@@ -460,6 +463,7 @@ const serviceDocsUrlByKey = {
   whisparr: 'https://dumbarr.com/services/core/whisparr/',
   seerr: 'https://dumbarr.com/services/core/seerr/',
   neutarr: 'https://dumbarr.com/services/core/neutarr/',
+  cleanuparr: 'https://dumbarr.com/dev/services/core/cleanuparr/',
   profilarr: 'https://dumbarr.com/services/core/profilarr/',
   zilean: 'https://dumbarr.com/services/optional/zilean/',
   pgadmin: 'https://dumbarr.com/services/optional/pgadmin/',
@@ -6357,6 +6361,8 @@ onMounted(async () => {
 
     <div v-else class="h-full flex flex-col">
       <SetupStatusPanel :service-key="currentServiceConfigKey" :process-name="currentServiceName" />
+      <CleanuparrNativeCredentials v-if="currentServiceConfigKey === 'cleanuparr' && backendCapabilities?.cleanuparr_native_credentials === true" :key="currentServiceName" :instance-name="service?.config?.instance_name || service?.instance_name || ''" />
+      <CleanuparrTransitionPanel v-if="currentServiceConfigKey === 'neutarr' && cleanuparrTransitionSupported(backendCapabilities)" :key="currentServiceName" :source-instance="service?.config?.instance_name || service?.instance_name || ''" />
       <p v-if="utilityNavigationNotice" role="status" class="mx-4 my-2 rounded border border-amber-500/40 p-3 text-sm" data-testid="service-utility-notice">{{ utilityNavigationNotice }}</p>
       <ArrPostgresMigrationPanel
         :open="arrPostgresMigrationPanelOpen"

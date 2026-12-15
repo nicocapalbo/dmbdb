@@ -11,6 +11,7 @@ import { prepareInfiniDyskV2Request } from '../utils/infinidyskV2Embedded.js';
 import { isSiloService, lookupSiloServiceType, prepareSiloRequest } from '../utils/siloEmbedded.js';
 import { prepareSabnzbdRequest } from '../utils/sabnzbdEmbedded.js';
 import { prepareChaptarrRequest } from '../utils/chaptarrEmbedded.js';
+import { prepareCleanuparrRequest, lookupCleanuparrServiceType } from '../utils/cleanuparrEmbedded.js';
 
 const redactWebSocketUrl = (value: string): string => value.replace(/([?&](?:token|apikey|api_key|access_token)=)[^&#]*/gi, '$1[REDACTED]');
 
@@ -76,6 +77,7 @@ export default defineNitroPlugin(async (nitroApp) => {
       return serviceTypeMap[serviceName];
     }
     if (['silo', 'silo_server'].includes(normalized || '')) return 'silo';
+    if (/^cleanuparr(?:_|$)/.test(normalized || '')) return 'cleanuparr';
     // Fallback: check if the service name itself is a known type
     if (
       normalized &&
@@ -148,9 +150,11 @@ export default defineNitroPlugin(async (nitroApp) => {
           if (serviceFromUrl && !getServiceType(serviceFromUrl)) {
             try {
               if (await lookupSiloServiceType(apiUrl, serviceFromUrl, fetch) === 'silo') serviceTypeMap[serviceFromUrl] = 'silo';
+              else if (await lookupCleanuparrServiceType(apiUrl, serviceFromUrl, fetch) === 'cleanuparr') serviceTypeMap[serviceFromUrl] = 'cleanuparr';
             } catch { socket.destroy(); return; }
           }
           prepareChaptarrRequest(req, getServiceType(serviceFromUrl) === 'chaptarr' ? serviceFromUrl : null);
+          prepareCleanuparrRequest(req, getServiceType(serviceFromUrl) === 'cleanuparr' ? serviceFromUrl : null);
           stripUiProxyCookies(req, serviceFromUrl, getServiceType(serviceFromUrl));
           prepareSiloRequest(req, isSiloService(serviceFromUrl, getServiceType(serviceFromUrl)) ? serviceFromUrl : null);
           console.log('[UI WebSocket] Routing to Traefik:', logUrl);

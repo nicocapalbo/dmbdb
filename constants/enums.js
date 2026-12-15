@@ -8,6 +8,7 @@ export const SERVICE_KEY = {
   AIOSTREAMS: "aiostreams",
   AUDIOBOOKSHELF: "audiobookshelf",
   CHAPTARR: "chaptarr",
+  CLEANUPARR: "cleanuparr",
   DECYPHARR: "decypharr",
   CLI_DEBRID: "cli_debrid",
   CLI_BATTERY: "cli_battery",

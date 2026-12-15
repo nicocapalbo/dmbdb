@@ -19,6 +19,7 @@ import { injectEmbeddedServiceWorkerAdapter } from '../utils/embeddedServiceWork
 import { isSiloService, lookupSiloServiceType, prepareSiloRequest, siloResponseCookies, isSiloExternalLoginRedirect, siloDocumentPolicy, injectSiloDocument } from '../utils/siloEmbedded.js';
 import { prepareSabnzbdRequest, sabnzbdResponseCookies } from '../utils/sabnzbdEmbedded.js';
 import { prepareChaptarrRequest, chaptarrResponseCookies } from '../utils/chaptarrEmbedded.js';
+import { prepareCleanuparrRequest, injectCleanuparrDocument, lookupCleanuparrServiceType } from '../utils/cleanuparrEmbedded.js';
 import {
   nativeInfiniDyskUi,
   legacyInfiniDyskUi,
@@ -62,6 +63,7 @@ const ROOT_API_SERVICES = new Set([
   'aiostreams',
   'decypharr',
   'neutarr',
+  'cleanuparr',
   'profilarr',
   'pulsarr',
   'maintainerr',
@@ -373,6 +375,7 @@ const loadUnknownEmbeddedServiceType = async (apiUrl, service) => {
   const normalized = normalizeEmbeddedService(service);
   if (!normalized || getServiceType(normalized)) return;
   if (await lookupSiloServiceType(apiUrl, normalized, fetch) === 'silo') serviceTypeMap[normalized] = 'silo';
+  else if (await lookupCleanuparrServiceType(apiUrl, normalized, fetch) === 'cleanuparr') serviceTypeMap[normalized] = 'cleanuparr';
 };
 
 const rejectUnknownEmbeddedService = (res) => {
@@ -526,6 +529,10 @@ const rewriteUiLocation = (reqUrl, location) => {
     path = path.slice(`/ui/${service}`.length);
   }
 
+  if (getServiceType(service) === 'cleanuparr' && /^\/cleanuparr(?:\/|\?|#|$)/.test(path)) {
+    path = path.slice('/cleanuparr'.length) || '/';
+  }
+
   if (!path.startsWith('/')) {
     path = `/${path}`;
   }
@@ -665,11 +672,13 @@ export default defineEventHandler(async (event) => {
         proxyReq: (proxyReq, req) => {
           const service = getServiceFromRequestUrl(req.url);
           const isChaptarr = getServiceType(service) === 'chaptarr';
+          const isCleanuparr = getServiceType(service) === 'cleanuparr';
           const originalHeaderNames = Object.keys(req.headers);
           prepareChaptarrRequest(req, isChaptarr ? service : null);
+          prepareCleanuparrRequest(req, isCleanuparr ? service : null);
           proxyReq.removeHeader('cookie');
           if (req.headers.cookie) proxyReq.setHeader('cookie', req.headers.cookie);
-          if (isChaptarr) {
+          if (isChaptarr || isCleanuparr) {
             for (const name of originalHeaderNames) {
               if (!Object.hasOwn(req.headers, name)) proxyReq.removeHeader(name);
             }
@@ -698,6 +707,7 @@ export default defineEventHandler(async (event) => {
           // bounded scope and purpose-aware cache metadata.
           proxyRes.headers = headers;
           const chaptarrService = getServiceFromRequestUrl(req.url);
+          if (getServiceType(chaptarrService) === 'cleanuparr') delete headers['set-cookie'];
           if (getServiceType(chaptarrService) === 'chaptarr') {
             const cookies = chaptarrResponseCookies(headers['set-cookie'], chaptarrService);
             delete headers['set-cookie'];
@@ -827,7 +837,9 @@ export default defineEventHandler(async (event) => {
               response.setHeader('Referrer-Policy', 'same-origin');
               return siloService ? injectSiloDocument(buffer.toString('utf8'), siloService, response.dumbSiloNonce) : nativeService
                 ? injectInfiniDyskV2Document(buffer.toString('utf8'), nativeService, response.dumbInfiniDyskV2Nonce)
-                : injectEmbeddedBrowserAdapter(buffer.toString('utf8'), serviceFromUrl);
+                : getServiceType(serviceFromUrl) === 'cleanuparr'
+                  ? injectCleanuparrDocument(buffer.toString('utf8'), serviceFromUrl)
+                  : injectEmbeddedBrowserAdapter(buffer.toString('utf8'), serviceFromUrl);
             })(proxyRes, req, res);
           } else {
             res.statusCode = proxyRes.statusCode || 502;
@@ -1607,6 +1619,12 @@ export default defineEventHandler(async (event) => {
       catch { rejectUnknownEmbeddedService(event.node.res); return; }
 
       prepareChaptarrRequest(event.node.req, getServiceType(serviceFromUrl) === 'chaptarr' ? serviceFromUrl : null);
+      prepareCleanuparrRequest(event.node.req, getServiceType(serviceFromUrl) === 'cleanuparr' ? serviceFromUrl : null);
+      if (getServiceType(serviceFromUrl) === 'cleanuparr') {
+        return new Promise((resolve, reject) => {
+          uiServiceProxy(event.node.req, event.node.res, error => error ? reject(error) : resolve());
+        });
+      }
 
       if (getServiceType(serviceFromUrl) === 'sabnzbd') {
         event.node.res.dumbSabnzbdService = serviceFromUrl;
@@ -1854,7 +1872,7 @@ export default defineEventHandler(async (event) => {
               event.node.res.removeHeader('last-modified');
               event.node.res.setHeader('Cache-Control', 'no-store');
               event.node.res.setHeader('Referrer-Policy', 'same-origin');
-              event.node.res.end(injectEmbeddedBrowserAdapter(body, serviceFromUrl));
+              event.node.res.end(serviceType === 'cleanuparr' ? injectCleanuparrDocument(body, serviceFromUrl) : injectEmbeddedBrowserAdapter(body, serviceFromUrl));
               return;
             }
           } catch (err) {
@@ -2032,13 +2050,13 @@ export default defineEventHandler(async (event) => {
                   event.node.res.setHeader(key, rewriteNextAssetReferences(value, serviceFromUrl));
                 }
               });
-              const responseCookies = response.headers.getSetCookie();
+              const responseCookies = serviceType === 'cleanuparr' ? [] : response.headers.getSetCookie();
               if (responseCookies.length) event.node.res.setHeader('Set-Cookie', responseCookies);
               event.node.res.removeHeader('etag');
               event.node.res.removeHeader('last-modified');
               event.node.res.setHeader('Cache-Control', 'no-store');
               event.node.res.setHeader('Referrer-Policy', 'same-origin');
-              event.node.res.end(injectEmbeddedBrowserAdapter(body, serviceFromUrl));
+              event.node.res.end(serviceType === 'cleanuparr' ? injectCleanuparrDocument(body, serviceFromUrl) : injectEmbeddedBrowserAdapter(body, serviceFromUrl));
               console.log('[SPA] Response sent and handler exiting, body length:', body.length);
               return; // Exit the handler - don't call uiServiceProxy
             } else {
