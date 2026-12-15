@@ -53,6 +53,34 @@ async function capture(page, browserName, scene) {
   await page.setViewportSize({ width: 1100, height: 900 })
 }
 
+test('packaged fixture never treats inherited hostile keys as owned preparation records', built, async () => {
+  const fixture = await createCleanuparrMigrationPageFixture()
+  const prototypeStatus = Object.getOwnPropertyDescriptor(Object.prototype, 'status')
+  const constructorStatus = Object.getOwnPropertyDescriptor(Object, 'status')
+  try {
+    for (const key of ['__proto__', 'constructor', 'prototype']) {
+      const status = await fetch(fixture.origin + '/api/process/cleanuparr-transition/status?prepared_id=' + encodeURIComponent(key))
+      assert.equal(status.status, 404)
+      for (const operation of ['cutover', 'rollback']) {
+        const response = await fetch(fixture.origin + '/api/process/cleanuparr-transition/' + operation, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prepared_id: key, confirm_policy_review: true }),
+        })
+        assert.equal(response.status, 404)
+      }
+    }
+    assert.equal(Object.keys(fixture.state.jobs).length, 0)
+    assert.equal(Object.keys(fixture.state.targets).length, 0)
+    assert.deepEqual(Object.getOwnPropertyDescriptor(Object.prototype, 'status'), prototypeStatus)
+    assert.deepEqual(Object.getOwnPropertyDescriptor(Object, 'status'), constructorStatus)
+  } finally {
+    if (prototypeStatus) Object.defineProperty(Object.prototype, 'status', prototypeStatus)
+    else delete Object.prototype.status
+    if (constructorStatus) Object.defineProperty(Object, 'status', constructorStatus)
+    else delete Object.status
+    await fixture.close()
+  }
+})
+
 for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
   test(name + ': packaged service page resolves missing instance_name, creates a replacement and resumes its one background preparation', built, async () => {
     const fixture = await createCleanuparrMigrationPageFixture(); let browser

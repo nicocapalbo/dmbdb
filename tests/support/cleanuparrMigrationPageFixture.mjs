@@ -18,7 +18,8 @@ const sourceProcess = row => ({ process_name: row.process_name, config_key: 'neu
 
 export async function createCleanuparrMigrationPageFixture() {
   const state = { calls: [], unexpected: [], records: { a: [], b: [] }, revisions: { a: 0, b: 0 }, time: Math.floor(Date.now() / 1000),
-    jobs: {}, targets: {}, preparePosts: 0, pollReads: 0, autoComplete: true, failPreferences: false }
+    jobs: Object.create(null), targets: Object.create(null), preparePosts: 0, pollReads: 0, autoComplete: true, failPreferences: false }
+  const ownJob = id => typeof id === 'string' && Object.hasOwn(state.jobs, id) ? state.jobs[id] : null
   const actorOf = (request, url) => (url.searchParams.get('token') || String(request.headers.authorization || '')).includes('fixture-b') ? 'b' : 'a'
   const snapshot = (actor, records = state.records[actor]) => ({ schema_version: 1, installation_id: 'migration_fixture_installation', principal_scope: 'account', principal_id: 'migration_principal_' + actor,
     server_time: state.time, revision: state.revisions[actor], records: structuredClone(records) })
@@ -104,7 +105,8 @@ export async function createCleanuparrMigrationPageFixture() {
       if (path === '/process/cleanuparr-transition/status') {
         const id = url.searchParams.get('prepared_id')
         const source = url.searchParams.get('source_instance')
-        const job = id ? state.jobs[id] : Object.values(state.jobs).find(row => row.source_instance === source)
+        const job = id ? ownJob(id) : Object.values(state.jobs).find(row => row.source_instance === source)
+        if (id && !job) return send({ detail: 'Unknown saved job.' }, 404)
         if (!job) return send({ protocol_version: 1, status: 'not_started', source_instance: source })
         if (job.status === 'preparing') {
           state.pollReads++
@@ -136,7 +138,7 @@ export async function createCleanuparrMigrationPageFixture() {
             source_fingerprint: body.source_fingerprint, target_fingerprint: body.target_fingerprint, source_preserved: true, target_creation: { would_create: true }, progress: { message: 'Replacement preparation queued.' }, warnings: [], checks: [] }
           return send(state.jobs[id])
         }
-        const job = state.jobs[body.prepared_id]
+        const job = ownJob(body.prepared_id)
         if (!job) return send({ detail: 'Unknown saved job.' }, 404)
         if (job.status === 'preparing') return send({ detail: 'Preparation is still active.' }, 409)
         if (operation === 'cutover') { if (!body.confirm_policy_review) return send({}, 422); job.status = 'cutover_complete' }
