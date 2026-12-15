@@ -22,6 +22,13 @@ window.connection=new WebSocket(location.origin.replace('http','ws')+window['_se
 window.connection.onmessage=event=>{window.hubIdentity=event.data};
 </script></head><body>Cleanuparr fixture</body></html>`
 
+// Only fixed fixture documents are served. Request paths select an existing
+// document; they are never interpolated into an HTML or inline-script body.
+const fixtureDocuments = Object.freeze({
+  housekeeping: document('housekeeping'),
+  second_cleaner: document('second_cleaner'),
+})
+
 for(const [name,type] of [['chromium',chromium],['firefox',firefox]]) {
   test(name+': native Cleanuparr bases, authentication storage, HTTP and hubs stay instance-scoped', {timeout:90000},async()=>{
     const seen=[]
@@ -34,7 +41,7 @@ for(const [name,type] of [['chromium',chromium],['firefox',firefox]]) {
       const [,service,path]=match
       seen.push({service,path,cookie:req.headers.cookie||'',authorization:req.headers.authorization||''})
       if(path.startsWith('/api/auth/status')){res.setHeader('content-type','application/json');res.end(JSON.stringify({service}));return}
-      res.setHeader('content-type','text/html');res.setHeader('set-cookie','unrelated_native=must-not-escape; Path=/');res.end(document(service))
+      res.setHeader('content-type','text/html');res.setHeader('set-cookie','unrelated_native=must-not-escape; Path=/');res.end(service === 'housekeeping' ? fixtureDocuments.housekeeping : fixtureDocuments.second_cleaner)
     })
     const ws=new WebSocketServer({noServer:true})
     upstream.on('upgrade',(req,socket,head)=>ws.handleUpgrade(req,socket,head,connection=>{
