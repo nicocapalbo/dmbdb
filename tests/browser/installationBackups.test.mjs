@@ -830,13 +830,17 @@ for (const [name, browserType] of [['chromium', chromium], ['firefox', firefox]]
       const destination = page.getByTestId('installation-destination').getByTestId('backup-storage-selection')
       await destination.selectOption('archive'); await page.getByTestId('installation-preview').click(); await page.getByTestId('installation-review').waitFor(); await acknowledge(page, 'backup')
       app.state.disconnectStart = true
+      // Exercise uncertainty before allowing the independent durable status
+      // poll to confirm admission and legitimately retire the lost-ack error.
+      app.state.holdStatus = true
       await page.getByTestId('installation-start').click(); await page.getByTestId('installation-error').filter({ hasText: 'direct frontend/API access' }).waitFor()
       assert.equal(await page.getByTestId('installation-start').count(), 0)
+      app.state.holdStatus = false; app.state.finishStatus?.()
       await page.getByTestId('installation-refresh').click(); await page.getByTestId('installation-job').filter({ hasText: 'Stopping managed applications' }).waitFor()
       assert.equal(await destination.inputValue(), 'archive')
       assert.equal(app.state.acceptedJobs, 1)
       assert.equal(new Set(app.state.calls.filter(call => call.path.endsWith('/start')).map(call => call.body.preview_token)).size, 1)
-    } finally { await browser?.close(); await app.close() }
+    } finally { app.state.holdStatus = false; app.state.finishStatus?.(); await browser?.close(); await app.close() }
   })
 
   test(`${name}: mounted-file shared permission consent is explicit and catalog policy is never overridden`, { timeout: 60000 }, async () => {
