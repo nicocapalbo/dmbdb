@@ -8,6 +8,7 @@ import {
   cleanuparrTransitionNeedsAttention,
   cleanuparrPreparationRetryPayload,
   cleanuparrRemovedTargetRecoveryPreview,
+  cleanuparrReplacementChoice,
   cleanuparrTransitionOptionsSupported,
   legacyNeutarrTransitionSources,
   normalizeCleanuparrTransitionOptions,
@@ -420,7 +421,7 @@ onBeforeUnmount(() => { generation++; stopPolling(); if (expiryTimer) clearTimeo
           <p v-if="result.fresh_preview_required" class="text-amber-100">The source or owned replacement changed. Retry is unavailable until a new reviewed preview is obtained; the earlier record is retained.</p>
           <button v-if="result.fresh_preview_required && automaticSupported" :disabled="Boolean(busy)" class="rounded border border-slate-500 px-3 py-2 disabled:opacity-50" @click="reviewRetainedAgain">Review this retained replacement again</button>
           <p v-if="activeOperation" class="text-cyan-100">Preparation continues in the backend. You can close this panel or return later; DUMB resumes the same saved job. Switching and rollback stay unavailable while preparation is active.</p>
-          <p v-if="result.target_creation" data-cleanuparr-target-proposal>{{ result.target_creation.would_create ? 'A new paused replacement will be created.' : 'The selected existing replacement will be checked before use.' }}</p>
+          <p v-if="result.target_mode != null || result.target_creation" data-cleanuparr-target-proposal>{{ cleanuparrReplacementChoice(result) }}</p>
           <div v-if="result.mappings?.length" class="space-y-3">
             <div v-for="(mapping, index) in result.mappings" :key="index" class="rounded border border-slate-700 p-3">
               <p class="font-semibold">{{ reviewText(mapping) }}</p>

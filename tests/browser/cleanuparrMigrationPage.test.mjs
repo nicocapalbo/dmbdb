@@ -823,3 +823,28 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
     } finally { await browser?.close(); await fixture.close() }
   })
 }
+
+
+for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
+  test(name + ': provisioned and selected replacements describe immutable public mode without claiming paused automation', built, async () => {
+    const fixture = await createCleanuparrMigrationPageFixture(); let browser
+    try {
+      fixture.state.jobs['prepared-InfiniDysk'] = { protocol_version: 1, status: 'prepared', prepared_id: 'prepared-InfiniDysk', source_instance: 'InfiniDysk', target_instance: 'InfiniDysk', source_fingerprint: 'source-InfiniDysk', target_mode: 'create', target_creation: { target_mode: 'create', exists: true, would_create: false } }
+      browser = await type.launch({ headless: true }); const { page, errors } = await open(browser, fixture)
+      await openTool(page)
+      const description = panel(page).locator('[data-cleanuparr-target-proposal]')
+      assert.equal(await description.innerText(), 'Replacement choice: a new Cleanuparr instance.')
+      for (const [mode, expected] of [['existing', 'Replacement choice: an existing Cleanuparr instance.'], ['create', 'Replacement choice: a new Cleanuparr instance.'], ['unknown', 'Review the selected Cleanuparr replacement and its saved migration status.']]) {
+        Object.assign(fixture.state.jobs['prepared-InfiniDysk'], { status: 'cutover_complete', target_mode: mode, target_creation: { target_mode: mode, exists: true, would_create: false } })
+        const received = page.waitForResponse(response => response.request().method() === 'GET' && new URL(response.url()).pathname.endsWith('/cleanuparr-transition/status'))
+        await panel(page).getByRole('button', { name: 'Refresh saved migration status', exact: true }).click(); await received
+        await page.waitForFunction(() => !document.querySelector('[data-cleanuparr-refresh-choices]')?.disabled)
+        assert.equal(await description.innerText(), expected)
+        assert.doesNotMatch(await description.innerText(), /paused|will be created/i)
+      }
+      assert.equal(migrationPosts(fixture).length, 0)
+      assert.deepEqual(fixture.state.unexpected, [])
+      assert.deepEqual(errors, [])
+    } finally { await browser?.close(); await fixture.close() }
+  })
+}

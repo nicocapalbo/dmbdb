@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { onboardingAutomation, filterOnboardingAutomation, cleanuparrTransitionSupported, normalizeCleanuparrTransitionOptions, resolveCleanuparrTransitionSource, legacyNeutarrTransitionSources, cleanuparrTransitionNeedsAttention, cleanuparrPreparationRetryPayload, cleanuparrRemovedTargetRecoveryPreview } from '../helper/cleanuparr.js'
+import { onboardingAutomation, filterOnboardingAutomation, cleanuparrTransitionSupported, normalizeCleanuparrTransitionOptions, resolveCleanuparrTransitionSource, legacyNeutarrTransitionSources, cleanuparrTransitionNeedsAttention, cleanuparrPreparationRetryPayload, cleanuparrRemovedTargetRecoveryPreview, cleanuparrReplacementChoice } from '../helper/cleanuparr.js'
 import { normalizeCleanuparrMigrationPreferences } from '../helper/cleanuparrMigrationPreferences.js'
 import { normalizeNoticePreferences } from '../helper/noticePreferences.js'
 import { postgresMigrationSupported } from '../helper/backendCapabilities.js'
@@ -120,4 +120,13 @@ test('fresh removed-target recovery requires explicit server eligibility and a c
   assert.equal(cleanuparrRemovedTargetRecoveryPreview({ ...preview, status: 'prepare_failed' }), null)
   assert.equal(cleanuparrRemovedTargetRecoveryPreview({ ...preview, recovery: { ...preview.recovery, confirmation_required: false } }), null)
   assert.equal(cleanuparrRemovedTargetRecoveryPreview({ ...preview, recovery: { ...preview.recovery, fingerprint: '' } }), null)
+})
+
+
+test('replacement choice comes only from consistent public mode, not post-provision existence', () => {
+  assert.equal(cleanuparrReplacementChoice({ status: 'prepared', target_mode: 'create', target_creation: { target_mode: 'create', exists: true, would_create: false } }), 'Replacement choice: a new Cleanuparr instance.')
+  assert.equal(cleanuparrReplacementChoice({ status: 'prepared', target_mode: 'existing', target_creation: { target_mode: 'existing', would_create: true } }), 'Replacement choice: an existing Cleanuparr instance.')
+  assert.equal(cleanuparrReplacementChoice({ target_creation: { target_mode: 'create', would_create: false } }), 'Replacement choice: a new Cleanuparr instance.')
+  for (const result of [{ target_creation: { would_create: true } }, { target_creation: { would_create: false } }, { target_mode: 'create', target_creation: { target_mode: 'existing' } }, { target_mode: 'unknown', target_creation: { target_mode: 'create' } }]) assert.equal(cleanuparrReplacementChoice(result), 'Review the selected Cleanuparr replacement and its saved migration status.')
+  assert.doesNotMatch(cleanuparrReplacementChoice({ status: 'cutover_complete', target_mode: 'create', target_creation: { would_create: false } }), /paused|will be created/i)
 })

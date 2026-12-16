@@ -111,3 +111,10 @@ export function cleanuparrRemovedTargetRecoveryPreview(result) {
     || !recovery.previous_prepared_ids.every(identityText)) return null
   return { ...recovery, previous_prepared_ids: [...recovery.previous_prepared_ids] }
 }
+
+
+export function cleanuparrReplacementChoice(result) {
+  const modes = [result?.target_mode, result?.target_creation?.target_mode].filter(value => value != null)
+  if (!modes.length || modes.some(mode => !['create', 'existing'].includes(mode)) || new Set(modes).size !== 1) return 'Review the selected Cleanuparr replacement and its saved migration status.'
+  return modes[0] === 'create' ? 'Replacement choice: a new Cleanuparr instance.' : 'Replacement choice: an existing Cleanuparr instance.'
+}
