@@ -664,7 +664,10 @@ for (const [name, browserType] of [['chromium', chromium], ['firefox', firefox]]
       assert.equal(await page.getByTestId('installation-preview').isEnabled(), false)
       assert.equal(await progress.locator('.animate-spin').count(), 1)
       const firstElapsed = await page.getByTestId('installation-preview-elapsed').innerText()
-      await delay(1100)
+      await page.waitForFunction(previous => {
+        const elapsed = document.querySelector('[data-testid="installation-preview-elapsed"]')
+        return elapsed && elapsed.textContent.trim() !== previous
+      }, firstElapsed, { timeout: 5000 })
       assert.notEqual(await page.getByTestId('installation-preview-elapsed').innerText(), firstElapsed)
       await page.getByTestId('installation-preview-cancel').click()
       await progress.filter({ hasText: 'Cancelling backup preview' }).waitFor()
