@@ -194,6 +194,84 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
     } finally { await browser?.close(); await fixture.close() }
   })
 
+  test(name + ': a failed retry request stays distinct from its saved failure after successful status refresh', built, async () => {
+    const fixture = await createCleanuparrMigrationPageFixture(); let browser
+    const retryPayload = { source_instance: 'InfiniDysk', target_instance: 'InfiniDysk', target_mode: 'create', source_fingerprint: 'source-InfiniDysk', target_fingerprint: 'target-InfiniDysk' }
+    try {
+      fixture.state.jobs['prepared-InfiniDysk'] = { protocol_version: 1, status: 'prepare_failed', prepared_id: 'prepared-InfiniDysk', source_instance: 'InfiniDysk', target_instance: 'InfiniDysk',
+        source_fingerprint: retryPayload.source_fingerprint, target_fingerprint: retryPayload.target_fingerprint, source_preserved: true,
+        error: 'Earlier preparation failed; source files were retained.', can_retry: true, retryable: true, retry_payload: retryPayload }
+      browser = await type.launch({ headless: true }); const { page, errors } = await open(browser, fixture)
+      await openTool(page)
+      const requests = []
+      page.on('request', request => { if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/process/cleanuparr-transition/prepare') requests.push(request.postDataJSON()) })
+      let intercepted = 0
+      await page.route('**/api/process/cleanuparr-transition/prepare', route => ++intercepted === 1
+        ? route.fulfill({ status: 504, contentType: 'text/plain', body: 'Fixture gateway could not confirm the request.' }) : route.continue())
+      await panel(page).getByRole('button', { name: 'Retry preparation', exact: true }).click()
+      const failure = panel(page).locator('[data-cleanuparr-request-error]')
+      await failure.waitFor()
+      assert.match(await failure.innerText(), /Retry preparation request failed \(HTTP 504\): Request failed with status code 504/)
+      assert.match(await panel(page).locator('[data-cleanuparr-received-status]').innerText(), /^Last received migration status: prepare_failed$/)
+      assert.equal(await panel(page).locator('[data-cleanuparr-saved-error]').innerText(), 'Saved migration error: Earlier preparation failed; source files were retained.')
+      assert.deepEqual(requests, [retryPayload])
+      const refreshed = page.waitForResponse(response => response.request().method() === 'GET' && new URL(response.url()).pathname.endsWith('/cleanuparr-transition/status'))
+      await panel(page).getByRole('button', { name: 'Refresh saved migration status', exact: true }).click()
+      assert.equal((await refreshed).status(), 200)
+      await page.waitForFunction(() => !document.querySelector('[data-cleanuparr-transition]')?.textContent.includes('Refreshing migration status…'))
+      assert.match(await failure.innerText(), /Retry preparation request failed \(HTTP 504\): Request failed with status code 504/)
+      assert.equal(await panel(page).locator('[data-cleanuparr-saved-error]').innerText(), 'Saved migration error: Earlier preparation failed; source files were retained.')
+      // Cross one normal polling interval: a status refresh must never replay the failed mutation.
+      await page.waitForTimeout(3200)
+      assert.equal(requests.length, 1)
+      assert.equal(fixture.state.preparePosts, 0)
+      await panel(page).getByRole('button', { name: 'Retry preparation', exact: true }).click()
+      await panel(page).getByText('Preparation continues in the backend.', { exact: false }).waitFor()
+      assert.equal(await failure.count(), 0, 'Only a successful explicit new operation clears the preceding failed request')
+      assert.deepEqual(requests, [retryPayload, retryPayload])
+      assert.equal(fixture.state.preparePosts, 1)
+      assert.deepEqual(fixture.state.unexpected, [])
+      assert.deepEqual(errors, [])
+    } finally { await browser?.close(); await fixture.close() }
+  })
+
+  test(name + ': reviewing retained choices preserves a failed request until the replacement selection changes', built, async () => {
+    const fixture = await createCleanuparrMigrationPageFixture(); let browser
+    const retryPayload = { source_instance: 'InfiniDysk', target_instance: 'InfiniDysk', target_mode: 'create', source_fingerprint: 'source-InfiniDysk', target_fingerprint: 'target-InfiniDysk' }
+    try {
+      fixture.state.jobs['prepared-InfiniDysk'] = { protocol_version: 1, status: 'prepare_failed', prepared_id: 'prepared-InfiniDysk', source_instance: 'InfiniDysk', target_instance: 'InfiniDysk',
+        target_mode: 'create', target_creation: { target_mode: 'create', would_create: true }, source_fingerprint: retryPayload.source_fingerprint, target_fingerprint: retryPayload.target_fingerprint,
+        source_preserved: true, error: 'Earlier preparation needs review.', can_retry: true, retryable: true, retry_payload: retryPayload }
+      browser = await type.launch({ headless: true }); const { page, errors } = await open(browser, fixture)
+      await openTool(page)
+      let requests = 0
+      await page.route('**/api/process/cleanuparr-transition/prepare', route => { requests++; return route.fulfill({ status: 504, contentType: 'application/json', body: JSON.stringify({ detail: 'The retry request was not confirmed.' }) }) })
+      await panel(page).getByRole('button', { name: 'Retry preparation', exact: true }).click()
+      const failure = panel(page).locator('[data-cleanuparr-request-error]')
+      await failure.waitFor()
+      assert.match(await failure.innerText(), /Retry preparation request failed \(HTTP 504\): The retry request was not confirmed\./)
+      fixture.state.jobs['prepared-InfiniDysk'].can_retry = false
+      fixture.state.jobs['prepared-InfiniDysk'].fresh_preview_required = true
+      await panel(page).getByRole('button', { name: 'Refresh saved migration status', exact: true }).click()
+      await panel(page).getByRole('button', { name: 'Review this retained replacement again', exact: true }).click()
+      await panel(page).locator('[data-cleanuparr-retained-record]').waitFor()
+      assert.match(await failure.innerText(), /The retry request was not confirmed\./, 'GET choices and its internal plan reset must preserve the failed request')
+      await panel(page).getByRole('button', { name: 'Open the retained preparation record', exact: true }).click()
+      await panel(page).locator('[data-cleanuparr-saved-error]').waitFor()
+      assert.match(await failure.innerText(), /The retry request was not confirmed\./)
+      await panel(page).getByRole('button', { name: 'Review this retained replacement again', exact: true }).click()
+      await panel(page).locator('[data-cleanuparr-retained-record]').waitFor()
+      await panel(page).locator('[data-cleanuparr-target-options] > summary').click()
+      await panel(page).getByRole('textbox', { name: 'Replacement name', exact: true }).fill('Different replacement')
+      assert.equal(await failure.count(), 0, 'Changing the replacement creates a new selection context')
+      assert.equal(requests, 1)
+      assert.equal(fixture.state.preparePosts, 0)
+      assert.equal(fixture.state.jobs['prepared-InfiniDysk'].status, 'prepare_failed')
+      assert.deepEqual(fixture.state.unexpected, [])
+      assert.deepEqual(errors, [])
+    } finally { await browser?.close(); await fixture.close() }
+  })
+
   test(name + ': a changed owned-created target gets a fresh create-mode preview without losing the retained record', built, async () => {
     const fixture = await createCleanuparrMigrationPageFixture(); let browser
     try {

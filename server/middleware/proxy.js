@@ -8,6 +8,7 @@ import {
   isMediaStormNavigationPath,
   shouldRouteNzbDavPlaybackNavigation,
   shouldPreferDumbApiRoute,
+  isDumbCleanuparrApiPath,
   shouldPreserveExternalServiceRedirect,
   shouldRouteEmbeddedServiceApi,
 } from '../utils/embeddedServiceRoutes.js';
@@ -163,7 +164,7 @@ const isDumbAuthApiPath = (pathname) => {
 };
 
 const isDumbApiPath = (pathname) => {
-  return pathname === '/api/preferences/notices' || pathname === '/api/preferences/startup-history' || pathname === '/api/health' ||
+  return isDumbCleanuparrApiPath(pathname) || pathname === '/api/preferences/notices' || pathname === '/api/preferences/startup-history' || pathname === '/api/health' ||
     pathname === '/api/logs' ||
     pathname === '/api/metrics' ||
     pathname === '/api/metrics/history_series' ||
@@ -654,6 +655,15 @@ export default defineEventHandler(async (event) => {
         proxyReq.removeHeader('cookie');
         if (filtered.headers.cookie) proxyReq.setHeader('cookie', filtered.headers.cookie);
       } },
+    });
+  }
+
+  // Dashboard migration controls never inherit an embedded document, cookie
+  // or session owner. Resolve them before any service-context rewriting.
+  if (isDumbCleanuparrApiPath(event.node.req.url)) {
+    delete event.node.req.headers['x-dumb-ui-service'];
+    return new Promise((resolve, reject) => {
+      apiProxy(event.node.req, event.node.res, (error) => error ? reject(error) : resolve());
     });
   }
 

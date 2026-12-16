@@ -118,6 +118,17 @@ export const shouldRouteNzbDavPlaybackNavigation = ({
   )
 }
 
+const DUMB_CLEANUPARR_API_PREFIXES = [
+  '/api/process/cleanuparr-transition',
+  '/api/process/cleanuparr-native-credentials',
+  '/api/preferences/cleanuparr-migration',
+]
+export const isDumbCleanuparrApiPath = (url) => {
+  if (typeof url !== 'string') return false
+  const pathname = url.split(/[?#]/, 1)[0]
+  return DUMB_CLEANUPARR_API_PREFIXES.some(prefix => pathname === prefix || pathname.startsWith(prefix + '/'))
+}
+
 export const shouldPreferDumbApiRoute = ({
   isKnownDumbApiPath,
   hasExplicitEmbeddedContext,

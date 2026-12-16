@@ -27,6 +27,7 @@ const result = ref(null)
 const retainedResult = ref(null)
 const busy = ref('')
 const error = ref('')
+const lastFailedRequest = ref(null)
 const choicesError = ref('')
 const uncertain = ref(false)
 const statusReadFailed = ref(false)
@@ -79,7 +80,8 @@ const savedStatus = computed(() => result.value?.status === 'preparing'
   || (result.value && result.value.status !== 'not_started' ? 'Migration needs review' : '')))
 
 function resetPlan() { result.value = null; error.value = ''; uncertain.value = false; statusReadFailed.value = false; policyReviewed.value = false; rollbackReviewed.value = false }
-function resetTarget() { replacementName.value = source.value; targetMode.value = 'create'; existingTarget.value = ''; resetPlan() }
+function resetSelectionPlan() { resetPlan(); lastFailedRequest.value = null }
+function resetTarget() { replacementName.value = source.value; targetMode.value = 'create'; existingTarget.value = ''; resetSelectionPlan() }
 function settingText(value) { return value === true ? 'On' : value === false ? 'Off' : value ?? 'Not provided' }
 function reviewText(value) {
   if (typeof value === 'string') return value
@@ -123,7 +125,7 @@ async function loadChoices() {
   source.value = ''; retainedResult.value = null
   manualOpen.value = false
   panelOpen.value = false
-  resetPlan()
+  resetSelectionPlan()
   void preferences.ensureLoaded({ force: true })
   try {
     let next
@@ -203,11 +205,17 @@ async function perform(operation) {
     const next = await processService.cleanuparrTransition(operation === 'retry' ? 'prepare' : operation, payload)
     if (requestGeneration !== generation) return
     acceptResult(next)
+    lastFailedRequest.value = null
     if (['cutover', 'rollback'].includes(operation)) emit('completed', next)
   } catch (err) {
     if (requestGeneration === generation) {
       if (['prepare', 'retry', 'cutover', 'rollback'].includes(operation)) uncertain.value = true
-      error.value = String(err?.response?.data?.detail || err?.message || 'The migration could not be confirmed. Refresh its saved status before retrying.')
+      const status = Number(err?.response?.status)
+      lastFailedRequest.value = {
+        operation: operation === 'retry' ? 'Retry preparation' : operation === 'prepare' ? 'Prepare' : operation === 'cutover' ? 'Switch' : operation === 'rollback' ? 'Restore NeutArr' : 'Preview',
+        httpStatus: Number.isInteger(status) && status >= 100 && status <= 599 ? status : null,
+        message: String(err?.response?.data?.detail || err?.message || 'The migration could not be confirmed. Refresh its saved status before retrying.'),
+      }
     }
   } finally { if (requestGeneration === generation) { busy.value = ''; schedulePolling() } }
 }
@@ -292,9 +300,9 @@ onBeforeUnmount(() => { generation++; stopPolling(); if (expiryTimer) clearTimeo
           <details class="rounded border border-slate-700 p-3" data-cleanuparr-target-options>
             <summary class="cursor-pointer">Optional: rename or reuse an existing instance</summary>
             <div class="mt-3 space-y-3">
-              <label class="block">Replacement choice<select v-model="targetMode" class="mt-1 block w-full rounded bg-slate-800 p-2" :disabled="Boolean(busy)" @change="resetPlan"><option value="create">Create a new replacement</option><option v-if="choices.existing_targets.length" value="existing">Review reuse of an existing Cleanuparr instance</option></select></label>
-              <label v-if="targetMode === 'create'" class="block">Replacement name<input v-model="replacementName" :disabled="Boolean(busy)" class="mt-1 block w-full rounded bg-slate-800 p-2" @input="resetPlan" /></label>
-              <label v-else class="block">Existing Cleanuparr instance<select v-model="existingTarget" class="mt-1 block w-full rounded bg-slate-800 p-2" :disabled="Boolean(busy)" @change="resetPlan"><option value="" disabled>Choose the existing instance to review</option><option v-for="item in choices.existing_targets" :key="item.instance" :value="item.instance">{{ item.process_name }} — {{ item.instance }}</option></select></label>
+              <label class="block">Replacement choice<select v-model="targetMode" class="mt-1 block w-full rounded bg-slate-800 p-2" :disabled="Boolean(busy)" @change="resetSelectionPlan"><option value="create">Create a new replacement</option><option v-if="choices.existing_targets.length" value="existing">Review reuse of an existing Cleanuparr instance</option></select></label>
+              <label v-if="targetMode === 'create'" class="block">Replacement name<input v-model="replacementName" :disabled="Boolean(busy)" class="mt-1 block w-full rounded bg-slate-800 p-2" @input="resetSelectionPlan" /></label>
+              <label v-else class="block">Existing Cleanuparr instance<select v-model="existingTarget" class="mt-1 block w-full rounded bg-slate-800 p-2" :disabled="Boolean(busy)" @change="resetSelectionPlan"><option value="" disabled>Choose the existing instance to review</option><option v-for="item in choices.existing_targets" :key="item.instance" :value="item.instance">{{ item.process_name }} — {{ item.instance }}</option></select></label>
               <p v-if="targetMode === 'existing'" class="text-xs text-slate-400">Preparing this reviewed existing instance may pause its jobs. Choose it only deliberately; preview checks its state and refuses unsupported or conflicting configuration instead of silently overwriting it.</p>
             </div>
           </details>
@@ -305,12 +313,13 @@ onBeforeUnmount(() => { generation++; stopPolling(); if (expiryTimer) clearTimeo
         <p v-if="pollingPaused" role="status" class="text-amber-100">Automatic status refresh is paused. Preparation still runs in the backend; use Refresh saved migration status to resume checks without starting another job.</p>
         <p v-if="busy" role="status">{{ busy === 'choices' || busy === 'source' ? 'Reading configured instances…' : busy === 'preview' ? 'Reading current settings…' : busy === 'prepare' || busy === 'retry' ? 'Creating and preparing the paused replacement…' : busy === 'cutover' ? 'Checking Cleanuparr and switching automation…' : busy === 'rollback' ? 'Restoring NeutArr automation…' : 'Refreshing migration status…' }}</p>
         <p v-if="error" role="alert" class="text-rose-200">{{ error }}</p>
+        <p v-if="lastFailedRequest" role="alert" class="text-rose-200" data-cleanuparr-request-error><strong>{{ lastFailedRequest.operation }} request failed<span v-if="lastFailedRequest.httpStatus"> (HTTP {{ lastFailedRequest.httpStatus }})</span>:</strong> {{ lastFailedRequest.message }}</p>
         <div v-if="retainedResult" class="rounded border border-amber-700 p-3" data-cleanuparr-retained-record><p>Earlier preparation retained: {{ retainedResult.target_instance }} — {{ retainedResult.status }}</p><button class="mt-2 underline" @click="reopenRetained">Open the retained preparation record</button></div>
         <div v-if="result && result.status !== 'not_started'" class="space-y-3">
-          <p role="status">Migration status: <strong>{{ result.status }}</strong></p>
+          <p role="status" data-cleanuparr-received-status>Last received migration status: <strong>{{ result.status }}</strong></p>
           <p v-if="result.target_instance">Replacement instance: <strong>{{ result.target_instance }}</strong></p>
           <p v-if="result.progress?.message" role="status">{{ result.progress.message }}</p>
-          <p v-if="result.error" role="alert" class="text-rose-200">{{ reviewText(result.error) }}</p>
+          <p v-if="result.error" role="alert" class="text-rose-200" data-cleanuparr-saved-error><strong>Saved migration error:</strong> <span>{{ reviewText(result.error) }}</span></p>
           <button v-if="retryPayload" :disabled="!canRetry" class="rounded border border-cyan-600 px-3 py-2 disabled:opacity-50" @click="perform('retry')">Retry preparation</button>
           <p v-if="result.fresh_preview_required" class="text-amber-100">The source or owned replacement changed. Retry is unavailable until a new reviewed preview is obtained; the earlier record is retained.</p>
           <button v-if="result.fresh_preview_required && automaticSupported" :disabled="Boolean(busy)" class="rounded border border-slate-500 px-3 py-2 disabled:opacity-50" @click="reviewRetainedAgain">Review this retained replacement again</button>

@@ -100,7 +100,7 @@ for (const [name,type] of [['chromium',chromium],['firefox',firefox]]) {
       assert.equal(await page.getByText('Cycle interval: 900 seconds',{exact:true}).count(),1)
       assert.equal(await page.getByRole('button',{name:'Switch to Cleanuparr',exact:true}).count(),0)
       await page.getByRole('button',{name:'Create and prepare paused Cleanuparr',exact:true}).click()
-      await page.getByText('Migration status:',{exact:false}).filter({hasText:'prepared'}).waitFor()
+      await page.getByText('Last received migration status:',{exact:false}).filter({hasText:'prepared'}).waitFor()
       const switchButton=page.getByRole('button',{name:'Switch to Cleanuparr',exact:true})
       assert.equal(await switchButton.isDisabled(),true)
       assert.equal(await page.getByRole('link',{name:'Open prepared Cleanuparr in a new tab'}).getAttribute('href'),'/services/Cleanuparr%20Automation')
