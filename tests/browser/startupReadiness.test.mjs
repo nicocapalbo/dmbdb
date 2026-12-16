@@ -671,3 +671,65 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
     }
   })
 }
+
+const rosterSnapshot = (history, selection) => {
+  const phase = history ? 'degraded' : 'ready'
+  const required = selection === 'source' ? ['Source'] : ['empty', 'legacy-empty'].includes(selection) ? [] : ['Replacement']
+  const state = history && selection === 'source' ? 'degraded' : 'ready'
+  const result = { phase, terminal: true, startup_id: 'a'.repeat(64), expected_services: required, boot_expected_services: ['Source'], roster_verified: true, roster_sha256: 'c'.repeat(64),
+    services: Object.fromEntries(required.map(name => [name, { state: state === 'ready' ? 'ready' : 'failed', reason: 'Current required service has not passed native readiness.' }])),
+    inactive_services: selection === 'source' ? {} : { Source: { state: 'disabled', reason: 'Disabled after the verified replacement handover.' } },
+    failures: history ? { Source: 'The original source failed during boot; its history remains retained.' } : {}, startup_history_subject: 'b'.repeat(64), startup_history_dismissible: history,
+    current_readiness: { protocol: 1, state, fresh: true, checked_at: Date.now() / 1000, startup_id: 'a'.repeat(64), phase, expected_services: [...required], boot_expected_services: ['Source'], roster_verified: true, roster_sha256: 'c'.repeat(64),
+      services: Object.fromEntries(required.map((name, index) => [name, { state: state === 'ready' ? 'ready' : 'failed', pid: index + 100, process_created_at: 1000 }])) }, recheck: { state: 'idle' } }
+  if (selection === 'mismatch') result.current_readiness.roster_sha256 = 'd'.repeat(64)
+  if (selection === 'new-boot-proof') result.startup_id = 'e'.repeat(64)
+  if (selection === 'legacy-empty') for (const key of ['boot_expected_services', 'roster_verified', 'roster_sha256']) { delete result[key]; delete result.current_readiness[key] }
+  return result
+}
+
+for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
+  test(name + ': actual App follows verified current required rosters without discarding retired boot history', { timeout: 60000 }, async () => {
+    for (const history of [false, true]) {
+      const fixture = await createSetupRecoveryFixture(); let browser, selection = 'source'
+      fixture.reset({ startupControls: true })
+      Object.defineProperty(fixture.state, 'startup', { configurable: true, enumerable: true, get: () => rosterSnapshot(history, selection) })
+      try {
+        const opened = await open(type, fixture.origin, null, { expectBanner: history }); browser = opened.browser
+        const { page, errors } = opened, banner = page.locator('[data-startup-status]')
+        await page.locator('[data-startup-recheck]').waitFor()
+        if (history) await banner.getByRole('heading', { name: 'Startup completed with degraded services', exact: true }).waitFor()
+        else await banner.waitFor({ state: 'hidden' })
+        for (const next of ['replacement', 'empty']) {
+          selection = next
+          const observed = page.waitForResponse(startupStatusRead)
+          await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+          const body = await (await observed).json()
+          assert.deepEqual(body.boot_expected_services, ['Source'])
+          assert.equal(body.phase, history ? 'degraded' : 'ready')
+          assert.deepEqual(body.failures, history ? { Source: 'The original source failed during boot; its history remains retained.' } : {})
+          if (history) {
+            await banner.getByRole('heading', { name: 'Services recovered after startup', exact: true }).waitFor()
+            assert.equal(await banner.evaluate(element => element.classList.contains('startup-status-error')), false)
+            assert.match(await banner.innerText(), next === 'empty' ? /No services are currently required/ : /All 1 expected services now report ready/)
+            assert.doesNotMatch(await banner.innerText(), /Waiting for the services listed below/)
+            const inactive = banner.locator('[data-startup-inactive]')
+            if (!await inactive.evaluate(element => element.open)) await inactive.locator('summary').click()
+            await inactive.getByText('Disabled after the verified replacement handover.', { exact: false }).waitFor()
+            assert.match(await banner.innerText(), /Earlier startup failures \(history\)/)
+          } else await banner.waitFor({ state: 'hidden' })
+        }
+        for (const next of ['legacy-empty', 'mismatch', 'new-boot-proof']) {
+          selection = next
+          const observed = page.waitForResponse(startupStatusRead)
+          await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await observed
+          await banner.waitFor()
+          await page.waitForFunction(() => document.querySelector('[data-startup-status]')?.classList.contains('startup-status-error'))
+          assert.equal(await banner.getByRole('button', { name: 'Dismiss recovered notice', exact: true }).count(), 0)
+        }
+        assert.equal(fixture.calls.some(call => call.method !== 'GET'), false)
+        assert.deepEqual(errors, [])
+      } finally { await browser?.close(); await fixture.close() }
+    }
+  })
+}

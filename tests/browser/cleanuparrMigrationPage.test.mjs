@@ -15,7 +15,7 @@ const savedFailure = () => ({ protocol_version: 1, status: 'prepare_failed', pre
   retry_payload: { source_instance: 'InfiniDysk', target_instance: 'InfiniDysk', target_mode: 'create', source_fingerprint: 'source-InfiniDysk', target_fingerprint: 'target-InfiniDysk' } })
 const choiceRefresh = page => panel(page).locator('[data-cleanuparr-refresh-choices]')
 const waitForChoicesIdle = page => page.waitForFunction(() => { const button = document.querySelector('[data-cleanuparr-refresh-choices]'); return button && !button.disabled })
-async function open(browser, fixture, actor = 'a', { serviceName = 'NeutArr InfiniDysk', expectHidden = false } = {}) {
+async function open(browser, fixture, actor = 'a', { serviceName = 'NeutArr InfiniDysk', expectHidden = false, migrationStatus = true } = {}) {
   const context = await browser.newContext({ viewport: { width: 1100, height: 900 } })
   await context.addInitScript(input => { localStorage.setItem('dumb_access_token', input.token); localStorage.setItem('dumb_remember_me', 'true'); window.__migrationCardFlashed = false; if (input.expectHidden) new MutationObserver(() => { if (document.querySelector('[data-cleanuparr-transition]')) window.__migrationCardFlashed = true }).observe(document, { subtree: true, childList: true }) }, { token: 'fixture-' + actor, expectHidden })
   await context.route('**/*', route => {
@@ -26,11 +26,13 @@ async function open(browser, fixture, actor = 'a', { serviceName = 'NeutArr Infi
   })
   const page = await context.newPage()
   const errors = []; page.on('pageerror', error => errors.push(error.message)); page.setDefaultTimeout(18000)
-  const statusRead = page.waitForResponse(response => response.request().method() === 'GET' && new URL(response.url()).pathname.endsWith('/cleanuparr-transition/status'))
+  const statusRead = migrationStatus ? page.waitForResponse(response => response.request().method() === 'GET' && new URL(response.url()).pathname.endsWith('/cleanuparr-transition/status')) : null
   await page.goto(fixture.origin + '/services/' + encodeURIComponent(serviceName))
   await page.getByRole('button', { name: 'Service tools', exact: true }).waitFor()
-  await statusRead
-  await page.waitForFunction(() => { const state = document.querySelector('#__nuxt')?.__vue_app__?.config.globalProperties.$pinia?.state.value.cleanuparrMigrationPreferences; return state?.loaded || state?.error })
+  if (statusRead) {
+    await statusRead
+    await page.waitForFunction(() => { const state = document.querySelector('#__nuxt')?.__vue_app__?.config.globalProperties.$pinia?.state.value.cleanuparrMigrationPreferences; return state?.loaded || state?.error })
+  }
   return { context, page, errors }
 }
 async function openTool(page) {
@@ -842,6 +844,68 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
         assert.equal(await description.innerText(), expected)
         assert.doesNotMatch(await description.innerText(), /paused|will be created/i)
       }
+      assert.equal(migrationPosts(fixture).length, 0)
+      assert.deepEqual(fixture.state.unexpected, [])
+      assert.deepEqual(errors, [])
+    } finally { await browser?.close(); await fixture.close() }
+  })
+}
+
+for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
+  test(name + ': native sign-in remains rediscoverable after hide, reload and exact-instance navigation without storing secrets', built, async () => {
+    const fixture = await createCleanuparrMigrationPageFixture(); let browser
+    const reads = () => fixture.state.calls.filter(call => call.path === '/process/cleanuparr-native-credentials')
+    try {
+      for (const instance of ['InfiniDysk', 'Second']) fixture.state.targets[instance] = { enabled: true, process_name: 'Cleanuparr ' + instance, port: instance === 'InfiniDysk' ? 11012 : 11013 }
+      browser = await type.launch({ headless: true })
+      const { page, errors } = await open(browser, fixture, 'a', { serviceName: 'Cleanuparr InfiniDysk', migrationStatus: false })
+      const disclosure = page.locator('[data-cleanuparr-credentials]')
+      const password = page.getByText('native-fixture-password', { exact: true })
+      const openSignIn = async () => {
+        await page.getByRole('button', { name: 'Service tools', exact: true }).click()
+        await page.getByRole('menuitem').filter({ has: page.getByText('Native Cleanuparr sign-in', { exact: true }) }).click()
+        await page.locator('[data-cleanuparr-credentials][open]').waitFor()
+        await disclosure.getByText('This is not a one-time notice.', { exact: false }).waitFor()
+      }
+      const noStoredPassword = async () => {
+        assert.equal(await page.evaluate(() => [localStorage, sessionStorage].some(storage => Object.values(storage).some(value => String(value).includes('native-fixture-password')))), false)
+      }
+      assert.equal(reads().length, 0)
+      await openSignIn()
+      assert.equal(reads().length, 0, 'Opening the permanent shortcut must not fetch a secret')
+      await disclosure.getByRole('button', { name: 'Reveal native sign-in', exact: true }).click()
+      await password.waitFor()
+      assert.deepEqual(reads().map(call => [call.method, call.instance]), [['GET', 'InfiniDysk']])
+      await noStoredPassword()
+      await disclosure.getByRole('button', { name: 'Hide native sign-in', exact: true }).click()
+      await disclosure.getByRole('button', { name: 'Reveal native sign-in', exact: true }).waitFor()
+      assert.equal(await password.count(), 0)
+      await page.reload()
+      await page.getByRole('button', { name: 'Service tools', exact: true }).waitFor()
+      assert.equal(reads().length, 1)
+      assert.equal(await password.count(), 0)
+      await openSignIn()
+      assert.equal(reads().length, 1)
+      await disclosure.getByRole('button', { name: 'Reveal native sign-in', exact: true }).click()
+      await password.waitFor()
+      assert.deepEqual(reads().map(call => call.instance), ['InfiniDysk', 'InfiniDysk'])
+      await page.goto(fixture.origin + '/services/' + encodeURIComponent('Cleanuparr Second'))
+      await page.getByRole('button', { name: 'Service tools', exact: true }).waitFor()
+      assert.equal(await password.count(), 0)
+      await openSignIn()
+      assert.equal(reads().length, 2)
+      await disclosure.getByRole('button', { name: 'Reveal native sign-in', exact: true }).click()
+      await password.waitFor()
+      assert.deepEqual(reads().map(call => call.instance), ['InfiniDysk', 'InfiniDysk', 'Second'])
+      await page.goto(fixture.origin + '/services/' + encodeURIComponent('Cleanuparr InfiniDysk'))
+      await page.getByRole('button', { name: 'Service tools', exact: true }).waitFor()
+      assert.equal(await password.count(), 0)
+      await openSignIn()
+      assert.equal(reads().length, 3)
+      await disclosure.getByRole('button', { name: 'Reveal native sign-in', exact: true }).click()
+      await password.waitFor()
+      assert.deepEqual(reads().map(call => call.instance), ['InfiniDysk', 'InfiniDysk', 'Second', 'InfiniDysk'])
+      await noStoredPassword()
       assert.equal(migrationPosts(fixture).length, 0)
       assert.deepEqual(fixture.state.unexpected, [])
       assert.deepEqual(errors, [])

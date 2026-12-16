@@ -185,3 +185,87 @@ test('dismissal fully hides only verified recovered history; active or uncertain
     { current_readiness: { protocol: 1, state: 'ready', fresh: true, checked_at: Date.now() / 1000 - 31 } },
   ]) assert.equal(shouldShowStartupBanner({ ...status, ...changes }, { historyHidden: true }), true, JSON.stringify(changes))
 })
+
+
+const rosterStatus = ({ phase = 'ready', required = ['Replacement'], boot = ['Source'], failures = {} } = {}) => ({
+  phase, terminal: true, startup_id: 'a'.repeat(64), expected_services: [...required], boot_expected_services: [...boot],
+  roster_verified: true, roster_sha256: 'c'.repeat(64), failures,
+  services: Object.fromEntries(required.map(name => [name, { state: 'ready' }])),
+  inactive_services: required.includes('Source') ? {} : { Source: { state: 'disabled', reason: 'The service is disabled in the current configuration.' } },
+  startup_history_subject: 'b'.repeat(64), startup_history_dismissible: true,
+  current_readiness: { protocol: 1, state: 'ready', fresh: true, checked_at: Date.now() / 1000, startup_id: 'a'.repeat(64), phase,
+    expected_services: [...required], boot_expected_services: [...boot], roster_verified: true, roster_sha256: 'c'.repeat(64),
+    services: Object.fromEntries(required.map((name, index) => [name, { state: 'ready', pid: index + 100, process_created_at: 1000 }])) }, recheck: { state: 'idle' },
+})
+
+test('current required roster excludes retired boot failures from active readiness but retains their history', () => {
+  const value = rosterStatus({ phase: 'degraded', failures: { Source: 'Earlier source startup failure remains retained.' } })
+  const original = structuredClone(value)
+  const view = startupReadiness(value)
+  assert.equal(view.recoveredStartup, true)
+  assert.equal(view.currentStartupError, false)
+  assert.deepEqual(view.pending, [])
+  assert.deepEqual(view.failures, [{ name: 'Source', reason: 'Earlier source startup failure remains retained.' }])
+  assert.equal(startupHistorySubject(value), 'b'.repeat(64))
+  assert.equal(shouldShowStartupBanner(value, { historyHidden: true }), false)
+  assert.deepEqual(value, original)
+  assert.equal(startupReadiness(rosterStatus({ phase: 'degraded', failures: { DUMB: 'Unbound orchestration failure.' } })).recoveredStartup, false)
+})
+
+test('verified empty current required roster is explicit healthy state and may recover known boot history', () => {
+  const value = rosterStatus({ required: [] })
+  assert.equal(startupReadiness(value).currentStartupError, false)
+  assert.match(startupReadiness(value).message, /No services are currently required/)
+  assert.equal(shouldShowStartupBanner(value), false)
+  const recovered = rosterStatus({ phase: 'degraded', required: [], failures: { Source: 'Earlier launch failed.' } })
+  assert.equal(startupReadiness(recovered).recoveredStartup, true)
+  assert.equal(startupHistorySubject(recovered), 'b'.repeat(64))
+  const legacyEmpty = { ...verified(), phase: 'ready', expected_services: [], services: {}, failures: {} }
+  assert.equal(startupReadiness(legacyEmpty).currentStartupError, true)
+  assert.equal(shouldShowStartupBanner(legacyEmpty), true)
+})
+
+test('new roster proof fails closed on missing, mismatched, unverified or reused boot identities', () => {
+  const mutations = [
+    value => { value.current_readiness.roster_sha256 = 'd'.repeat(64) },
+    value => { value.roster_sha256 = null },
+    value => { value.roster_verified = false },
+    value => { value.current_readiness.roster_verified = false },
+    value => { value.current_readiness.expected_services = ['Different'] },
+    value => { value.current_readiness.boot_expected_services = ['Different'] },
+    value => { value.boot_expected_services = ['Source', null] },
+    value => { value.expected_services = ['Replacement', 'Replacement']; value.current_readiness.expected_services = [...value.expected_services] },
+    value => { value.startup_id = 'e'.repeat(64) },
+    value => { value.current_readiness.phase = 'initializing' },
+    value => { delete value.current_readiness.roster_sha256 },
+  ]
+  for (const mutate of mutations) {
+    const value = rosterStatus(); mutate(value)
+    assert.equal(startupReadiness(value).currentStartupError, true, JSON.stringify(value))
+    assert.equal(shouldShowStartupBanner(value), true)
+    assert.equal(startupHistorySubject({ ...value, phase: 'degraded', failures: { Source: 'Earlier failure.' } }), '')
+  }
+})
+
+test('inactive readiness explanations are bounded separate rows and never active pending requirements', () => {
+  const value = rosterStatus()
+  value.inactive_services = { Source: { state: 'stopped', reason: 'Stopped deliberately after source handover.' }, Removed: { state: 'removed', reason: 'No longer configured.' }, Replacement: { state: 'disabled', reason: 'Contradictory inactive annotation must not replace a current service.' }, Unknown: { state: 'failed', reason: 'Not an inactive state.' } }
+  const view = startupReadiness(value)
+  assert.deepEqual(view.pending, [])
+  assert.deepEqual(view.inactive, [
+    { name: 'Source', state: 'stopped', reason: 'Stopped deliberately after source handover.' },
+    { name: 'Removed', state: 'removed', reason: 'No longer configured.' },
+  ])
+  const pending = rosterStatus(); pending.services.Replacement = { state: 'failed', reason: 'Current native health failed.' }; pending.current_readiness.state = 'degraded'
+  assert.equal(startupReadiness(pending).currentStartupError, true)
+  assert.equal(startupReadiness(pending).pending[0].name, 'Replacement')
+})
+
+test('verified roster proof keeps the existing freshness and recovery-hold boundaries', () => {
+  const value = rosterStatus({ required: [] }); value.current_readiness.checked_at = 1000
+  for (const offset of [-1001, 30001]) assert.equal(startupProofFresh(value, 1000000 + offset), false)
+  for (const offset of [-1000, 0, 30000]) assert.equal(startupProofFresh(value, 1000000 + offset), true)
+  const held = rosterStatus({ phase: 'recovery_required', required: [] })
+  assert.equal(shouldShowStartupBanner(held), true)
+  assert.equal(startupReadiness(held).recoveredStartup, false)
+})

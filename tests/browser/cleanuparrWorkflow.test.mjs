@@ -163,7 +163,7 @@ for (const [name,type] of [['chromium',chromium],['firefox',firefox]]) {
       await page.getByRole('button',{name:'Reveal native sign-in',exact:true}).click()
       await page.getByText('cleanuparr-fixture-password',{exact:true}).waitFor()
       assert.equal((await page.evaluate(()=>window.calls)).length,1)
-      assert.equal(await page.evaluate(()=>Object.values(localStorage).some(value=>String(value).includes('cleanuparr-fixture-password'))),false)
+      assert.equal(await page.evaluate(()=>[localStorage,sessionStorage].some(storage=>Object.values(storage).some(value=>String(value).includes('cleanuparr-fixture-password')))),false)
       await page.getByText('Native Cleanuparr sign-in',{exact:true}).click()
       await page.getByText('Native Cleanuparr sign-in',{exact:true}).click()
       assert.doesNotMatch(await page.locator('body').innerText(),/cleanuparr-fixture-password/)

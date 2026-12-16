@@ -96,6 +96,9 @@ export async function createCleanuparrMigrationPageFixture() {
       if (path === '/process/optional-services') return send({ optional_services: [] })
       if (path === '/process/cleanuparr-native-credentials') {
         const instance = url.searchParams.get('instance')
+        call.instance = instance
+        response.setHeader('Cache-Control', 'no-store, private'); response.setHeader('Pragma', 'no-cache')
+        if (request.method !== 'GET') return send({}, 405)
         if (!Object.hasOwn(state.targets, instance)) return send({}, 404)
         return send({ instance, username: 'dumb-fixture', password: 'native-fixture-password' })
       }

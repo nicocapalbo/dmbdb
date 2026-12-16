@@ -22,6 +22,7 @@ onBeforeUnmount(() => clearInterval(clock))
     <ul v-if="!historySyncPending && view.pending.length" class="mt-2 space-y-1">
       <li v-for="service in view.pending" :key="service.name"><strong>{{ service.name }}</strong>: {{ service.reason }}</li>
     </ul>
+    <details v-if="!historySyncPending && view.inactive.length" class="mt-2" data-startup-inactive><summary>Not currently required ({{ view.inactive.length }})</summary><ul class="mt-1 space-y-1"><li v-for="service in view.inactive" :key="service.name"><strong>{{ service.name }}</strong>: {{ service.reason }}</li></ul></details>
     <template v-if="!historySyncPending && view.failures.length">
       <p class="mt-2 font-semibold">{{ view.failureHeading }}</p>
       <ul class="space-y-1"><li v-for="service in view.failures" :key="service.name"><strong>{{ service.name }}</strong>: {{ service.reason }}</li></ul>

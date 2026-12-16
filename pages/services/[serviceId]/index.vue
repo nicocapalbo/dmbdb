@@ -168,6 +168,7 @@ const updateError = ref('')
 const serviceUpdateOperations = useState('serviceUpdateOperations', () => ({}))
 const backendCapabilities = ref(null)
 const cleanuparrTransitionPanel = ref(null)
+const cleanuparrNativeCredentials = ref(null)
 const runtimeApiLogLevelSupported = ref(false)
 const runtimeApiLogLevel = ref(null)
 const runtimeApiLogLevelLoading = ref(false)
@@ -5702,6 +5703,14 @@ const serviceToolGroups = computed(() => [
     label: 'Data',
     items: [
       {
+        id: 'cleanuparr-native-signin',
+        icon: 'key',
+        label: 'Native Cleanuparr sign-in',
+        description: 'Reveal DUMB’s saved account for this instance again without resetting it.',
+        visible: currentServiceConfigKey.value === 'cleanuparr' && backendCapabilities.value?.cleanuparr_native_credentials === true,
+        onSelect: () => { void nextTick(() => cleanuparrNativeCredentials.value?.open()) },
+      },
+      {
         id: 'cleanuparr-migration',
         icon: 'swap_horiz',
         label: 'Migration to Cleanuparr',
@@ -6372,7 +6381,7 @@ onMounted(async () => {
 
     <div v-else class="h-full flex flex-col">
       <SetupStatusPanel :service-key="currentServiceConfigKey" :process-name="currentServiceName" />
-      <CleanuparrNativeCredentials v-if="currentServiceConfigKey === 'cleanuparr' && backendCapabilities?.cleanuparr_native_credentials === true" :key="currentServiceName" :instance-name="service?.instance_name || service?.config?.instance_name || ''" />
+      <CleanuparrNativeCredentials ref="cleanuparrNativeCredentials" v-if="currentServiceConfigKey === 'cleanuparr' && backendCapabilities?.cleanuparr_native_credentials === true" :key="currentServiceName" :instance-name="service?.instance_name || service?.config?.instance_name || ''" />
       <p v-if="utilityNavigationNotice" role="status" class="mx-4 my-2 rounded border border-amber-500/40 p-3 text-sm" data-testid="service-utility-notice">{{ utilityNavigationNotice }}</p>
       <ArrPostgresMigrationPanel
         :open="arrPostgresMigrationPanelOpen"
