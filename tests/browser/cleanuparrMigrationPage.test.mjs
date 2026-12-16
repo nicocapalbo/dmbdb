@@ -41,7 +41,7 @@ async function openTool(page) {
 }
 async function prepare(page) {
   await panel(page).getByRole('button', { name: 'Preview migration', exact: true }).click()
-  await panel(page).getByText('A new paused replacement will be created.', { exact: true }).waitFor()
+  await panel(page).getByText('Replacement choice: a new Cleanuparr instance.', { exact: true }).waitFor()
   await panel(page).getByRole('button', { name: 'Create and prepare paused Cleanuparr', exact: true }).click()
   await panel(page).getByText('Preparation continues in the backend.', { exact: false }).waitFor()
 }
