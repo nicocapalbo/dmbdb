@@ -187,6 +187,50 @@ const stopPreview = async child => {
     assert.ok(child.exitCode !== null || child.signalCode !== null, 'The exact preview child must terminate')
   } finally { clearTimeout(force) }
 }
+
+async function installStartupProofClockProbe(page) {
+  await page.addInitScript(() => {
+    const nativeSetInterval = window.setInterval.bind(window)
+    const probe = window.__startupProofClockProbe = { registered: 0, holdBefore: 0, hold: false, pending: [], mounts: [], lastTickAt: null }
+    window.setInterval = (callback, period, ...args) => {
+      // Pause clocks already present after healthy startup, including App.
+      // Any newly mounted Banner receives a later ID and keeps its native clock.
+      if (period !== 1000) return nativeSetInterval(callback, period, ...args)
+      const registered = ++probe.registered
+      return nativeSetInterval(() => {
+        const run = () => { probe.lastTickAt = Date.now(); callback(...args) }
+        if (probe.hold && registered <= probe.holdBefore) probe.pending.push(run)
+        else run()
+      }, period)
+    }
+    probe.resume = () => { probe.hold = false; for (const run of probe.pending.splice(0)) run() }
+    let previous = null
+    new MutationObserver(() => {
+      const banner = document.querySelector('[data-startup-status]')
+      if (probe.hold && banner && banner !== previous) probe.mounts.push({ heading: banner.querySelector('h2')?.textContent, error: banner.classList.contains('startup-status-error'), at: Date.now(), lastTickAt: probe.lastTickAt })
+      previous = banner
+    }).observe(document, { subtree: true, childList: true })
+  })
+}
+const startupStatusRead = response => response.request().method() === 'GET' && new URL(response.url()).pathname === '/api/process/startup-status'
+async function verifyStartupPollsWithoutClockFlash(page) {
+  await page.evaluate(() => { const probe = window.__startupProofClockProbe; if (!probe?.registered) throw new Error('App freshness timers were not observed'); probe.mounts = []; probe.holdBefore = probe.registered; probe.hold = true })
+  for (let cycle = 0; cycle < 2; cycle++) {
+    const response = await page.waitForResponse(startupStatusRead, { timeout: 15000 })
+    assert.equal(response.status(), 200)
+    await response.finished()
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    const observed = await page.evaluate(() => ({ mounts: window.__startupProofClockProbe.mounts, queued: window.__startupProofClockProbe.pending.length }))
+    assert.ok(observed.queued > 0, 'The real five-second poll must run while only the App freshness ticks are late')
+    assert.deepEqual(observed.mounts, [], 'A fresh healthy or dismissed-history GET must never mount even a transient startup banner')
+    assert.equal(await page.locator('[data-startup-status]').count(), 0)
+  }
+  await page.evaluate(() => window.__startupProofClockProbe.resume())
+}
+async function releaseStartupProofClockProbe(page) {
+  if (page && !page.isClosed()) await page.evaluate(() => window.__startupProofClockProbe?.resume()).catch(() => {})
+}
+
 const openBrowser = async (type, origin) => {
   const browser = await type.launch({ headless: true })
   try {
@@ -523,5 +567,35 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       assertNoMutations(app.state)
       assert.deepEqual(errors, [])
     } finally { release?.(); await browser?.close(); await app.close() }
+  })
+}
+
+
+for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
+  test(name + ': packaged healthy and dismissed startup results never flash during delayed App freshness ticks', builtOnly, async () => {
+    for (const dismissed of [false, true]) {
+      const app = await fixture({ startupControls: true }); let browser, page
+      Object.defineProperty(app.state, 'startup', { configurable: true, enumerable: true, get: () => ({ phase: dismissed ? 'degraded' : 'ready', terminal: true, startup_id: 'a'.repeat(64), expected_services: ['Plex'], services: { Plex: { state: 'ready' } },
+        failures: dismissed ? { Plex: 'Earlier startup failure remains retained as history.' } : {}, startup_history_subject: 'b'.repeat(64), startup_history_dismissible: dismissed,
+        current_readiness: { protocol: 1, state: 'ready', fresh: true, checked_at: (Date.now() + 200) / 1000 }, recheck: { state: 'idle' } }) })
+      if (dismissed) app.state.historyRecords = [{ kind: 'startup_history', subject: 'b'.repeat(64), dismissed: true, snoozed_until: 0, seen_at: 0, updated_at: Math.floor(Date.now() / 1000) }]
+      try {
+        const opened = await openBrowser(type, app.origin); browser = opened.browser; page = opened.page
+        await installStartupProofClockProbe(page)
+        const initial = page.waitForResponse(startupStatusRead)
+        await page.goto(app.origin + '/'); await initial
+        await page.locator('[data-startup-recheck]').waitFor()
+        if (dismissed) await page.waitForFunction(() => { const root = document.querySelector('#__nuxt') || document.querySelector('#app'); const state = root?.__vue_app__?.config.globalProperties.$pinia?.state.value.startupHistoryPreferences; return state?.loaded && state.snapshot?.records.some(record => record.kind === 'startup_history' && record.dismissed) })
+        await page.locator('[data-startup-status]').waitFor({ state: 'hidden' })
+        const before = app.state.calls.filter(call => call.path === '/api/process/startup-status').length
+        await verifyStartupPollsWithoutClockFlash(page)
+        assert.ok(app.state.calls.filter(call => call.path === '/api/process/startup-status').length >= before + 2)
+        const posts = app.state.calls.filter(call => call.method === 'POST')
+        assert.equal(posts.some(call => call.path.startsWith('/api/process/')), false, 'Readiness polling must never submit automatic rechecks or service operations')
+        assert.ok(posts.every(call => call.path === '/api/auth/verify' || call.readOnlyMetadata === true || call.presentationOnly === true), 'Only the existing auth handshake and classified dashboard metadata/presentation requests are allowed')
+        assert.deepEqual(app.state.unexpectedMutations, [])
+        assert.deepEqual(opened.errors, [])
+      } finally { await releaseStartupProofClockProbe(page); await browser?.close(); await app.close() }
+    }
   })
 }

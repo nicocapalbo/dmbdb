@@ -58,7 +58,51 @@ before(async () => {
 })
 after(async () => { await component?.close() })
 
-const open = async (type, origin, input, { expectBanner = true } = {}) => {
+
+async function installStartupProofClockProbe(page) {
+  await page.addInitScript(() => {
+    const nativeSetInterval = window.setInterval.bind(window)
+    const probe = window.__startupProofClockProbe = { registered: 0, holdBefore: 0, hold: false, pending: [], mounts: [], lastTickAt: null }
+    window.setInterval = (callback, period, ...args) => {
+      // Pause clocks already present after healthy startup, including App.
+      // Any newly mounted Banner receives a later ID and keeps its native clock.
+      if (period !== 1000) return nativeSetInterval(callback, period, ...args)
+      const registered = ++probe.registered
+      return nativeSetInterval(() => {
+        const run = () => { probe.lastTickAt = Date.now(); callback(...args) }
+        if (probe.hold && registered <= probe.holdBefore) probe.pending.push(run)
+        else run()
+      }, period)
+    }
+    probe.resume = () => { probe.hold = false; for (const run of probe.pending.splice(0)) run() }
+    let previous = null
+    new MutationObserver(() => {
+      const banner = document.querySelector('[data-startup-status]')
+      if (probe.hold && banner && banner !== previous) probe.mounts.push({ heading: banner.querySelector('h2')?.textContent, error: banner.classList.contains('startup-status-error'), at: Date.now(), lastTickAt: probe.lastTickAt })
+      previous = banner
+    }).observe(document, { subtree: true, childList: true })
+  })
+}
+const startupStatusRead = response => response.request().method() === 'GET' && new URL(response.url()).pathname === '/api/process/startup-status'
+async function verifyStartupPollsWithoutClockFlash(page) {
+  await page.evaluate(() => { const probe = window.__startupProofClockProbe; if (!probe?.registered) throw new Error('App freshness timers were not observed'); probe.mounts = []; probe.holdBefore = probe.registered; probe.hold = true })
+  for (let cycle = 0; cycle < 2; cycle++) {
+    const response = await page.waitForResponse(startupStatusRead, { timeout: 15000 })
+    assert.equal(response.status(), 200)
+    await response.finished()
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    const observed = await page.evaluate(() => ({ mounts: window.__startupProofClockProbe.mounts, queued: window.__startupProofClockProbe.pending.length }))
+    assert.ok(observed.queued > 0, 'The real five-second poll must run while only the App freshness ticks are late')
+    assert.deepEqual(observed.mounts, [], 'A fresh healthy or dismissed-history GET must never mount even a transient startup banner')
+    assert.equal(await page.locator('[data-startup-status]').count(), 0)
+  }
+  await page.evaluate(() => window.__startupProofClockProbe.resume())
+}
+async function releaseStartupProofClockProbe(page) {
+  if (page && !page.isClosed()) await page.evaluate(() => window.__startupProofClockProbe?.resume()).catch(() => {})
+}
+
+const open = async (type, origin, input, { expectBanner = true, lateProofClock = false } = {}) => {
   const browser = await type.launch({ headless: true })
   try {
     const page = await browser.newPage({ viewport: { width: 1100, height: 850 } })
@@ -71,6 +115,7 @@ const open = async (type, origin, input, { expectBanner = true } = {}) => {
       window.__startupVisibility = 'visible'
       Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => window.__startupVisibility })
     }, input)
+    if (lateProofClock) await installStartupProofClockProbe(page)
     const readyRead = expectBanner ? null : page.waitForResponse(response => new URL(response.url()).pathname === '/api/process/startup-status')
     await page.goto(origin)
     if (readyRead) await readyRead
@@ -575,5 +620,54 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       }
       assert.deepEqual(errors, [])
     } finally { release?.(); await browser?.close(); await fixture.close() }
+  })
+}
+
+
+for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
+  test(name + ': healthy and dismissed startup results never flash during delayed App freshness ticks', { timeout: 90000 }, async () => {
+    for (const dismissed of [false, true]) {
+      const fixture = await createSetupRecoveryFixture(); let browser, page, mode = 'ready'
+      const status = () => {
+        const checked_at = (Date.now() + 200) / 1000
+        const current_readiness = { protocol: 1, state: 'ready', fresh: true, checked_at }
+        const value = controlledStartup({ phase: dismissed ? 'degraded' : 'ready', failures: dismissed ? startup().failures : {}, startup_history_dismissible: dismissed, current_readiness })
+        if (mode === 'degraded') return { ...value, phase: 'degraded', startup_history_dismissible: false, services: startup(false).services, current_readiness: { ...current_readiness, state: 'degraded' } }
+        if (mode === 'new-boot') return { ...value, phase: 'initializing', terminal: false, startup_id: 'c'.repeat(64), failures: {}, startup_history_dismissible: false, current_readiness: { protocol: 1, state: 'starting', fresh: false, checked_at: null } }
+        if (mode === 'stale') return { ...value, current_readiness: { ...current_readiness, fresh: false, checked_at: Date.now() / 1000 - 31 } }
+        if (mode === 'recovery') return { ...value, phase: 'recovery_required', failures: { 'Installation recovery': 'Retained recovery must be completed.' }, startup_history_dismissible: false }
+        return value
+      }
+      fixture.reset({ startupControls: true })
+      Object.defineProperty(fixture.state, 'startup', { configurable: true, enumerable: true, get: status })
+      if (dismissed) fixture.state.historyRecords = [{ kind: 'startup_history', subject: 'b'.repeat(64), dismissed: true, snoozed_until: 0, seen_at: 0, updated_at: 100 }]
+      try {
+        const opened = await open(type, fixture.origin, null, { expectBanner: false, lateProofClock: true }); browser = opened.browser; page = opened.page
+        const banner = page.locator('[data-startup-status]')
+        await page.locator('[data-startup-recheck]').waitFor()
+        if (dismissed) await page.waitForFunction(() => { const root = document.querySelector('#__nuxt') || document.querySelector('#app'); const state = root?.__vue_app__?.config.globalProperties.$pinia?.state.value.startupHistoryPreferences; return state?.loaded && state.snapshot?.records.some(record => record.kind === 'startup_history' && record.dismissed) })
+        await banner.waitFor({ state: 'hidden' })
+        const before = fixture.calls.filter(call => call.path === '/api/process/startup-status').length
+        await verifyStartupPollsWithoutClockFlash(page)
+        assert.ok(fixture.calls.filter(call => call.path === '/api/process/startup-status').length >= before + 2)
+        if (!dismissed) {
+          for (const [next, heading] of [['degraded', 'Startup completed with degraded services'], ['new-boot', 'Initializing DUMB'], ['stale', 'Current service readiness needs attention'], ['recovery', 'Installation recovery requires attention']]) {
+            mode = next
+            const observed = page.waitForResponse(startupStatusRead)
+            await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await observed
+            await banner.getByRole('heading', { name: heading, exact: true }).waitFor()
+            assert.equal(await banner.evaluate(element => element.classList.contains('startup-status-error')), next !== 'new-boot')
+            if (next !== 'recovery') {
+              mode = 'ready'
+              const restored = page.waitForResponse(startupStatusRead)
+              await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await restored
+              await banner.waitFor({ state: 'hidden' })
+            }
+          }
+        }
+        assert.equal(fixture.calls.some(call => call.method !== 'GET'), false)
+        assert.deepEqual(opened.errors, [])
+      } finally { await releaseStartupProofClockProbe(page); await browser?.close(); await fixture.close() }
+    }
   })
 }

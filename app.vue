@@ -173,6 +173,7 @@ const loadStartupStatus = async ({ recheck = false } = {}) => {
       response = await axios.post(endpoint, { expected_startup_id: startupStatus.value.startup_id }, { timeout: 15000, signal: request.signal })
     } else response = await axios.get(endpoint, { timeout: 15000, signal: request.signal })
     if (!current()) return
+    startupProofNow.value = Date.now()
     startupStatus.value = response.data
     startupStatusError.value = ''
     if (startupHistorySupported.value) void startupHistoryPreferences.ensureLoaded()
