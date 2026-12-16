@@ -472,3 +472,56 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
     } finally { await browser?.close(); await app.close() }
   })
 }
+
+for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
+  test(name + ': packaged readiness polling never dims the action and queued clicks respect startup identity', builtOnly, async () => {
+    const app = await fixture({ startupControls: true })
+    const ready = extra => ({ phase: 'ready', terminal: true, startup_id: 'a'.repeat(64), expected_services: ['Plex'],
+      services: { Plex: { state: 'ready' } }, failures: {}, current_readiness: { protocol: 1, state: 'ready', fresh: true, checked_at: Date.now() / 1000 },
+      recheck: { state: 'idle' }, startup_history_dismissible: false, ...extra })
+    let browser, release
+    try {
+      const opened = await openBrowser(type, app.origin); browser = opened.browser
+      const { page, errors } = opened
+      app.state.startup = ready()
+      await page.goto(app.origin + '/')
+      const action = page.locator('[data-startup-recheck]')
+      await action.waitFor()
+      let hold = true
+      await page.route('**/api/process/startup-status', async route => {
+        if (hold) { hold = false; await new Promise(resolve => { release = resolve }) }
+        await route.continue().catch(() => {})
+      })
+      const polling = page.waitForRequest(request => new URL(request.url()).pathname === '/api/process/startup-status')
+      await polling
+      assert.equal(await action.isEnabled(), true, 'The actual five-second GET must not dim the toolbar action')
+      assert.equal(app.state.calls.filter(call => call.path.endsWith('/recheck')).length, 0)
+      await action.click()
+      await action.getByText('Readiness check queued…', { exact: true }).waitFor()
+      assert.equal(await action.isDisabled(), true)
+      await action.dispatchEvent('click')
+      assert.equal(app.state.calls.filter(call => call.path.endsWith('/recheck')).length, 0)
+      const accepted = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/startup-status/recheck'))
+      release(); release = null
+      await accepted
+      await action.getByText('Checking readiness…', { exact: true }).waitFor()
+      assert.equal(app.state.calls.filter(call => call.path.endsWith('/recheck')).length, 1)
+      app.state.startup = ready({ recheck: { id: 'check_A', state: 'complete' } })
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+      await action.getByText('Recheck readiness', { exact: true }).waitFor()
+      hold = true
+      const secondRead = page.waitForRequest(request => new URL(request.url()).pathname === '/api/process/startup-status')
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+      await secondRead
+      await action.click()
+      await action.getByText('Readiness check queued…', { exact: true }).waitFor()
+      app.state.startup = ready({ startup_id: 'c'.repeat(64) })
+      release(); release = null
+      await page.locator('[data-startup-status]').getByRole('alert').filter({ hasText: 'startup state changed' }).waitFor()
+      assert.equal(app.state.calls.filter(call => call.path.endsWith('/recheck')).length, 1, 'A new startup identity requires a new explicit review/click')
+      assert.equal(await action.isEnabled(), true)
+      assertNoMutations(app.state)
+      assert.deepEqual(errors, [])
+    } finally { release?.(); await browser?.close(); await app.close() }
+  })
+}

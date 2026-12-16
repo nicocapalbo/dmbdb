@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import { once } from 'node:events'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { spawn } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium, firefox } from 'playwright'
@@ -135,6 +136,11 @@ const fixture = async (scenario = 'major') => {
     if (req.url.startsWith('/api/process/optional-services') && state.onboardingCatalog) return send({ optional_services: [] })
     if (req.url === '/api/health') return send({ status: state.onboardingCatalog ? 'healthy' : 'ok' })
     if (req.url === '/api/process/startup-status') return send(state.startup || { phase: 'ready', terminal: true, expected_services: [], services: {} })
+    if (req.url === '/api/process/installation-backups/status' && req.method === 'GET') {
+      await state.backupStatusGate
+      if (state.backupStatusOffline) { res.statusCode = 503; return send({ detail: 'Backup activity is temporarily unavailable.' }) }
+      return send({ protocol: 1, job: state.backupJob ?? null })
+    }
     if (req.url === '/api/process/capabilities') {
       await state.capabilitiesGate
       return send(state.capabilities)
@@ -169,6 +175,7 @@ const fixture = async (scenario = 'major') => {
     }
     if (req.url === '/api/process/backup-storage/default') { state.catalog.default_destination_id = body.destination_id; return send({ protocol: 1, default_destination_id: body.destination_id }) }
     if (req.url === `${base}/status`) {
+      await state.majorStatusGate
       if (state.majorStatusOffline) { res.statusCode = 503; return send({ detail: 'Migration status is temporarily unavailable.' }) }
       return send({ protocol: 1, runtime_generation: state.generation, mode: state.majorMode || (scenario === 'fresh' ? 'fresh' : 'migrate'), current: { mount_backend: 'rclone', mount_path: '/mnt/debrid/infinidysk', compatibility_auth_policy: state.currentAuthPolicy }, supported_mount_backends: ['rclone', 'fuse'], eligibility: { ready: !(state.blockers || []).length, blockers: state.blockers || [] }, job: state.job, ...(state.capabilities.infinidysk_v2_async_preview === true ? { preview_task: state.previewTask || null } : {}) })
     }
@@ -370,7 +377,173 @@ const assertReadable = async (locator, label) => {
   assert.ok(ratio >= 4.5, `${label}: normal migration text needs 4.5:1 contrast; got ${ratio.toFixed(2)}:1`)
 }
 
+
+const captureNoticeReload = async (page, browserName, phase) => {
+  const directory = process.env.DUMB_NOTICE_SCREENSHOT_DIR
+  if (!directory || browserName !== 'chromium') return
+  mkdirSync(directory, { recursive: true })
+  const viewport = page.viewportSize()
+  for (const width of [1100, 430]) {
+    await page.setViewportSize({ width, height: 850 })
+    const hideSidebar = page.getByRole('button', { name: 'Hide sidebar', exact: true })
+    const collapse = width === 430 && await hideSidebar.count() > 0
+    if (collapse) await hideSidebar.click({ position: { x: 6, y: 6 } })
+    await page.screenshot({ path: join(directory, browserName + '-' + phase + '-' + width + '.png'), fullPage: true })
+    if (collapse) await page.getByRole('button', { name: 'Show sidebar', exact: true }).click({ position: { x: 6, y: 6 } })
+  }
+  if (viewport) await page.setViewportSize(viewport)
+}
+const noticeGate = () => { let resolve; const promise = new Promise(done => { resolve = done }); return { promise, resolve } }
+const waitForNoticeReads = async (app, since, paths) => {
+  for (let attempt = 0; attempt < 150; attempt++) {
+    if (paths.every(path => app.state.calls.slice(since).some(call => call.method === 'GET' && call.path === path))) return
+    await delay(20)
+  }
+  assert.fail('The expected read-only notice status requests did not start')
+}
+const openPackagedNoticePage = async (app, type) => {
+  const listener = http.createServer(); listener.listen(0, '127.0.0.1'); await once(listener, 'listening')
+  const port = listener.address().port; await new Promise(resolve => listener.close(resolve))
+  let child, browser, closing, output = ''
+  const close = () => {
+    if (closing) return closing
+    closing = (async () => {
+      try { await browser?.close() }
+      finally {
+        if (child && child.exitCode === null && child.signalCode === null) {
+          const exited = once(child, 'exit')
+          const forceTimer = setTimeout(() => child.kill('SIGKILL'), 4000)
+          try { child.kill('SIGTERM'); await exited }
+          finally { clearTimeout(forceTimer) }
+        }
+        if (child) assert.ok(child.exitCode !== null || child.signalCode !== null, 'The exact packaged frontend child must terminate')
+      }
+    })()
+    return closing
+  }
+  try {
+    child = spawn(process.execPath, ['.output/server/index.mjs'], { env: { PATH: process.env.PATH, NODE_ENV: 'production', NITRO_HOST: '127.0.0.1', NITRO_PORT: String(port), DUMB_API_URL: app.origin, DMB_API_URL: app.origin, DUMB_TRAEFIK_URL: app.origin }, stdio: ['ignore', 'pipe', 'pipe'] })
+    for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { output = (output + chunk).slice(-2000) })
+    let ready = false
+    for (let attempt = 0; attempt < 100; attempt++) {
+      if (child.exitCode !== null) throw new Error('Built frontend exited: ' + output)
+      try { if ((await fetch('http://127.0.0.1:' + port + '/api/health', { signal: AbortSignal.timeout(500) })).ok) { ready = true; break } } catch {}
+      await delay(100)
+    }
+    assert.equal(ready, true, 'The packaged dashboard must become ready')
+    browser = await type.launch({ headless: true })
+    const page = await browser.newPage()
+    const origin = 'http://127.0.0.1:' + port
+    await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort())
+    await page.addInitScript(() => {
+      window.fixtureReviewNotices = []
+      const selectors = ['[data-testid="v2-open-major"]', '[data-testid="v2-open-postgres"]', '[data-testid="installation-backup-activity"]']
+      new MutationObserver(() => {
+        for (const selector of selectors) {
+          const element = document.querySelector(selector)
+          if (element) window.fixtureReviewNotices.push({ selector, text: element.textContent })
+        }
+      }).observe(document, { childList: true, subtree: true, characterData: true })
+    })
+    return { page, origin, close }
+  } catch (error) { await close(); throw error }
+}
+
 for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
+
+  test(name + ': packaged reload keeps unknown and empty migration or recovery notices quiet', { skip: process.env.DUMB_TEST_BUILT !== '1', timeout: 90000 }, async () => {
+    const app = await fixture('fresh'); app.state.bootstrap = true; app.state.generation = '2'
+    Object.assign(app.state.capabilities, { installation_backup: true, installation_backup_protocol: 1 })
+    let opened
+    const gates = []
+    try {
+      opened = await openPackagedNoticePage(app, type)
+      const { page, origin } = opened
+      for (const outcome of ['no-history', 'empty-history', 'finished-history']) {
+        const remembered = outcome === 'no-history' ? {} : { major: 'historical-major', postgres: 'historical-database' }
+        app.state.job = outcome === 'finished-history' ? { job_id: 'historical-major', status: 'completed', mode: 'cutover', recovery_required: false } : null
+        app.state.pgJob = outcome === 'finished-history' ? { job_id: 'historical-database', status: 'completed', operation: 'infinidysk_v2_postgres' } : null
+        const caps = noticeGate(), major = noticeGate(), postgres = noticeGate(), backup = noticeGate()
+        gates.push(caps, major, postgres, backup)
+        Object.assign(app.state, { capabilitiesGate: caps.promise, majorStatusGate: major.promise, pgStatusGate: postgres.promise, backupStatusGate: backup.promise })
+        const since = app.state.calls.length
+        if (outcome === 'no-history') await page.goto(origin, { waitUntil: 'domcontentloaded' })
+        else {
+          await page.evaluate(value => sessionStorage.setItem('dumb.infinidyskV2.jobs.v1', JSON.stringify(value)), remembered)
+          await page.reload({ waitUntil: 'domcontentloaded' })
+        }
+        await page.getByRole('heading', { name: 'Service Dashboard', exact: true }).waitFor()
+        const notices = page.locator('[data-testid="v2-open-major"], [data-testid="v2-open-postgres"], [data-testid="installation-backup-activity"]')
+        assert.equal(await notices.count(), 0, outcome + ': unknown capabilities are not a recovery incident')
+        if (outcome === 'empty-history') await captureNoticeReload(page, name, 'capabilities-pending')
+        caps.resolve()
+        await waitForNoticeReads(app, since, ['/api/process/infinidysk-v2/status', '/api/process/infinidysk-v2/postgres/status', '/api/process/installation-backups/status'])
+        await delay(50)
+        assert.equal(await notices.count(), 0, outcome + ': initial in-flight status must not advertise required review')
+        if (outcome === 'empty-history') await captureNoticeReload(page, name, 'status-pending')
+        const settled = Promise.all([
+          page.waitForResponse(response => new URL(response.url()).pathname === '/api/process/infinidysk-v2/status'),
+          page.waitForResponse(response => new URL(response.url()).pathname === '/api/process/infinidysk-v2/postgres/status'),
+          page.waitForResponse(response => new URL(response.url()).pathname === '/api/process/installation-backups/status'),
+        ])
+        major.resolve(); postgres.resolve(); backup.resolve()
+        await settled; await delay(100)
+        assert.equal(await notices.count(), 0, outcome + ': no active migration or recovery means no banner')
+        if (outcome === 'empty-history') await captureNoticeReload(page, name, 'no-migration-confirmed')
+        assert.deepEqual(await page.evaluate(() => window.fixtureReviewNotices), [], outcome + ': no transient review or recovery node may flash between assertions')
+      }
+      assert.equal(app.state.calls.some(call => call.method !== 'GET' && /\/process\/(infinidysk-v2|installation-backups)(?:\/|$)/.test(call.path)), false, 'Reload and notice discovery must never submit an operation')
+    } finally { for (const gate of gates) gate.resolve(); await opened?.close(); await app.close() }
+  })
+
+  test(name + ': packaged confirmed migration and installation recovery notices survive pending and failed reads', { skip: process.env.DUMB_TEST_BUILT !== '1', timeout: 60000 }, async () => {
+    const app = await fixture('fresh'); app.state.bootstrap = true; app.state.generation = '2'
+    Object.assign(app.state.capabilities, { installation_backup: true, installation_backup_protocol: 1 })
+    app.state.job = { job_id: 'confirmed-major', status: 'recovery_required', recovery_required: true, mode: 'migrate' }
+    app.state.pgJob = { job_id: 'confirmed-database', status: 'recovery_required', recovery_required: true, operation: 'infinidysk_v2_postgres' }
+    app.state.backupJob = { job_id: 'confirmed-installation', job_type: 'installation_backup', status: 'recovery_required', stage: 'quiescing', message: 'The retained installation requires recovery.' }
+    let opened
+    const gates = []
+    try {
+      opened = await openPackagedNoticePage(app, type)
+      const { page, origin } = opened
+      await page.goto(origin)
+      const majorNotice = page.getByTestId('v2-open-major'), postgresNotice = page.getByTestId('v2-open-postgres'), backupNotice = page.getByTestId('installation-backup-activity')
+      await majorNotice.waitFor(); await postgresNotice.waitFor(); await backupNotice.waitFor()
+      assert.match(await majorNotice.locator('..').innerText(), /Migration recovery needs review/)
+      assert.match(await backupNotice.innerText(), /Installation recovery requires attention/)
+      await captureNoticeReload(page, name, 'recovery-confirmed')
+      const caps = noticeGate(), major = noticeGate(), postgres = noticeGate(), backup = noticeGate()
+      gates.push(caps, major, postgres, backup)
+      Object.assign(app.state, { capabilitiesGate: caps.promise, majorStatusGate: major.promise, pgStatusGate: postgres.promise, backupStatusGate: backup.promise })
+      const since = app.state.calls.length
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await backupNotice.getByTestId('installation-backup-activity-refresh').click()
+      assert.equal(await majorNotice.isVisible(), true)
+      assert.equal(await postgresNotice.isVisible(), true)
+      assert.equal(await backupNotice.isVisible(), true)
+      caps.resolve()
+      await waitForNoticeReads(app, since, ['/api/process/infinidysk-v2/status', '/api/process/infinidysk-v2/postgres/status', '/api/process/installation-backups/status'])
+      assert.equal(await majorNotice.isVisible(), true, 'Observed recovery remains visible while its next read is pending')
+      assert.equal(await postgresNotice.isVisible(), true)
+      assert.equal(await backupNotice.isVisible(), true)
+      Object.assign(app.state, { majorStatusOffline: true, pgOffline: true, backupStatusOffline: true })
+      const failures = Promise.all([
+        page.waitForResponse(response => new URL(response.url()).pathname === '/api/process/infinidysk-v2/status' && response.status() === 503),
+        page.waitForResponse(response => new URL(response.url()).pathname === '/api/process/infinidysk-v2/postgres/status' && response.status() === 503),
+        page.waitForResponse(response => new URL(response.url()).pathname === '/api/process/installation-backups/status' && response.status() === 503),
+      ])
+      major.resolve(); postgres.resolve(); backup.resolve()
+      await failures
+      await backupNotice.getByTestId('installation-backup-activity-error').waitFor()
+      assert.equal(await majorNotice.isVisible(), true, 'A failed GET cannot hide confirmed recovery evidence')
+      assert.equal(await postgresNotice.isVisible(), true)
+      assert.equal(await backupNotice.isVisible(), true)
+      assert.match(await backupNotice.innerText(), /last known operation state/)
+      assert.equal(app.state.calls.some(call => call.method !== 'GET' && /\/process\/(infinidysk-v2|installation-backups)(?:\/|$)/.test(call.path)), false, 'Refreshing evidence is read-only; recovery requires a separate deliberate action')
+    } finally { for (const gate of gates) gate.resolve(); await opened?.close(); await app.close() }
+  })
+
 
   test(`${name}: migration preview compares actual added storage work without an invented fastest ranking`, { timeout: 60000 }, async () => {
     const app = await fixture()

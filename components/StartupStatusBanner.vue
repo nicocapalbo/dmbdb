@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { startupReadiness } from '~/helper/startupStatus.js'
-const props = defineProps({ status: { type: Object, default: null }, error: { type: String, default: '' }, loading: Boolean, canRecheck: Boolean, rechecking: Boolean, canDismiss: Boolean, historySyncPending: Boolean, preferenceLoading: Boolean, preferenceSaving: Boolean, preferenceError: { type: String, default: '' } })
+const props = defineProps({ status: { type: Object, default: null }, error: { type: String, default: '' }, loading: Boolean, canRecheck: Boolean, rechecking: Boolean, recheckQueued: Boolean, canDismiss: Boolean, historySyncPending: Boolean, preferenceLoading: Boolean, preferenceSaving: Boolean, preferenceError: { type: String, default: '' } })
 defineEmits(['refresh', 'recheck', 'dismiss', 'sync-preferences'])
 const now = ref(Date.now())
 const view = computed(() => startupReadiness(props.status, now.value))
@@ -28,11 +28,12 @@ onBeforeUnmount(() => clearInterval(clock))
     </template>
     <p v-if="status && !status.terminal" class="mt-2 text-xs">Health alerts and automatic restarts remain paused until the controller finishes startup.</p>
     <p v-if="preferenceError" role="alert" class="mt-2">{{ preferenceError }}</p>
-    <p v-if="rechecking || status?.recheck?.state === 'running'" class="mt-2" role="status">Checking current service readiness… No services are started or restarted.</p>
+    <p v-if="recheckQueued" class="mt-2" role="status">Waiting for the current status refresh; your readiness check is queued.</p>
+    <p v-else-if="rechecking || status?.recheck?.state === 'running'" class="mt-2" role="status">Checking current service readiness… No services are started or restarted.</p>
     <p v-else-if="status?.recheck?.state === 'complete'" class="mt-2 text-xs" role="status">Readiness check complete. Container health updates on its next scheduled health check.</p>
     <p v-else-if="status?.recheck?.state === 'error'" class="mt-2" role="alert">The readiness check could not be completed. Review DUMB logs, then retry.</p>
     <div class="mt-2 flex flex-wrap gap-2">
-      <button v-if="canRecheck" type="button" class="rounded border border-current px-3 py-1 disabled:opacity-50" :disabled="loading || rechecking || status?.recheck?.state === 'running'" @click="$emit('recheck')">Recheck readiness</button>
+      <button v-if="canRecheck" type="button" class="rounded border border-current px-3 py-1 disabled:opacity-50" :disabled="rechecking || status?.recheck?.state === 'running'" @click="$emit('recheck')">Recheck readiness</button>
       <button v-if="canDismiss" type="button" class="rounded border border-current px-3 py-1 disabled:opacity-50" :disabled="loading || rechecking || preferenceLoading || preferenceSaving || !!preferenceError || status?.recheck?.state === 'running'" @click="$emit('dismiss')">{{ preferenceSaving ? 'Saving…' : 'Dismiss recovered notice' }}</button>
       <button v-if="preferenceError" type="button" class="rounded border border-current px-3 py-1 disabled:opacity-50" :disabled="preferenceSaving || preferenceLoading" @click="$emit('sync-preferences')">Retry startup history sync</button>
     </div>

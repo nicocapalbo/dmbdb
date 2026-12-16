@@ -47,8 +47,11 @@ const startupStatusError = ref('')
 const startupStatusLoading = ref(false)
 const startupCapabilities = ref(null)
 const startupRechecking = ref(false)
+const startupRecheckQueued = ref(false)
 let startupEpoch = 0
 let startupRequest = null
+let startupRequestFinished = Promise.resolve()
+let startupRecheckTask = null
 let startupFreshnessTimer = null
 const startupProofNow = ref(Date.now())
 const startupContext = () => ['/login', '/setup'].includes(route.path) ? null : authStore.isAuthEnabled
@@ -139,15 +142,19 @@ const refreshRcloneOptimizerJobs = async () => {
   }
 }
 
-const refreshStartupStatus = async ({ recheck = false } = {}) => {
-  if (!canPollStartupStatus() || startupLifecycleSupported.value === false || startupStatusLoading.value) return
+const loadStartupStatus = async ({ recheck = false } = {}) => {
+  const requestAllowed = () => recheck
+    ? startupStatusMounted && import.meta.client && !!startupContext()
+    : canPollStartupStatus()
+  if (!requestAllowed() || startupLifecycleSupported.value === false || startupStatusLoading.value) return
   if (recheck && !startupRecheckAllowed.value) return
   const generation = startupEpoch, origin = startupContext()
   const request = new AbortController()
   startupRequest = request
+  let finishRequest
+  startupRequestFinished = new Promise(resolve => { finishRequest = resolve })
   const current = () => startupStatusMounted && generation === startupEpoch && origin === startupContext()
   startupStatusLoading.value = true
-  startupRechecking.value = recheck
   let endpoint = '/api/process/startup-status'
   try {
     if (startupLifecycleSupported.value === null) {
@@ -159,7 +166,7 @@ const refreshStartupStatus = async ({ recheck = false } = {}) => {
       if (!startupLifecycleSupported.value) { startupStatusError.value = ''; return }
       endpoint = '/api/process/startup-status'
     }
-    if (!canPollStartupStatus() || !current()) return
+    if (!requestAllowed() || !current()) return
     let response
     if (recheck) {
       endpoint += '/recheck'
@@ -175,23 +182,63 @@ const refreshStartupStatus = async ({ recheck = false } = {}) => {
     if (startupRequest === request) {
       startupRequest = null
       startupStatusLoading.value = false
-      startupRechecking.value = false
       syncStartupPolling()
     }
+    finishRequest()
   }
+}
+
+// Background reads never own the user action. An explicit request joins the
+// current read, then submits once against the same startup/account identity.
+const refreshStartupStatus = () => startupRechecking.value
+  ? startupRecheckTask?.promise : loadStartupStatus()
+const requestStartupReadiness = () => {
+  if (startupRecheckTask) return startupRecheckTask.promise
+  if (!canPollStartupStatus() || !startupRecheckAllowed.value || startupStatus.value?.recheck?.state === 'running') return
+  const task = { generation: startupEpoch, origin: startupContext(), startupId: startupStatus.value.startup_id }
+  const pendingRead = startupRequestFinished
+  const current = () => startupStatusMounted && startupRecheckTask === task
+    && task.generation === startupEpoch && task.origin === startupContext()
+  startupRecheckTask = task
+  startupRechecking.value = true
+  startupRecheckQueued.value = !!startupRequest
+  task.promise = (async () => {
+    await pendingRead
+    if (!current()) return
+    if (task.startupId !== startupStatus.value?.startup_id || !startupRecheckAllowed.value) {
+      startupStatusError.value = 'The startup state changed before the requested readiness check could begin. Review the current status, then recheck.'
+      return
+    }
+    startupRecheckQueued.value = false
+    // Another operator's accepted check is already the same work; follow it.
+    if (startupStatus.value?.recheck?.state === 'running') return
+    await loadStartupStatus({ recheck: true })
+  })().finally(() => {
+    if (startupRecheckTask === task) {
+      startupRecheckTask = null
+      startupRechecking.value = false
+      startupRecheckQueued.value = false
+      syncStartupPolling()
+    }
+  })
+  return task.promise
 }
 
 provide(STARTUP_READINESS_ACTIONS, {
   available: computed(() => !!startupContext() && startupRecheckAllowed.value),
   busy: computed(() => startupRechecking.value || startupStatus.value?.recheck?.state === 'running'),
-  disabled: computed(() => startupStatusLoading.value || startupRechecking.value || startupStatus.value?.recheck?.state === 'running'),
-  request: () => refreshStartupStatus({ recheck: true }),
+  disabled: computed(() => startupRechecking.value || startupStatus.value?.recheck?.state === 'running'),
+  queued: computed(() => startupRecheckQueued.value),
+  request: requestStartupReadiness,
 })
 
 watch(startupContext, () => {
   startupEpoch++
   startupRequest?.abort()
   startupRequest = null
+  startupRequestFinished = Promise.resolve()
+  startupRecheckTask = null
+  startupRecheckQueued.value = false
   startupStatus.value = null
   startupCapabilities.value = null
   startupLifecycleSupported.value = null
@@ -288,6 +335,8 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   startupStatusMounted = false
+  startupRecheckTask = null
+  startupRecheckQueued.value = false
   clearInterval(startupFreshnessTimer)
   startupFreshnessTimer = null
   startupEpoch++
@@ -320,12 +369,12 @@ watchEffect(() => {
     <StartupStatusBanner
       v-if="startupContext() && startupLifecycleSupported !== false && startupBannerVisible"
       :status="startupStatus" :error="startupStatusError" :loading="startupStatusLoading"
-      :can-recheck="startupRecheckAllowed" :rechecking="startupRechecking"
+      :can-recheck="startupRecheckAllowed" :rechecking="startupRechecking" :recheck-queued="startupRecheckQueued"
       :history-sync-pending="!!currentHistorySubject && !startupHistoryPreferences.ready && !startupHistoryPreferences.error"
       :can-dismiss="!!currentHistorySubject && startupHistoryPreferences.ready"
       :preference-loading="startupHistoryPreferences.loading" :preference-saving="startupHistoryPreferences.saving"
       :preference-error="startupPreferenceError"
-      @refresh="refreshStartupStatus" @recheck="refreshStartupStatus({ recheck: true })"
+      @refresh="refreshStartupStatus" @recheck="requestStartupReadiness"
       @dismiss="changeStartupHistory('dismiss')"
       @sync-preferences="startupHistoryPreferences.ensureLoaded({ force: true })"
     />

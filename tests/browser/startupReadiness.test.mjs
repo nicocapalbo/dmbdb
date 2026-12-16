@@ -460,3 +460,120 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
     } finally { await browser?.close(); await fixture.close() }
   })
 }
+
+for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
+  test(name + ': background readiness reads leave the action enabled and an explicit click queues exactly one check', { timeout: 45000 }, async () => {
+    const fixture = await createSetupRecoveryFixture()
+    const ready = extra => controlledStartup({ phase: 'ready', failures: {}, startup_history_dismissible: false, ...extra })
+    fixture.reset({ startupControls: true, startup: ready() })
+    let browser, release
+    try {
+      const opened = await open(type, fixture.origin, null, { expectBanner: false }); browser = opened.browser
+      const { page, errors } = opened
+      const action = page.locator('[data-startup-recheck]')
+      await action.waitFor()
+      let hold = true
+      await page.route('**/api/process/startup-status', async route => {
+        if (hold) { hold = false; await new Promise(resolve => { release = resolve }) }
+        await route.continue().catch(() => {})
+      })
+      const polling = page.waitForRequest(request => new URL(request.url()).pathname === '/api/process/startup-status')
+      await polling // Exercise the real five-second timer, not a simulated click.
+      assert.equal(await action.isEnabled(), true)
+      assert.equal(await action.getByText('Recheck readiness', { exact: true }).count(), 1)
+      assert.equal(fixture.calls.filter(call => call.path.endsWith('/recheck')).length, 0)
+      await action.click()
+      await action.getByText('Readiness check queued…', { exact: true }).waitFor()
+      assert.equal(await action.isDisabled(), true)
+      await action.dispatchEvent('click')
+      assert.equal(fixture.calls.filter(call => call.path.endsWith('/recheck')).length, 0, 'A queued click must wait for its in-flight GET')
+      const accepted = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/startup-status/recheck'))
+      release(); release = null
+      await accepted
+      await page.locator('[data-startup-status]').getByText('Checking current service readiness… No services are started or restarted.', { exact: true }).waitFor()
+      const checks = fixture.calls.filter(call => call.path.endsWith('/recheck'))
+      assert.equal(checks.length, 1)
+      assert.deepEqual(checks[0].payload, { expected_startup_id: 'a'.repeat(64) })
+      fixture.state.startup = ready({ recheck: { id: 'check_A', state: 'complete' } })
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+      await action.getByText('Recheck readiness', { exact: true }).waitFor()
+      assert.equal(await action.isEnabled(), true)
+      assert.equal(fixture.calls.some(call => call.method !== 'GET' && !call.path.endsWith('/recheck')), false)
+      assert.deepEqual(errors, [])
+    } finally { release?.(); await browser?.close(); await fixture.close() }
+  })
+
+  test(name + ': queued readiness intent is discarded on account change instead of leaking a POST', { timeout: 30000 }, async () => {
+    const fixture = await createSetupRecoveryFixture()
+    const ready = () => controlledStartup({ phase: 'ready', failures: {}, startup_history_dismissible: false })
+    fixture.reset({ startupControls: true, startup: ready() })
+    let browser, release
+    try {
+      const opened = await open(type, fixture.origin, null, { expectBanner: false }); browser = opened.browser
+      const { page, errors } = opened
+      const action = page.locator('[data-startup-recheck]')
+      await action.waitFor()
+      let hold = true
+      await page.route('**/api/process/startup-status', async route => {
+        if (hold) { hold = false; await new Promise(resolve => { release = resolve }) }
+        await route.continue().catch(() => {})
+      })
+      const polling = page.waitForRequest(request => new URL(request.url()).pathname === '/api/process/startup-status')
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+      await polling
+      await action.click()
+      await action.getByText('Readiness check queued…', { exact: true }).waitFor()
+      const nextRead = page.waitForResponse(response => new URL(response.url()).pathname === '/api/process/startup-status')
+      await page.evaluate(() => setupRecovery.auth({ isAuthEnabled: true, isAuthenticated: true, authMode: 'local', user: { username: 'different_operator' } }))
+      await nextRead
+      release(); release = null
+      await action.getByText('Recheck readiness', { exact: true }).waitFor()
+      assert.equal(fixture.calls.filter(call => call.path.endsWith('/recheck')).length, 0)
+      assert.equal(await action.isEnabled(), true)
+      assert.deepEqual(errors, [])
+    } finally { release?.(); await browser?.close(); await fixture.close() }
+  })
+}
+
+for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
+  test(name + ': queued readiness joins an observed check and still submits after a failed background read', { timeout: 30000 }, async () => {
+    const fixture = await createSetupRecoveryFixture()
+    const ready = extra => controlledStartup({ phase: 'ready', failures: {}, startup_history_dismissible: false, ...extra })
+    fixture.reset({ startupControls: true, startup: ready() })
+    let browser, release
+    try {
+      const opened = await open(type, fixture.origin, null, { expectBanner: false }); browser = opened.browser
+      const { page, errors } = opened
+      const action = page.locator('[data-startup-recheck]')
+      await action.waitFor()
+      for (const outcome of ['already-running', 'read-failed']) {
+        let hold = true
+        const handler = async route => {
+          if (hold) {
+            hold = false
+            await new Promise(resolve => { release = resolve })
+            if (outcome === 'read-failed') return route.fulfill({ status: 503, json: { detail: 'The background readiness refresh failed.' } })
+          }
+          await route.continue().catch(() => {})
+        }
+        await page.route('**/api/process/startup-status', handler)
+        const polling = page.waitForRequest(request => new URL(request.url()).pathname === '/api/process/startup-status')
+        await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+        await polling
+        await action.click()
+        await action.getByText('Readiness check queued…', { exact: true }).waitFor()
+        if (outcome === 'already-running') fixture.state.startup = ready({ recheck: { id: 'other_operator_check', state: 'running' } })
+        const accepted = outcome === 'read-failed' ? page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/startup-status/recheck')) : null
+        release(); release = null
+        if (accepted) await accepted
+        await action.getByText('Checking readiness…', { exact: true }).waitFor()
+        assert.equal(fixture.calls.filter(call => call.path.endsWith('/recheck')).length, outcome === 'read-failed' ? 1 : 0)
+        await page.unroute('**/api/process/startup-status', handler)
+        fixture.state.startup = ready({ recheck: { id: 'finished_check', state: 'complete' } })
+        await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+        await action.getByText('Recheck readiness', { exact: true }).waitFor()
+      }
+      assert.deepEqual(errors, [])
+    } finally { release?.(); await browser?.close(); await fixture.close() }
+  })
+}
