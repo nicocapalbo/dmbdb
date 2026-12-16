@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { onboardingAutomation, filterOnboardingAutomation, cleanuparrTransitionSupported, normalizeCleanuparrTransitionOptions, resolveCleanuparrTransitionSource, legacyNeutarrTransitionSources, cleanuparrTransitionNeedsAttention, cleanuparrPreparationRetryPayload } from '../helper/cleanuparr.js'
+import { onboardingAutomation, filterOnboardingAutomation, cleanuparrTransitionSupported, normalizeCleanuparrTransitionOptions, resolveCleanuparrTransitionSource, legacyNeutarrTransitionSources, cleanuparrTransitionNeedsAttention, cleanuparrPreparationRetryPayload, cleanuparrRemovedTargetRecoveryPreview } from '../helper/cleanuparr.js'
 import { normalizeCleanuparrMigrationPreferences } from '../helper/cleanuparrMigrationPreferences.js'
 import { normalizeNoticePreferences } from '../helper/noticePreferences.js'
 import { postgresMigrationSupported } from '../helper/backendCapabilities.js'
@@ -85,4 +85,39 @@ test('embedded native base is rewritten before Angular boots without adopting sh
   assert.match(document, /window\["_server_base_path"\]="\/ui\/cleanuparr_a"/)
   assert.doesNotMatch(document, /_server_base_path[^;]*=\s*'\/cleanuparr'/)
   assert.match(document, /dumb_cleanuparr_/)
+})
+
+
+test('blocked replacement readiness preserves the exact source catalog and stays instance-scoped', () => {
+  const sources = [{ instance: 'InfiniDysk', process_name: 'NeutArr InfiniDysk', notice_subject: 'a'.repeat(64) }]
+  const options = normalizeCleanuparrTransitionOptions({ protocol_version: 2, auto_create_target: true, sources, source_instance: 'InfiniDysk', existing_targets: [], suggested_target: null,
+    target_status: { status: 'blocked', instance: 'InfiniDysk', reason_code: 'target_review_required', message: 'Review the retained replacement.' } })
+  assert.equal(resolveCleanuparrTransitionSource(options.sources, { processName: 'NeutArr InfiniDysk', sourceInstance: 'InfiniDysk' }), 'InfiniDysk')
+  assert.equal(options.target_status.status, 'blocked')
+  assert.equal(options.target_status.instance, 'InfiniDysk')
+  assert.equal(options.suggested_target, null)
+  assert.equal(options.sources[0].notice_subject, 'a'.repeat(64))
+})
+test('older proposal responses remain readable while malformed target readiness never erases sources', () => {
+  const sources = [{ instance: 'media', process_name: 'Nightly backlog' }]
+  const input = { protocol_version: 2, auto_create_target: true, sources, existing_targets: [], suggested_target: { instance: 'media' } }
+  assert.equal(normalizeCleanuparrTransitionOptions(input).target_status.status, 'ready')
+  const unknown = normalizeCleanuparrTransitionOptions({ ...input, target_status: { status: 'ready', instance: 'another' } })
+  assert.deepEqual(unknown.sources.map(row => row.instance), ['media'])
+  assert.equal(unknown.target_status.status, 'blocked')
+  assert.equal(unknown.target_status.instance, null)
+  assert.equal(unknown.target_status.reason_code, 'target_status_unconfirmed')
+})
+
+
+test('fresh removed-target recovery requires explicit server eligibility and a confirmed preview proof', () => {
+  const input = { protocol_version: 2, auto_create_target: true, sources: [{ instance: 'media', process_name: 'NeutArr media' }], existing_targets: [], suggested_target: null,
+    target_status: { status: 'blocked', instance: 'media', recovery: { eligible: true, kind: 'removed_failed_target', previous_prepared_ids: ['retained-old-job'] } } }
+  assert.equal(normalizeCleanuparrTransitionOptions(input).target_status.recovery.eligible, true)
+  assert.equal(normalizeCleanuparrTransitionOptions({ ...input, target_status: { ...input.target_status, recovery: { ...input.target_status.recovery, previous_prepared_ids: [] } } }).target_status.recovery.eligible, false)
+  const preview = { status: 'preview', recovery: { kind: 'removed_failed_target', fingerprint: 'opaque-recovery-proof', confirmation_required: true, previous_prepared_ids: ['retained-old-job'] } }
+  assert.equal(cleanuparrRemovedTargetRecoveryPreview(preview).fingerprint, 'opaque-recovery-proof')
+  assert.equal(cleanuparrRemovedTargetRecoveryPreview({ ...preview, status: 'prepare_failed' }), null)
+  assert.equal(cleanuparrRemovedTargetRecoveryPreview({ ...preview, recovery: { ...preview.recovery, confirmation_required: false } }), null)
+  assert.equal(cleanuparrRemovedTargetRecoveryPreview({ ...preview, recovery: { ...preview.recovery, fingerprint: '' } }), null)
 })

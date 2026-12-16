@@ -48,7 +48,21 @@ export function normalizeCleanuparrTransitionOptions(value) {
     if (!identityText(target?.instance) || !identityText(target?.process_name)) throw new Error('Unsupported replacement instance identity.')
     return { ...target }
   })
-  return { ...value, sources, existing_targets: targets }
+  const advertised = value.target_status
+  const suggested = value.suggested_target
+  let targetStatus = advertised ?? { status: suggested && identityText(suggested.instance) ? 'ready' : 'unselected', instance: suggested?.instance || null }
+  if (!targetStatus || !['ready', 'blocked', 'unselected'].includes(targetStatus.status)
+    || !(targetStatus.instance === null || identityText(targetStatus.instance))
+    || targetStatus.status === 'ready' && (!suggested || suggested.instance !== targetStatus.instance)) targetStatus = {
+      status: 'blocked', instance: null, reason_code: 'target_status_unconfirmed', message: 'Replacement readiness could not be confirmed. Refresh source and target choices.',
+    }
+  const recovery = targetStatus.recovery
+  const validRecovery = recovery?.eligible === true && recovery.kind === 'removed_failed_target'
+    && Array.isArray(recovery.previous_prepared_ids) && recovery.previous_prepared_ids.length > 0
+    && recovery.previous_prepared_ids.every(identityText)
+  return { ...value, sources, existing_targets: targets, target_status: { ...targetStatus,
+    recovery: validRecovery ? { ...recovery, previous_prepared_ids: [...recovery.previous_prepared_ids] } : { eligible: false },
+  } }
 }
 
 // Current process identity and dictionary keys come from the backend. Never
@@ -86,4 +100,14 @@ export function cleanuparrPreparationRetryPayload(result, sourceInstance) {
     || !['create', 'existing'].includes(payload.target_mode)
     || !['source_instance', 'target_instance', 'source_fingerprint', 'target_fingerprint'].every(key => identityText(payload[key]))) return null
   return { ...payload }
+}
+
+
+export function cleanuparrRemovedTargetRecoveryPreview(result) {
+  const recovery = result?.recovery
+  if (result?.status !== 'preview' || recovery?.kind !== 'removed_failed_target'
+    || recovery.confirmation_required !== true || !identityText(recovery.fingerprint)
+    || !Array.isArray(recovery.previous_prepared_ids) || !recovery.previous_prepared_ids.length
+    || !recovery.previous_prepared_ids.every(identityText)) return null
+  return { ...recovery, previous_prepared_ids: [...recovery.previous_prepared_ids] }
 }
