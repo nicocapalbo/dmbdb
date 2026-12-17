@@ -242,10 +242,12 @@ test('Cleanuparr dashboard ownership is bounded to its control namespaces', () =
     '/api/process/cleanuparr-transition/status?prepared_id=retained',
     '/api/process/cleanuparr-native-credentials?instance=media',
     '/api/preferences/cleanuparr-migration', '/api/preferences/cleanuparr-migration/',
+    '/api/preferences/cleanuparr-native-signin', '/api/preferences/cleanuparr-native-signin?visibility=card',
   ]) assert.equal(isDumbCleanuparrApiPath(pathname), true, pathname)
   for (const pathname of [
     '/api/auth/status', '/api/config', '/api/process/cleanuparr-transition-other/status',
     '/api/process/cleanuparr-native-credentials-other', '/api/preferences/cleanuparr-migration-other',
+    '/api/preferences/cleanuparr-native-signin-other',
     '/ui/cleanuparr/api/process/cleanuparr-transition/status', '/ui/neutarr/api/auth/status',
     '', null, {},
   ]) assert.equal(isDumbCleanuparrApiPath(pathname), false, String(pathname))

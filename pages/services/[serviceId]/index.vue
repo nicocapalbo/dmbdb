@@ -5706,7 +5706,7 @@ const serviceToolGroups = computed(() => [
         id: 'cleanuparr-native-signin',
         icon: 'key',
         label: 'Native Cleanuparr sign-in',
-        description: 'Reveal DUMB’s saved account for this instance again without resetting it.',
+        description: 'Open the original bootstrap sign-in helper without revealing credentials or resetting the account.',
         visible: currentServiceConfigKey.value === 'cleanuparr' && backendCapabilities.value?.cleanuparr_native_credentials === true,
         onSelect: () => { void nextTick(() => cleanuparrNativeCredentials.value?.open()) },
       },
@@ -6381,7 +6381,7 @@ onMounted(async () => {
 
     <div v-else class="h-full flex flex-col">
       <SetupStatusPanel :service-key="currentServiceConfigKey" :process-name="currentServiceName" />
-      <CleanuparrNativeCredentials ref="cleanuparrNativeCredentials" v-if="currentServiceConfigKey === 'cleanuparr' && backendCapabilities?.cleanuparr_native_credentials === true" :key="currentServiceName" :instance-name="service?.instance_name || service?.config?.instance_name || ''" />
+      <CleanuparrNativeCredentials ref="cleanuparrNativeCredentials" v-if="currentServiceConfigKey === 'cleanuparr' && backendCapabilities?.cleanuparr_native_credentials === true" :key="currentServiceName" :instance-name="service?.instance_name || service?.config?.instance_name || ''" :notice-subject="service?.native_signin_notice_subject || ''" :capabilities="backendCapabilities" />
       <p v-if="utilityNavigationNotice" role="status" class="mx-4 my-2 rounded border border-amber-500/40 p-3 text-sm" data-testid="service-utility-notice">{{ utilityNavigationNotice }}</p>
       <ArrPostgresMigrationPanel
         :open="arrPostgresMigrationPanelOpen"

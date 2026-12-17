@@ -122,6 +122,7 @@ const DUMB_CLEANUPARR_API_PREFIXES = [
   '/api/process/cleanuparr-transition',
   '/api/process/cleanuparr-native-credentials',
   '/api/preferences/cleanuparr-migration',
+  '/api/preferences/cleanuparr-native-signin',
 ]
 export const isDumbCleanuparrApiPath = (url) => {
   if (typeof url !== 'string') return false

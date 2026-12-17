@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import http from 'node:http'
+import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { spawn } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -9,6 +10,8 @@ const root = fileURLToPath(new URL('../../', import.meta.url))
 const listen = async server => { server.listen(0, '127.0.0.1'); await once(server, 'listening'); return 'http://127.0.0.1:' + server.address().port }
 const close = server => new Promise(resolve => { if (!server?.listening) return resolve(); server.close(resolve); server.closeAllConnections() })
 const sourceKeys = ['InfiniDysk', 'Debrid']
+// Only this fixture server issues subjects; browser code consumes opaque metadata.
+const nativeSignInSubject = instance => createHash('sha256').update(JSON.stringify(['cleanuparr-native-signin-v1', instance])).digest('hex')
 const sourceSubject = key => (key === 'InfiniDysk' ? 'a' : 'b').repeat(64)
 const sources = sourceKeys.map(instance => ({ instance, process_name: 'NeutArr ' + instance, enabled: true,
   core_services: [instance === 'InfiniDysk' ? 'infinidysk' : 'decypharr'], arr_instance_name: instance, notice_subject: sourceSubject(instance) }))
@@ -21,7 +24,9 @@ export async function createCleanuparrMigrationPageFixture() {
     jobs: Object.create(null), targets: Object.create(null), preparePosts: 0, pollReads: 0, autoComplete: true, failPreferences: false,
     sourceInstances: [...sourceKeys], optionsStatus: 200, optionsGate: null, statusGate: null, statusStatus: 200, targetBlocked: false,
     removedTargetRecoveryCapability: true, removedTargetRecoveryEligible: false, recoveryPreviousPreparedIds: null, recoveryFingerprint: 'c'.repeat(64), prepareResponseStatus: 200, prepareResponseGate: null, installationId: 'migration_fixture_installation',
-    principalIds: { a: 'migration_principal_a', b: 'migration_principal_b' } }
+    principalIds: { a: 'migration_principal_a', b: 'migration_principal_b' },
+    nativeSignInPreferences: true, signinRecords: { a: [], b: [] }, signinRevisions: { a: 0, b: 0 },
+    signinGetStatus: 200, signinPatchStatus: 200, signinGetGate: null, signinPatchGate: null, nativeCredentialsGate: null }
   let announcePrepareAdmission
   const prepareAdmitted = new Promise(resolve => { announcePrepareAdmission = resolve })
   const ownJob = id => typeof id === 'string' && Object.hasOwn(state.jobs, id) ? state.jobs[id] : null
@@ -50,7 +55,32 @@ export async function createCleanuparrMigrationPageFixture() {
         neutarr_cleanuparr_migration_protocol: 1, cleanuparr_managed_service: true, cleanuparr_native_credentials: true,
         cleanuparr_transition_options: true, cleanuparr_transition_options_protocol: 2, cleanuparr_transition_auto_target: true,
         cleanuparr_transition_preferences: true, cleanuparr_transition_preferences_protocol: 1,
-        ...(state.removedTargetRecoveryCapability ? { cleanuparr_transition_removed_target_recovery: true } : {}), notice_preferences: true, notice_preferences_protocol: 1 })
+        ...(state.removedTargetRecoveryCapability ? { cleanuparr_transition_removed_target_recovery: true } : {}),
+        ...(state.nativeSignInPreferences ? { cleanuparr_native_signin_preferences: true, cleanuparr_native_signin_preferences_protocol: 1 } : {}), notice_preferences: true, notice_preferences_protocol: 1 })
+      if (path === '/preferences/cleanuparr-native-signin') {
+        response.setHeader('Cache-Control', 'no-store, private')
+        if (!state.nativeSignInPreferences) return send({}, 404)
+        const snapshot = () => ({ schema_version: 1, installation_id: state.installationId, principal_scope: 'account', principal_id: state.principalIds[actor], server_time: state.time, revision: state.signinRevisions[actor], records: structuredClone(state.signinRecords[actor]) })
+        call.actor = actor
+        if (request.method === 'GET') {
+          const body = snapshot(), gate = state.signinGetGate
+          if (gate) await gate
+          return send(state.signinGetStatus === 200 ? body : { detail: 'Sign-in card visibility is unavailable.' }, state.signinGetStatus)
+        }
+        if (request.method !== 'PATCH') return send({}, 405)
+        if (state.signinPatchStatus !== 200) return send({ detail: 'Sign-in card visibility could not be saved.' }, state.signinPatchStatus)
+        if (Object.keys(body).sort().join(',') !== 'expected_installation_id,expected_principal_id,updates' || body.expected_installation_id !== state.installationId || body.expected_principal_id !== state.principalIds[actor]) return send({ detail: 'Sign-in visibility account changed.' }, 409)
+        if (!Array.isArray(body.updates) || !body.updates.length || body.updates.length > 16 || body.updates.some(update => Object.keys(update).sort().join(',') !== 'action,kind,subject' || update.kind !== 'cleanuparr_native_signin' || !/^[a-f0-9]{64}$/.test(update.subject || '') || !['dismiss', 'restore', 'forget'].includes(update.action))) { state.unexpected.push(path); return send({}, 422) }
+        call.updates = structuredClone(body.updates)
+        for (const update of body.updates) {
+          state.signinRecords[actor] = state.signinRecords[actor].filter(record => record.subject !== update.subject)
+          if (update.action !== 'forget') state.signinRecords[actor].push({ kind: update.kind, subject: update.subject, dismissed: update.action === 'dismiss', snoozed_until: 0, seen_at: 0, updated_at: state.time })
+        }
+        state.signinRevisions[actor]++
+        const saved = snapshot(), gate = state.signinPatchGate
+        if (gate) await gate
+        return send(saved)
+      }
       if (path === '/preferences/notices') {
         if (request.method !== 'GET') { state.unexpected.push(path); return send({}, 409) }
         return send(snapshot(actor, []))
@@ -87,7 +117,7 @@ export async function createCleanuparrMigrationPageFixture() {
       if (path === '/config/service-ui') return send({ enabled: true, services: [] })
       if (path === '/config/service-ui-map') return send({ neutarr_infinidysk: 'neutarr', neutarr_debrid: 'neutarr', cleanuparr_infinidysk: 'cleanuparr' })
       const processes = () => [{ process_name: 'DUMB API', config_key: 'dumb', version: '2.28.0', config: { enabled: true, onboarding_completed: true } },
-        ...selectedSources.map(sourceProcess), ...Object.entries(state.targets).map(([instance, config]) => ({ process_name: config.process_name, config_key: 'cleanuparr', instance_name: instance, config }))]
+        ...selectedSources.map(sourceProcess), ...Object.entries(state.targets).map(([instance, config]) => ({ process_name: config.process_name, config_key: 'cleanuparr', instance_name: instance, ...(state.nativeSignInPreferences ? { native_signin_notice_subject: nativeSignInSubject(instance) } : {}), config }))]
       if (path === '/process/processes') return send({ processes: processes() })
       if (path === '/process/') return send(processes().find(row => row.process_name === url.searchParams.get('process_name')) || {})
       if (path === '/process/service-status') return send({ process_name: url.searchParams.get('process_name'), status: 'running', healthy: true, health_status: 'healthy' })
@@ -100,6 +130,8 @@ export async function createCleanuparrMigrationPageFixture() {
         response.setHeader('Cache-Control', 'no-store, private'); response.setHeader('Pragma', 'no-cache')
         if (request.method !== 'GET') return send({}, 405)
         if (!Object.hasOwn(state.targets, instance)) return send({}, 404)
+        const gate = state.nativeCredentialsGate
+        if (gate) await gate
         return send({ instance, username: 'dumb-fixture', password: 'native-fixture-password' })
       }
       if (path === '/process/cleanuparr-transition/options') {
@@ -199,7 +231,7 @@ export async function createCleanuparrMigrationPageFixture() {
       await delay(100)
     }
     assert.equal(ready, true, 'Built frontend must start: ' + output)
-    return { state, origin, prepareAdmitted, subject: sourceSubject, snapshot,
+    return { state, origin, prepareAdmitted, subject: sourceSubject, nativeSignInSubject, snapshot,
       close: async () => {
         if (child?.exitCode === null && child.signalCode === null) { const ended = once(child, 'exit'); child.kill('SIGTERM'); const timer = setTimeout(() => child.kill('SIGKILL'), 4000); try { await ended } finally { clearTimeout(timer) } }
         await close(backend)

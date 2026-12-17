@@ -865,7 +865,7 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
         await page.getByRole('button', { name: 'Service tools', exact: true }).click()
         await page.getByRole('menuitem').filter({ has: page.getByText('Native Cleanuparr sign-in', { exact: true }) }).click()
         await page.locator('[data-cleanuparr-credentials][open]').waitFor()
-        await disclosure.getByText('This is not a one-time notice.', { exact: false }).waitFor()
+        await disclosure.getByText('They do not update automatically:', { exact: false }).waitFor()
       }
       const noStoredPassword = async () => {
         assert.equal(await page.evaluate(() => [localStorage, sessionStorage].some(storage => Object.values(storage).some(value => String(value).includes('native-fixture-password')))), false)

@@ -18,6 +18,8 @@ const controls = [
   ['GET', '/api/process/cleanuparr-native-credentials?instance=media'],
   ['GET', '/api/preferences/cleanuparr-migration'],
   ['PATCH', '/api/preferences/cleanuparr-migration'],
+  ['GET', '/api/preferences/cleanuparr-native-signin'],
+  ['PATCH', '/api/preferences/cleanuparr-native-signin'],
 ]
 const fixture = async () => {
   const seen = []
@@ -102,7 +104,7 @@ test('native API paths and explicit UI namespaces keep their native owner after 
   const app = await fixture()
   try {
     for (const service of ['neutarr', 'cleanuparr']) {
-      for (const path of ['/api/native-health', '/api/process/cleanuparr-transition-other/status', '/ui/' + service + '/api/process/cleanuparr-transition/status']) {
+      for (const path of ['/api/native-health', '/api/process/cleanuparr-transition-other/status', '/api/preferences/cleanuparr-native-signin-other', '/ui/' + service + '/api/process/cleanuparr-transition/status']) {
         const response = await fetch(app.origin + path, { headers: { accept: 'application/json', cookie: 'dumb_ui_service=' + service }, signal: AbortSignal.timeout(5000) })
         assert.equal(response.status, 200)
         const result = await response.json()

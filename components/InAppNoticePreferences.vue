@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import StartupHistoryPreferences from '~/components/StartupHistoryPreferences.vue'
 import CleanuparrMigrationPreferences from '~/components/CleanuparrMigrationPreferences.vue'
+import CleanuparrNativeSignInPreferences from '~/components/CleanuparrNativeSignInPreferences.vue'
 import { useNoticePreferencesStore } from '~/stores/noticePreferences.js'
 const preferences = useNoticePreferencesStore()
 const localError = ref('')
@@ -74,6 +75,7 @@ onMounted(() => preferences.ensureLoaded())
     </ul>
     <StartupHistoryPreferences />
     <CleanuparrMigrationPreferences />
+    <CleanuparrNativeSignInPreferences />
     <p class="mt-3 text-xs text-slate-400">Guided walkthrough position also syncs on supporting backends. Open Settings → Onboarding to reopen the checklist or resume guidance. Active or uncertain recovery cannot be hidden by these preferences.</p>
   </section>
 </template>
