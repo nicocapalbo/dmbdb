@@ -862,6 +862,8 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       const disclosure = page.locator('[data-cleanuparr-credentials]')
       const password = page.getByText('native-fixture-password', { exact: true })
       const openSignIn = async () => {
+        // This fresh, unhidden fixture inserts its automatic card above the toolbar.
+        await page.locator('[data-cleanuparr-credentials-card]').waitFor()
         await page.getByRole('button', { name: 'Service tools', exact: true }).click()
         await page.getByRole('menuitem').filter({ has: page.getByText('Native Cleanuparr sign-in', { exact: true }) }).click()
         await page.locator('[data-cleanuparr-credentials][open]').waitFor()
