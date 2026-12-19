@@ -773,3 +773,197 @@ html, body, #__nuxt, #__layout {
         @apply opacity-60 cursor-not-allowed;
     }
 }
+
+@layer base {
+    html {
+        scroll-behavior: smooth;
+    }
+
+    body {
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+            "Segoe UI", sans-serif;
+    }
+
+    :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+        outline: 2px solid var(--app-accent) !important;
+        outline-offset: 3px;
+        box-shadow: 0 0 0 2px var(--app-bg);
+    }
+}
+
+@layer components {
+    .dumb-dashboard-shell {
+        isolation: isolate;
+        background-image:
+            radial-gradient(
+                ellipse at 8% 0%,
+                color-mix(in srgb, var(--app-accent) 16%, transparent),
+                transparent 52rem
+            ),
+            linear-gradient(
+                145deg,
+                color-mix(in srgb, var(--app-bg) 92%, var(--app-accent)),
+                var(--app-bg) 55%
+            );
+    }
+
+    .dumb-dashboard-shell::before {
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+        content: "";
+        opacity: 0.2;
+        background-image:
+            linear-gradient(
+                to right,
+                color-mix(in srgb, var(--app-border-soft) 28%, transparent) 1px,
+                transparent 1px
+            ),
+            linear-gradient(
+                to bottom,
+                color-mix(in srgb, var(--app-border-soft) 28%, transparent) 1px,
+                transparent 1px
+            );
+        background-size: 48px 48px;
+        mask-image: linear-gradient(to bottom, #000 0%, transparent 82%);
+    }
+
+    .dumb-dashboard-heading {
+        padding-bottom: clamp(1rem, 2.5vw, 1.75rem);
+        border-bottom: 1px solid color-mix(in srgb, var(--app-border) 52%, transparent);
+    }
+
+    .dumb-dashboard-eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        margin-bottom: 0.45rem;
+        color: var(--app-accent-hover);
+        font-size: 0.7rem;
+        font-weight: 700;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+    }
+
+    .dumb-live-status {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        width: fit-content;
+        margin-top: 0.9rem;
+        padding: 0.4rem 0.7rem;
+        border: 1px solid color-mix(in srgb, var(--app-border) 60%, transparent);
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--app-surface) 86%, transparent);
+        color: var(--app-text-muted);
+        font-size: 0.75rem;
+        line-height: 1rem;
+    }
+
+    .dumb-live-status__dot {
+        width: 0.5rem;
+        height: 0.5rem;
+        flex: none;
+        border-radius: 50%;
+        background: var(--app-text-faint);
+    }
+
+    .dumb-live-status[data-state="connected"] {
+        border-color: color-mix(in srgb, var(--app-success) 52%, transparent);
+    }
+
+    .dumb-live-status[data-state="connected"] .dumb-live-status__dot {
+        background: var(--app-success);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-success) 18%, transparent);
+    }
+
+    .dumb-live-status[data-state="connecting"] .dumb-live-status__dot {
+        background: var(--app-warning);
+    }
+
+    .dumb-service-card-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 32rem), 1fr));
+        gap: clamp(0.75rem, 1.15vw, 1.25rem);
+    }
+
+    .dumb-service-card {
+        min-width: 0;
+        border: 1px solid color-mix(in srgb, var(--app-border) 58%, transparent);
+        border-radius: 1rem;
+        background-image: linear-gradient(
+            115deg,
+            color-mix(in srgb, var(--app-accent-soft) 72%, transparent),
+            transparent 40%
+        );
+        box-shadow:
+            0 10px 24px -22px rgb(0 0 0 / 75%),
+            inset 0 1px 0 color-mix(in srgb, white 6%, transparent);
+    }
+
+    .dumb-service-card__actions button,
+    .dumb-service-card__actions a {
+        min-width: 2.5rem;
+        min-height: 2.5rem;
+    }
+
+    .dumb-service-card__title {
+        border-radius: 0.4rem;
+        color: var(--app-text);
+        transition: color 160ms ease;
+    }
+
+    .dumb-service-card__title:hover {
+        color: var(--app-accent-hover);
+    }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .dumb-dashboard-heading {
+        animation: dumb-dashboard-enter 360ms ease-out both;
+    }
+
+    .dumb-service-card {
+        transition:
+            transform 180ms ease,
+            border-color 180ms ease,
+            box-shadow 180ms ease;
+    }
+
+    .dumb-service-card:hover {
+        transform: translateY(-2px);
+        border-color: color-mix(in srgb, var(--app-accent) 62%, var(--app-border));
+        box-shadow:
+            0 16px 34px -24px color-mix(in srgb, var(--app-accent) 48%, transparent),
+            0 12px 26px -22px rgb(0 0 0 / 76%),
+            inset 0 1px 0 color-mix(in srgb, white 8%, transparent);
+    }
+}
+
+@keyframes dumb-dashboard-enter {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html {
+        scroll-behavior: auto !important;
+    }
+
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        scroll-behavior: auto !important;
+        transition-duration: 0.01ms !important;
+    }
+}

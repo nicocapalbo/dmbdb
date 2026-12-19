@@ -33,6 +33,7 @@ export async function loadProxyHarness({ apiUrl, traefikUrl, proxy = createProxy
   })
   const load = async (file, name, typescript = false) => {
     let source = await readFile(new URL(file, import.meta.url), 'utf8')
+    source = source.replace(/\r\n/g, '\n')
     source = source.replace(/^import[\s\S]*?from\s+['"][^'"]+['"];\n/gm, '')
       .replace('export default ', `globalThis.${name} = `)
     if (typescript) source = (await transform(source, { loader: 'ts' })).code

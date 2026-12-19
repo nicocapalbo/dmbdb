@@ -5,6 +5,7 @@ import StartupReadinessAction from '~/components/StartupReadinessAction.vue'
 import { useConfigStore } from '~/stores/config.js'
 import { useUiStore } from '~/stores/ui.js'
 import { useGeekMetricsStore } from '~/stores/geekMetrics.js'
+import { useStatusStore } from '~/stores/status.js'
 import { useAuthStore } from '~/stores/auth.js'
 import { authRepository } from '~/services/auth.js'
 import MediaProtectionDecisionModal from '~/components/MediaProtectionDecisionModal.vue'
@@ -37,6 +38,7 @@ const processesStore = useProcessesStore()
 const configStore = useConfigStore()
 const uiStore = useUiStore()
 const geekMetricsStore = useGeekMetricsStore()
+const statusStore = useStatusStore()
 const authStore = useAuthStore()
 const authService = authRepository()
 const { processService, configService } = useService()
@@ -88,6 +90,32 @@ const serviceLaunchUrls = computed(() => new Map(displayedProcesses.value.map(se
   localServiceUiLaunchUrl(service, serviceUiMetadata.value, import.meta.client ? window.location : null),
 ])))
 const geekModeEnabled = computed(() => !!uiStore.sidebarPreferences?.geek_mode)
+const dashboardLiveStatus = computed(() => {
+  const connection = statusStore.status || 'disconnected'
+  const fallback = statusStore.fallbackStatus || 'idle'
+  if (fallback === 'loading') {
+    return { state: 'connecting', label: 'Loading service status from the API' }
+  }
+  if (connection === 'connected' && statusStore.hasSnapshot) {
+    return { state: 'connected', label: 'Live service status connected' }
+  }
+  if (connection === 'connected') {
+    return { state: 'connecting', label: 'WebSocket connected; waiting for the first status snapshot' }
+  }
+  if (connection === 'connecting') {
+    return { state: 'connecting', label: 'Connecting to live service status' }
+  }
+  if (fallback === 'complete') {
+    return { state: 'disconnected', label: 'Live feed offline; service status refreshed from the API' }
+  }
+  if (fallback === 'partial') {
+    return { state: 'disconnected', label: 'Live feed offline; some service statuses could not be refreshed' }
+  }
+  if (fallback === 'error') {
+    return { state: 'disconnected', label: 'Service status could not be refreshed' }
+  }
+  return { state: 'disconnected', label: fallback === 'waiting' ? 'Waiting for the service list to load' : 'Live service status disconnected' }
+})
 const dashboardUpdatesSupported = computed(() => backendCapabilities.value?.dashboard_bulk_updates === true)
 const updateTimingSupported = computed(() => backendCapabilities.value?.update_timing_metrics === true)
 const dashboardMediaProtectionSupported = computed(() => backendCapabilities.value?.media_library_protection === true)
@@ -829,7 +857,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="relative min-h-full text-white bg-gray-900 flex flex-col gap-8 px-4 py-4 md:px-8">
+  <div class="dumb-dashboard-shell relative min-h-full text-white bg-gray-900 flex flex-col gap-8 px-4 py-4 md:px-8">
     <InfoBar />
     <SetupStatusPanel />
     <div
@@ -849,17 +877,31 @@ onUnmounted(() => {
       />
     </div>
 
-    <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="dumb-dashboard-heading flex flex-wrap items-center justify-between gap-4">
       <div class="min-w-0">
-        <h1 class="text-4xl font-bold">Service Dashboard</h1>
-        <p class="text-xs text-slate-400 mt-1">
-          Drag tiles to reorder your dashboard and sidebar.
+        <p class="dumb-dashboard-eyebrow">
+          <span class="material-symbols-rounded !text-[15px]" aria-hidden="true">deployed_code</span>
+          DUMB Control Plane
+        </p>
+        <h1 class="text-3xl font-bold tracking-tight sm:text-4xl">Service Dashboard</h1>
+        <p class="mt-1 max-w-2xl text-sm text-slate-400">
+          Monitor service health, open apps, and manage updates from one place.
+          Drag tiles to set your preferred order.
           <span class="md:hidden">
-            Touch reorder is {{ touchReorderUnlocked ? 'unlocked' : 'locked' }}.
+            Touch reordering is {{ touchReorderUnlocked ? 'unlocked' : 'locked' }}.
           </span>
         </p>
+        <div
+          class="dumb-live-status"
+          :data-state="dashboardLiveStatus.state"
+          role="status"
+          aria-live="polite"
+        >
+          <span class="dumb-live-status__dot" aria-hidden="true" />
+          {{ dashboardLiveStatus.label }}
+        </div>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Dashboard actions">
         <StartupReadinessAction />
         <button
           v-if="dashboardUpdatesSupported"
@@ -891,6 +933,7 @@ onUnmounted(() => {
         </button>
         <button
           class="button-small border border-slate-50/20 hover:apply !py-2 !px-3 !gap-1"
+          :aria-label="splitViewEnabled ? 'Exit split view' : 'Open split view'"
           @click="toggleSplitView"
         >
           <span class="material-symbols-rounded !text-[18px]">
@@ -916,7 +959,7 @@ onUnmounted(() => {
     </button>
     <div
       v-if="displayedProcesses?.length"
-      class="grid grid-cols-1 lg:grid-cols-2 gap-4"
+      class="dumb-service-card-grid"
       @touchmove="onTileTouchMove"
       @touchend="onTileTouchEnd"
       @touchcancel="onTileTouchEnd"
@@ -926,7 +969,7 @@ onUnmounted(() => {
         :key="service.process_name"
         draggable="true"
         :data-service-name="service.process_name"
-        class="w-full cursor-grab active:cursor-grabbing transition-transform duration-150"
+        class="dumb-service-card-shell w-full cursor-grab active:cursor-grabbing transition-transform duration-150"
         :class="draggedServiceName === service.process_name ? 'opacity-75 scale-[0.99]' : ''"
         @dragstart="onTileDragStart(service, $event)"
         @dragover="onTileDragOver(service, $event)"

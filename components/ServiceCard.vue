@@ -230,6 +230,7 @@ const resolveAutoRestartAllowed = async () => {
 const updateStatus = async () => {
   try {
     const data = await processService.fetchProcessStatusDetails(props.process.process_name, { includeHealth: true })
+    statusStore.setStatusForService?.({ ...data, process_name: data?.process_name || props.process.process_name })
     status.value = data.status
     health.value = data.healthy
     healthStatus.value = data.health_status
@@ -240,6 +241,7 @@ const updateStatus = async () => {
     console.error("Failed to get process status:", e);
   }
 }
+
 const executeAction = async (selectedAction) => {
   loading.value = true; // Start loading spinner
   status.value = PROCESS_STATUS.UNKNOWN
@@ -262,18 +264,20 @@ const goToService = () => {
 }
 
 onMounted(() => {
-  updateStatus();
   resolveAutoRestartAllowed();
 })
 
 watch(() => props.process?.process_name, () => {
   resolveAutoRestartAllowed();
 })
+
 </script>
 
 <template>
   <div
-    class="w-full bg-gray-800 rounded-lg shadow-md p-2.5 md:p-3 flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between hover:bg-gray-800/70 min-w-0 text-left"
+    class="dumb-service-card w-full bg-gray-800 rounded-lg shadow-md p-2.5 md:p-3 flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between hover:bg-gray-800/70 min-w-0 text-left"
+    role="group"
+    :aria-label="`${process.process_name} service card`"
     @click="goToService"
   >
     <span class="flex flex-col gap-1 min-w-0 flex-1 sm:flex-row sm:items-center sm:gap-2">
@@ -284,7 +288,12 @@ watch(() => props.process?.process_name, () => {
           :title="statusTitle"
           class="w-3 h-3 md:w-4 md:h-4 rounded-full flex-none"
         />
-        <button type="button" class="text-sm md:text-lg font-bold leading-tight break-words min-w-0 text-left" @click.stop="goToService">{{ process.process_name }}</button>
+        <button
+          type="button"
+          class="dumb-service-card__title text-sm md:text-lg font-bold leading-tight break-words min-w-0 text-left"
+          :aria-label="`Open ${process.process_name} service details`"
+          @click.stop="goToService"
+        >{{ process.process_name }}</button>
         <span v-if="loading" class="material-symbols-rounded !text-[22px] animate-spin shrink-0">cached</span>
       </span>
       <span class="flex items-center gap-1.5 flex-wrap min-w-0">
@@ -322,11 +331,16 @@ watch(() => props.process?.process_name, () => {
       </span>
     </span>
 
-    <span class="flex items-center gap-2 self-end sm:self-center shrink-0">
+    <span
+      class="dumb-service-card__actions flex items-center gap-2 self-end sm:self-center shrink-0"
+      role="group"
+      :aria-label="`${process.process_name} actions`"
+    >
       <span
         v-if="showDragHandle"
         class="material-symbols-rounded !text-[18px] text-slate-400"
         title="Drag to reorder tiles"
+        aria-hidden="true"
         @click.stop.prevent
         @touchstart.stop.prevent="emit('drag-handle-touchstart', $event)"
       >
@@ -355,7 +369,12 @@ watch(() => props.process?.process_name, () => {
       </VTooltip>
       <template v-if="showServiceControls">
         <VTooltip>
-          <button class="px-2 py-1.5 rounded bg-white/10 hover:bg-white/20" :disabled="displayStatus === PROCESS_STATUS.RUNNING || loading" @click.stop="executeAction(SERVICE_ACTIONS.START)">
+          <button
+            class="px-2 py-1.5 rounded bg-white/10 hover:bg-white/20"
+            :aria-label="`Start ${process.process_name}`"
+            :disabled="displayStatus === PROCESS_STATUS.RUNNING || loading"
+            @click.stop="executeAction(SERVICE_ACTIONS.START)"
+          >
             <span class="material-symbols-rounded !text-[22px] font-fill">play_arrow</span>
           </button>
 
@@ -364,7 +383,12 @@ watch(() => props.process?.process_name, () => {
           </template>
         </VTooltip>
         <VTooltip>
-          <button class="px-2 py-1.5 rounded bg-white/10 hover:bg-white/20" :disabled="displayStatus === PROCESS_STATUS.STOPPED || loading" @click.stop="executeAction(SERVICE_ACTIONS.STOP)">
+          <button
+            class="px-2 py-1.5 rounded bg-white/10 hover:bg-white/20"
+            :aria-label="`Stop ${process.process_name}`"
+            :disabled="displayStatus === PROCESS_STATUS.STOPPED || loading"
+            @click.stop="executeAction(SERVICE_ACTIONS.STOP)"
+          >
             <span class="material-symbols-rounded !text-[22px] font-fill">stop</span>
           </button>
 
@@ -373,7 +397,12 @@ watch(() => props.process?.process_name, () => {
           </template>
         </VTooltip>
         <VTooltip>
-          <button class="px-2 py-1.5 rounded bg-white/10 hover:bg-white/20" :disabled="loading" @click.stop="executeAction(SERVICE_ACTIONS.RESTART)">
+          <button
+            class="px-2 py-1.5 rounded bg-white/10 hover:bg-white/20"
+            :aria-label="`Restart ${process.process_name}`"
+            :disabled="loading"
+            @click.stop="executeAction(SERVICE_ACTIONS.RESTART)"
+          >
             <span class="material-symbols-rounded !text-[22px] font-fill">refresh</span>
           </button>
 
@@ -385,6 +414,7 @@ watch(() => props.process?.process_name, () => {
       <VTooltip v-if="showUpdateAction">
         <button
           class="px-2 py-1.5 rounded bg-emerald-500/20 text-emerald-100 hover:bg-emerald-500/30 disabled:opacity-60"
+          :aria-label="updateActionTitle"
           :disabled="loading || updateLoading"
           @click.stop="emit('install-update')"
         >

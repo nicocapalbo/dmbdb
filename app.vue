@@ -293,6 +293,10 @@ onMounted(async () => {
     console.log('Skipping data load - auth required but not authenticated')
     return
   }
+
+  // Start the shared stream early so dashboard cards do not each fetch their
+  // own copy of service health while the rest of the shell loads.
+  statusStore.resume({ interval: 2, health: true })
   void noticePreferences.ensureLoaded()
 
   try {
@@ -330,8 +334,6 @@ onMounted(async () => {
     }, metricsPollMs)
   }
 
-  // Keep service status live across all pages.
-  statusStore.resume({ interval: 2, health: true })
 });
 
 onBeforeUnmount(() => {
