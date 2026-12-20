@@ -68,16 +68,20 @@ const apply = async () => {
       props.processName,
       action.value,
       confirmation.value,
+      preview.value?.preview_token,
     )
     emit('completed', result)
   } catch (candidate) {
-    error.value = errorDetail(candidate, 'The service could not be reset.')
+    preview.value = null
+    confirmation.value = ''
+    error.value = candidate?.code === 'ACTION_BUSY' ? candidate.message
+      : 'Operation not confirmed. Check service state and logs, then review a new preview.'
   } finally {
     applying.value = false
   }
 }
 
-watch(action, () => {
+watch([action, () => props.processName], () => {
   confirmation.value = ''
   loadPreview()
 }, { immediate: true })
@@ -152,7 +156,9 @@ watch(action, () => {
           </label>
         </div>
 
-        <div v-if="error" class="rounded border border-red-500/40 bg-red-950/30 p-3 text-sm text-red-100" role="alert">{{ error }}</div>
+        <div v-if="error" class="rounded border border-red-500/40 bg-red-950/30 p-3 text-sm text-red-100" role="alert">{{ error }}
+          <button type="button" class="underline" :disabled="applying || loading" @click="loadPreview">Refresh preview</button>
+        </div>
       </div>
 
       <div class="flex flex-wrap justify-end gap-2 border-t border-slate-700 px-4 py-3">

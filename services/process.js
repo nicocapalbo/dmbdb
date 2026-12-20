@@ -1,3 +1,4 @@
+import { exclusiveAction } from '~/helper/serviceActionGuard.js'
 import axios from "axios";
 import { extractRestartInfo } from "~/helper/restartInfo.js";
 
@@ -69,26 +70,32 @@ export const processRepository = () => ({
     return data.status
   },
   async startProcess(processName) {
-    const response = await axios.post(`/api/process/start-service`, {
-      process_name: processName,
+    return exclusiveAction(processName, async () => {
+      const response = await axios.post(`/api/process/start-service`, {
+        process_name: processName,
+      })
+      return response.data
     })
-    return response.data
   },
   async stopProcess(processName, protectionOverride = null) {
-    const payload = { process_name: processName }
-    if (protectionOverride) payload.protection_override = protectionOverride
-    const response = await axios.post(`/api/process/stop-service`, {
-      ...payload,
+    return exclusiveAction(processName, async () => {
+      const payload = { process_name: processName }
+      if (protectionOverride) payload.protection_override = protectionOverride
+      const response = await axios.post(`/api/process/stop-service`, {
+        ...payload,
+      })
+      return response.data
     })
-    return response.data
   },
   async restartProcess(processName, protectionOverride = null) {
-    const payload = { process_name: processName }
-    if (protectionOverride) payload.protection_override = protectionOverride
-    const response = await axios.post(`/api/process/restart-service`, {
-      ...payload,
+    return exclusiveAction(processName, async () => {
+      const payload = { process_name: processName }
+      if (protectionOverride) payload.protection_override = protectionOverride
+      const response = await axios.post(`/api/process/restart-service`, {
+        ...payload,
+      })
+      return response.data
     })
-    return response.data
   },
   async startCoreServices (payload) {
     const { data } = await axios.post('/api/process/start-core-service', payload)
@@ -128,7 +135,7 @@ export const processRepository = () => ({
   },
   async getDependencyGraph(processName, scope = 'runtime') {
     const { data } = await axios.get('/api/process/dependency-graph', {
-      params: { process_name: processName, scope }
+      params: { process_name: processName, scope }, timeout: 15000
     })
     return data
   },
@@ -153,7 +160,7 @@ export const processRepository = () => ({
     return data
   },
   async getStartupStatus() {
-    const { data } = await axios.get('/api/process/startup-status')
+    const { data } = await axios.get('/api/process/startup-status', { timeout: 15000 })
     return data
   },
   async getRuntimeLogLevel() {
@@ -172,13 +179,16 @@ export const processRepository = () => ({
     })
     return data
   },
-  async resetService(processName, action, confirmation) {
-    const { data } = await axios.post('/api/process/service-reset', {
-      process_name: processName,
-      action,
-      confirmation
+  async resetService(processName, action, confirmation, previewToken) {
+    return exclusiveAction(processName, async () => {
+      const { data } = await axios.post('/api/process/service-reset', {
+        process_name: processName,
+        action,
+        confirmation,
+        ...(previewToken ? { preview_token: previewToken } : {})
+      })
+      return data
     })
-    return data
   },
   async getMediaStormInitialAdminPassword() {
     const { data } = await axios.get('/api/process/mediastorm-initial-admin-password')
@@ -268,18 +278,20 @@ export const processRepository = () => ({
     return data
   },
   async runUpdateInstall(processName, allowOverride = false, target = null, protectionOverride = null) {
-    const payload = {
-      process_name: processName,
-      allow_override: allowOverride
-    }
-    if (target) {
-      payload.target = target
-    }
-    if (protectionOverride) {
-      payload.protection_override = protectionOverride
-    }
-    const { data } = await axios.post('/api/process/update-install', payload)
-    return data
+    return exclusiveAction(processName, async () => {
+      const payload = {
+        process_name: processName,
+        allow_override: allowOverride
+      }
+      if (target) {
+        payload.target = target
+      }
+      if (protectionOverride) {
+        payload.protection_override = protectionOverride
+      }
+      const { data } = await axios.post('/api/process/update-install', payload)
+      return data
+    })
   },
   async getInstallCacheStatus() {
     const { data } = await axios.get('/api/process/install-cache/status')

@@ -12,7 +12,17 @@ export async function performServiceAction(processName, action, successCallback,
     successCallback?.(processResponse)
     return processResponse
   } catch (error) {
-    console.error(`Failed to execute ${action} for process '${processName}':`, error)
-    throw new Error("Failed to execute action.")
+    const status = error?.response?.status
+    const messages = {
+      400: 'Request rejected. Check service settings and dependencies.',
+      401: 'Your session expired. Sign in again.',
+      403: 'You do not have permission to control this service.',
+      404: 'Service not found. Refresh the service list.',
+      409: 'Action blocked or stop incomplete. Check active operations and service logs before retrying.',
+      422: 'Invalid service settings. Review the configuration.',
+      503: 'The controller is unavailable. Check its status before retrying.',
+    }
+    if (error?.code === 'ACTION_BUSY') throw error
+    throw new Error(messages[status] || (status ? 'Action failed. Check the service logs.' : 'No confirmation from the API. Check service status before retrying.'))
   }
 }
