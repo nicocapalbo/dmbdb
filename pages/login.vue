@@ -211,7 +211,7 @@ const handleLogin = async () => {
 
 // The middleware has already verified we need login
 // We don't need to check authentication again
-// Try to load processes for project name (users exist so API should work)
+// Use the cached project name or its default; inventory requires a signed-in session.
 onMounted(async () => {
   if (!authStore._initialized) {
     await authStore.initialize()
@@ -240,13 +240,6 @@ onMounted(async () => {
     }
     errorMessage.value = authStore.error || 'SSO login failed.'
     loading.value = false
-  }
-
-  try {
-    await processesStore.getProcesses()
-  } catch (err) {
-    console.warn('Failed to load processes:', err)
-    // Continue anyway - project name will use default 'DMB'
   }
 })
 </script>

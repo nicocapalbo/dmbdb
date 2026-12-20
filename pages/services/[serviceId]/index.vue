@@ -107,6 +107,8 @@ const process_name_param = ref(null)
 const service = ref(null)
 const Config = ref(null)
 const serviceConfig = ref(null)
+import { useStatusStore } from '~/stores/status.js'
+const sharedStatus = useStatusStore()
 const serviceStatus = ref('Unknown')
 const serviceHealth = ref(null)
 const serviceHealthStatus = ref(null)
@@ -818,12 +820,12 @@ const serviceStatusDotClass = computed(() => {
       ? serviceHealthDotClass(serviceHealthDisplayStatus.value)
       : 'bg-green-400'
   }
-  if (serviceStatus.value === PROCESS_STATUS.STOPPED) return 'bg-red-400'
-  return 'bg-yellow-400'
+  if (serviceStatus.value === PROCESS_STATUS.STOPPED) return 'bg-slate-500'
+  return 'bg-blue-400'
 })
 
 const serviceStatusTitle = computed(() => {
-  if (serviceHealthDisplayStatus.value) {
+  if (serviceStatus.value === PROCESS_STATUS.RUNNING && serviceHealthDisplayStatus.value) {
     return serviceHealthTitle(
       serviceHealthDisplayStatus.value,
       serviceHealthReason.value,
@@ -2263,7 +2265,8 @@ const getLogLevelClass = (level) => {
 
 const getServiceStatus = async (processName, options = {}) => {
   try {
-    const data = await processService.fetchProcessStatusDetails(processName, options)
+    const data = await sharedStatus.refreshService(processName, options)
+    if (processName !== process_name_param.value) return
     serviceStatus.value = data.status ?? 'Unknown'
     serviceHealth.value = data.healthy
     serviceHealthStatus.value = data.health_status
@@ -2271,7 +2274,7 @@ const getServiceStatus = async (processName, options = {}) => {
     serviceHealthDetails.value = data.health_details
     restartInfo.value = extractRestartInfo(data)
   } catch (error) {
-    console.error('Failed to fetch service status:', error)
+    if (processName !== process_name_param.value || sharedStatus.statusForService({ process_name: processName }).status) return
     serviceStatus.value = 'Unknown'
     serviceHealth.value = null
     serviceHealthStatus.value = null
@@ -2991,133 +2994,15 @@ const testSeerrSyncSubordinate = async (entry, idx) => {
   seerrSyncTestingSubs.value[idx] = false
 }
 
-let statusSocket = null
-let statusReconnectTimer = null
-let statusReconnectAttempts = 0
-let statusConnectTimer = null
-let statusShouldReconnect = true
-
-const buildStatusSocketUrl = ({ interval = 2, health = false } = {}) => {
-  const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws'
-  const params = new URLSearchParams()
-  params.set('interval', String(interval))
-  if (health) params.set('health', 'true')
-
-  // Add access token for authentication
-  const token = localStorage.getItem('dumb_access_token') || sessionStorage.getItem('dumb_access_token')
-  console.log('[ServicePage] buildStatusSocketUrl - token found:', !!token, 'token length:', token?.length || 0)
-  if (token) {
-    params.set('token', token)
-  }
-
-  const url = `${protocol}://${window.location.host}/ws/status?${params.toString()}`
-  return url
-}
-
-const clearStatusTimers = () => {
-  if (statusReconnectTimer) {
-    clearTimeout(statusReconnectTimer)
-    statusReconnectTimer = null
-  }
-  if (statusConnectTimer) {
-    clearTimeout(statusConnectTimer)
-    statusConnectTimer = null
-  }
-}
-
-const applyStatusPayload = (payload) => {
-  if (!payload || payload.type !== 'status') return
-  const processName = process_name_param.value
-  if (!processName) return
-  const displayName = service.value?.name || service.value?.display_name
-
-  if (Array.isArray(payload.processes)) {
-    const match = payload.processes.find(p => p?.process_name === processName)
-    if (!match) return
-    serviceStatus.value = match.status ?? 'Unknown'
-    serviceHealth.value = typeof match.healthy === 'boolean' ? match.healthy : null
-    serviceHealthStatus.value = typeof match.health_status === 'string' ? match.health_status : null
-    serviceHealthReason.value = typeof match.health_reason === 'string' ? match.health_reason : null
-    serviceHealthDetails.value = match.health_details && typeof match.health_details === 'object'
-      ? match.health_details
-      : null
-    restartInfo.value = extractRestartInfo(match)
-    return
-  }
-
-  if (Array.isArray(payload.running)) {
-    const isRunning = payload.running.some((name) => (
-      matchesName(processName, name) || (displayName && matchesName(displayName, name))
-    ))
-    serviceStatus.value = isRunning ? PROCESS_STATUS.RUNNING : PROCESS_STATUS.STOPPED
-    serviceHealth.value = null
-    serviceHealthStatus.value = null
-    serviceHealthReason.value = null
-    serviceHealthDetails.value = null
-  }
-}
-
-const scheduleStatusReconnect = (connectFn) => {
-  statusReconnectAttempts += 1
-  const delay = Math.min(1000 * statusReconnectAttempts, 10000)
-  statusReconnectTimer = setTimeout(() => {
-    statusReconnectTimer = null
-    connectFn()
-  }, delay)
-}
-
-const connectStatusSocket = () => {
-  if (!process.client) return
-  if (!statusShouldReconnect) return
-  if (statusSocket && (statusSocket.readyState === WebSocket.OPEN || statusSocket.readyState === WebSocket.CONNECTING)) {
-    return
-  }
-
-  statusSocket = new WebSocket(buildStatusSocketUrl({ interval: 2, health: true }))
-
-  clearStatusTimers()
-  statusConnectTimer = setTimeout(() => {
-    if (statusSocket && statusSocket.readyState !== WebSocket.OPEN) {
-      statusSocket.close()
-      scheduleStatusReconnect(connectStatusSocket)
-    }
-  }, 8000)
-
-  statusSocket.addEventListener('open', () => {
-    statusReconnectAttempts = 0
-    clearStatusTimers()
-  })
-
-  statusSocket.addEventListener('message', (event) => {
-    try {
-      const payload = JSON.parse(event.data)
-      applyStatusPayload(payload)
-    } catch (e) {
-      console.warn('Unable to parse status payload', e)
-    }
-  })
-
-  statusSocket.addEventListener('error', () => {
-    if (statusSocket) statusSocket.close()
-  })
-
-  statusSocket.addEventListener('close', () => {
-    clearStatusTimers()
-    if (statusShouldReconnect) {
-      scheduleStatusReconnect(connectStatusSocket)
-    }
-  })
-}
-
-const disconnectStatusSocket = () => {
-  statusShouldReconnect = false
-  clearStatusTimers()
-  if (statusSocket) {
-    statusSocket.close()
-    statusSocket = null
-  }
-  statusReconnectAttempts = 0
-}
+watch(() => sharedStatus.statusForService({ process_name: process_name_param.value }), entry => {
+  if (!entry?.status) return
+  serviceStatus.value = entry.status
+  serviceHealth.value = entry.healthy
+  serviceHealthStatus.value = entry.health_status
+  serviceHealthReason.value = entry.health_reason
+  serviceHealthDetails.value = entry.health_details
+  restartInfo.value = entry.restart
+}, { immediate: true })
 
 const getLogTailBytes = () => Math.min(
   8_388_608,
@@ -5496,7 +5381,7 @@ const executeServiceAction = async (action, protectionOverride) => {
       )
     }
   } catch (error) {
-    toast.error({ title: 'Error!', message: `Failed to ${action} service` })
+    toast.error({ title: 'Error!', message: error.message })
     console.error(`Failed to ${action} service:`, error)
   } finally {
     isProcessing.value = false
@@ -6114,7 +5999,6 @@ onUnmounted(() => {
   clearIdentityPublicUrlsRetry()
   stopPostgresMigrationMonitor()
   if (mediaProtectionStatusTimer) window.clearTimeout(mediaProtectionStatusTimer)
-  disconnectStatusSocket()
   document.removeEventListener('visibilitychange', onVisibilityChange)
 })
 
@@ -6361,7 +6245,6 @@ onMounted(async () => {
     }
   }
   applyDefaultTabIfReady()
-  connectStatusSocket()
   loading.value = false
 })
 </script>

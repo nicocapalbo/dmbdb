@@ -45,6 +45,7 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) for (
             await page.getByRole('button', { name: 'Sign in', exact: true }).click()
           }
           await page.waitForFunction(() => globalThis.__authStarted)
+          assert.equal(await page.evaluate(() => !!globalThis.__loginInventoryRequested), false, 'Login must not request protected service inventory')
           assert.equal(events[0]?.kind, flow)
           if (flow === 'oidc') assert.equal(events[0].fragment, '', 'The one-time callback fragment is removed before exchange')
           const arrived = page.waitForURL(origin + expected)

@@ -23,7 +23,9 @@ const sortServices = (services) => {
 
 export const useProcessesStore = defineStore('processes', {
   state: () => ({
-    processesList: []          // always an array
+    processesList: [],
+    inventoryState: 'idle',
+    inventoryRequest: 0,
   }),
 
   getters: {
@@ -64,12 +66,19 @@ export const useProcessesStore = defineStore('processes', {
   },
   actions: {
     async getProcesses() {
+      const request = ++this.inventoryRequest
+      this.inventoryState = 'loading'
       try {
         const {processService} = useService()
-        this.processesList = await processService.fetchProcesses()
+        const processes = await processService.fetchProcesses()
+        if (!Array.isArray(processes)) throw new Error('Invalid service list')
+        if (request !== this.inventoryRequest) return
+        this.processesList = processes
+        this.inventoryState = 'ready'
       } catch (e) {
+        if (request === this.inventoryRequest) this.inventoryState = 'error'
         console.error("Failed to fetch services:", e);
-        throw new Error(e)
+        throw e
       }
     }
   }

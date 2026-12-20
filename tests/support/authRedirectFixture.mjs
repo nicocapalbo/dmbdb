@@ -27,7 +27,7 @@ export const buildAuthRedirectFixture = async () => {
       })
       builder.onResolve({ filter: /^vue-router$/ }, () => ({ path: 'router', namespace: 'login-fixture' }))
       builder.onLoad({ filter: /.*/, namespace: 'login-fixture' }, args => ({ loader: 'js', contents: args.path === 'auth' ? auth
-        : args.path === 'processes' ? 'export const useProcessesStore = () => ({ projectName: "DUMB", getProcesses: async () => [] });'
+        : args.path === 'processes' ? 'export const useProcessesStore = () => ({ projectName: "DUMB", getProcesses: async () => { globalThis.__loginInventoryRequested = true; return [] } });'
           : 'export const useRouter = () => ({ currentRoute: { value: { query: Object.fromEntries(new URLSearchParams(location.search)) } }, replace() {} });' }))
       builder.onLoad({ filter: /[.]vue$/ }, async args => {
         const { descriptor, errors } = parse(await fs.readFile(args.path, 'utf8'), { filename: args.path })

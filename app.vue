@@ -33,6 +33,7 @@ const backupActivity = useState('installationBackupActivity', initialInstallatio
 const backupPanel = useState('installationBackupState', initialInstallationBackupState)
 watch(() => [backupActivity.value, backupPanel.value.job, authStore.isAuthenticated, authStore.isAuthEnabled, route.path], () => {
   const allowed = !['/login', '/setup'].includes(route.path) && (!authStore.isAuthEnabled || authStore.isAuthenticated) && !backupActivity.value.authorizationRejected
+  if (!allowed && statusStore.status !== 'disconnected') statusStore.disconnect?.()
   statusStore.setInstallationActivity?.(allowed ? installationActivityJob(backupActivity.value, backupPanel.value) : null, { resume: allowed })
 }, { immediate: true })
 const metricsPollMs = 15000
@@ -294,6 +295,8 @@ onMounted(async () => {
     return
   }
   void noticePreferences.ensureLoaded()
+  // Do not delay the shared feed behind inventory, logs or metrics requests.
+  statusStore.resume({ interval: 2, health: true })
 
   try {
     await processesStore.getProcesses()
@@ -330,11 +333,10 @@ onMounted(async () => {
     }, metricsPollMs)
   }
 
-  // Keep service status live across all pages.
-  statusStore.resume({ interval: 2, health: true })
 });
 
 onBeforeUnmount(() => {
+  statusStore.disconnect?.()
   startupStatusMounted = false
   startupRecheckTask = null
   startupRecheckQueued.value = false

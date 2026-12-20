@@ -25,7 +25,7 @@ export const serviceHealthBadgeClass = (status) => ({
 export const serviceHealthDotClass = (status) => ({
   healthy: 'bg-green-400',
   degraded: 'bg-amber-400',
-  starting: 'bg-sky-400',
+  starting: 'bg-blue-400',
   unhealthy: 'bg-rose-500',
 }[status] || 'bg-yellow-400')
 

@@ -1,6 +1,8 @@
 <script setup>
+import { onUnmounted } from 'vue'
 import useService from "~/services/useService.js";
 import { useStatusStore } from "~/stores/status.js";
+import { queueInitialStatus } from '~/helper/initialStatus.js'
 import {PROCESS_STATUS, SERVICE_ACTIONS} from "~/constants/enums.js";
 import {performServiceAction} from "~/composables/serviceActions.js";
 import { extractRestartInfo } from "~/helper/restartInfo.js";
@@ -23,6 +25,7 @@ const props = defineProps({
   geekMetrics: { type: Object, default: null },
   databaseHealth: { type: Object, default: null },
   showDragHandle: { type: Boolean, default: false },
+  expanded: { type: Boolean, default: false },
   updateStatus: { type: Object, default: null },
   updateLoading: { type: Boolean, default: false },
   uiLaunchUrl: { type: String, default: '' },
@@ -62,11 +65,11 @@ const statusDotClass = computed(() => {
       ? serviceHealthDotClass(displayHealthStatus.value)
       : 'bg-green-400'
   }
-  if (displayStatus.value === PROCESS_STATUS.STOPPED) return 'bg-red-400'
-  return 'bg-yellow-400'
+  if (displayStatus.value === PROCESS_STATUS.STOPPED) return 'bg-slate-500'
+  return 'bg-blue-400'
 })
 const statusTitle = computed(() => {
-  if (displayHealthStatus.value) {
+  if (displayStatus.value === PROCESS_STATUS.RUNNING && displayHealthStatus.value) {
     return serviceHealthTitle(
       displayHealthStatus.value,
       displayHealthReason.value,
@@ -229,7 +232,9 @@ const resolveAutoRestartAllowed = async () => {
 
 const updateStatus = async () => {
   try {
-    const data = await processService.fetchProcessStatusDetails(props.process.process_name, { includeHealth: true })
+    const data = statusStore.refreshService
+      ? await statusStore.refreshService(props.process.process_name)
+      : await processService.fetchProcessStatusDetails(props.process.process_name, { includeHealth: true, timeout: 10000 })
     status.value = data.status
     health.value = data.healthy
     healthStatus.value = data.health_status
@@ -246,12 +251,16 @@ const executeAction = async (selectedAction) => {
   try {
 
     await performServiceAction(props.process.process_name, selectedAction, (processResponse) => {
+      if (processResponse?.status === 'protection_required') {
+        toast.error({ title: 'Playback protected', message: 'Open the service to review active playback and confirm.' })
+        return
+      }
       updateStatus()
       toast.success({ title: 'Success!', message: `${processResponse.process_name} ${processResponse.status}` })
     })
   } catch (err) {
     console.error(`Failed to execute action: ${err.message}`);
-    toast.error({ title: 'Error!', message: "An error occurred while performing the action." })
+    toast.error({ title: 'Error!', message: err.message })
   } finally {
     loading.value = false; // Stop loading spinner
   }
@@ -261,10 +270,17 @@ const goToService = () => {
   router.push({name: 'services-serviceId', params: { serviceId: props.process.process_name}})
 }
 
+let mounted = false
 onMounted(() => {
-  updateStatus();
+  mounted = true
+  queueInitialStatus(() => {
+    if (!mounted || statusStore.installationPaused || loading.value) return
+    if (statusStore.status === 'connected' && liveStatusEntry.value?.status) return
+    return updateStatus()
+  })
   resolveAutoRestartAllowed();
 })
+onUnmounted(() => { mounted = false })
 
 watch(() => props.process?.process_name, () => {
   resolveAutoRestartAllowed();
@@ -278,6 +294,7 @@ watch(() => props.process?.process_name, () => {
   >
     <span class="flex flex-col gap-1 min-w-0 flex-1 sm:flex-row sm:items-center sm:gap-2">
       <span class="flex items-center gap-1.5 md:gap-2 min-w-0">
+        <span v-if="expanded" aria-hidden="true" class="material-symbols-rounded opacity-70">{{ /postgres|database|redis/i.test(process.process_name) ? 'database' : /plex|emby|jellyfin/i.test(process.process_name) ? 'movie' : 'dns' }}</span>
         <span
           :class="statusDotClass"
           :data-service-status="displayStatus"
@@ -288,6 +305,10 @@ watch(() => props.process?.process_name, () => {
         <span v-if="loading" class="material-symbols-rounded !text-[22px] animate-spin shrink-0">cached</span>
       </span>
       <span class="flex items-center gap-1.5 flex-wrap min-w-0">
+        <span v-if="expanded" class="text-xs break-words">
+          {{ displayStatus }} · {{ displayHealthStatus || 'No health report' }}
+          <span v-if="displayHealthReason" class="block opacity-80">{{ displayHealthReason }}</span>
+        </span>
         <span
           v-if="showRestartBadge"
           class="text-[10px] md:text-[11px] px-1.5 py-0.5 rounded-full border border-slate-600/60 bg-slate-700/40 text-slate-200 shrink-0"
