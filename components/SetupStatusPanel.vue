@@ -159,6 +159,7 @@ async function operate({ action, operation, values: suppliedValues }) {
       </span>
       <span v-if="summary.verified">{{ summary.verified }} checked.</span>
       <span v-if="summary.manual">{{ summary.manual }} confirmed by you.</span>
+      <span v-if="summary.unverified">{{ summary.unverified }} configured, not verified.</span>
     </p>
     <p v-if="canDismiss" class="text-xs text-gray-300">Reopen this checklist in Settings → Onboarding. {{ visibility.mode === 'server' ? `Visibility choices are saved for ${visibility.scopeLabel}.` : 'This backend does not synchronize these choices; they apply only in this browser.' }}</p>
     <div v-if="installationPaused" class="space-y-2 rounded-lg border border-cyan-700 bg-gray-900 p-3" role="status" data-setup-installation-hold>

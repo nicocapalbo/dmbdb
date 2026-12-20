@@ -57,7 +57,11 @@ function toggleAction(event, id) {
   }
 }
 const automationLabel = action => action.explicit_consent === true ? 'Apply with your agreement' : setupAutomationLabel(action.automation)
-const verificationLabel = action => action.requires_runtime_verification === true && !setupWalkthroughOutcome(action).verified ? 'Pending active runtime verification' : setupActionStateLabel(action.verification || 'unchecked')
+const verificationLabel = action => {
+  const outcome = setupWalkthroughOutcome(action)
+  if (outcome.unverified) return action.verification === 'unavailable' ? 'Automatic verification unavailable' : 'Not rechecked'
+  return action.requires_runtime_verification === true && !outcome.verified ? 'Pending active runtime verification' : setupActionStateLabel(action.verification || 'unchecked')
+}
 const timing = action => setupActionTiming(action, props.data)
 const coverage = computed(() => setupCoverageText(props.data.coverage))
 const inputLabel = input => typeof input === 'string'
@@ -82,6 +86,7 @@ const instructions = action => {
             <option value="attention">Needs attention ({{ summary.remaining }})</option>
             <option value="all">All tasks ({{ summary.total }})</option>
             <option value="checked">Checked or confirmed ({{ summary.verified + summary.manual }})</option>
+            <option value="configured">Configured, not verified ({{ summary.unverified }})</option>
           </select>
         </label>
         <label v-if="groups.length > 1" class="flex min-w-0 flex-col gap-1 text-sm text-gray-200">App
@@ -91,7 +96,7 @@ const instructions = action => {
           </select>
         </label>
       </div>
-      <p class="text-sm text-gray-300">Choose an app, then open a task for instructions and controls. Checked tasks are hidden from Needs attention.</p>
+      <p class="text-sm text-gray-300">Choose an app, then open a task for instructions and controls. Saved settings without an automatic check are listed separately from unfinished tasks.</p>
       <p v-if="actions.length && !sections.length" class="rounded border border-gray-600 p-4 text-sm text-gray-200" role="status" data-setup-filter-empty>
         {{ status === 'attention' ? 'No unfinished tasks match this selection. Choose All tasks to review saved results.' : 'No tasks match this selection. Try another app or task status.' }}
       </p>

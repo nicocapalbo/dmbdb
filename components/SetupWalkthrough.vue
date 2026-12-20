@@ -143,7 +143,7 @@ async function reloadPosition() {
       <input type="checkbox" :checked="preference.includeOptionalChecks" :disabled="busy || positionLoading" @change="optionalChanged">
       Include optional workflow checks
     </label>
-    <p class="text-sm text-gray-300" data-setup-walkthrough-count>{{ summary.verified }} checked · {{ summary.manual }} confirmed by you · {{ summary.remaining.length }} still need attention</p>
+    <p class="text-sm text-gray-300" data-setup-walkthrough-count>{{ summary.verified }} checked · {{ summary.manual }} confirmed by you · {{ summary.unverified }} configured, not verified · {{ summary.remaining.length }} still need attention</p>
 
     <template v-if="!positionLoading && active && !summaryOpen">
       <article class="space-y-4 rounded-lg border border-gray-600 p-4" :data-setup-walkthrough-action="active.id">
@@ -192,6 +192,7 @@ async function reloadPosition() {
       <p v-if="!summary.total" class="text-sm text-gray-300">Refresh the saved setup to see the steps available for these apps.</p>
       <p v-else-if="summary.remaining.length" class="text-sm text-gray-200">{{ summary.requiredRemaining }} {{ summary.requiredRemaining === 1 ? 'required task remains' : 'required tasks remain' }} and {{ summary.deferred }} {{ summary.deferred === 1 ? 'task was left' : 'tasks were left' }} for later.</p>
       <p v-else class="text-sm text-gray-200">You can return to the checklist or choose additional optional checks. Connection checks do not prove that every item in your library plays.</p>
+      <p v-if="summary.unverified" class="text-sm text-gray-200">{{ summary.unverified }} saved {{ summary.unverified === 1 ? 'step has' : 'steps have' }} no completed automatic verification and remain visible in the full checklist.</p>
       <div v-if="summary.confirmations.length" class="space-y-1 text-sm text-gray-200" data-setup-walkthrough-confirmations>
         <p>{{ summary.manual }} {{ summary.manual === 1 ? 'step was' : 'steps were' }} confirmed by you. {{ summary.manual === 1 ? 'It is' : 'They are' }} recorded separately from automatically checked connections.</p>
         <ul class="list-disc space-y-1 pl-5"><li v-for="item in summary.confirmations" :key="item.action.id">{{ item.action.label }} · {{ item.outcome.label }}</li></ul>

@@ -5,7 +5,7 @@ export function setupChecklistActions(run = {}, scope = {}) {
 }
 
 export function setupChecklistSummary(actions = []) {
-  const summary = { total: actions.length, remaining: 0, required: 0, optional: 0, verified: 0, manual: 0, notRequired: 0 }
+  const summary = { total: actions.length, remaining: 0, required: 0, optional: 0, verified: 0, manual: 0, unverified: 0, notRequired: 0 }
   for (const action of actions) {
     const outcome = setupWalkthroughOutcome(action)
     if (!outcome.resolved) {
@@ -14,6 +14,7 @@ export function setupChecklistSummary(actions = []) {
     }
     if (outcome.verified) summary.verified++
     if (outcome.manual && outcome.resolved) summary.manual++
+    if (outcome.unverified) summary.unverified++
     if (outcome.state === 'not_required') summary.notRequired++
   }
   return summary
@@ -23,6 +24,7 @@ export function setupChecklistFilteredActions(actions = [], status = 'attention'
   if (status === 'all') return actions
   return actions.filter(action => {
     const outcome = setupWalkthroughOutcome(action)
+    if (status === 'configured') return outcome.unverified === true
     return status === 'checked' ? outcome.resolved && (outcome.verified || outcome.manual) : !outcome.resolved
   })
 }

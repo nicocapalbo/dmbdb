@@ -8,7 +8,7 @@ test('apply feedback separates accepted checks, unchecked saves, unfinished inpu
   for (const [action, state] of [
     [{ execution: 'applied', verification: 'passed' }, 'success'],
     [{ execution: 'already_present', verification: 'passed' }, 'success'],
-    [{ execution: 'applied', verification: 'not_checked' }, 'unchecked'],
+    [{ execution: 'applied', verification: 'not_checked' }, 'saved_unverified'],
     [{ execution: 'waiting_input' }, 'input'],
     [{ execution: 'failed', verification: 'passed' }, 'failed'],
     [{ execution: 'partial', verification: 'passed' }, 'partial'],
