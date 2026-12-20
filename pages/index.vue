@@ -1,4 +1,6 @@
 <script setup>
+import { useDashboardPreferences } from '~/composables/useDashboardPreferences.js'
+const { expandedCards, showHealth, showMap } = useDashboardPreferences()
 import { nextTick } from 'vue'
 import SetupStatusPanel from '~/components/SetupStatusPanel.vue'
 import StartupReadinessAction from '~/components/StartupReadinessAction.vue'
@@ -34,6 +36,9 @@ import useService from '~/services/useService.js'
 import { localServiceUiLaunchUrl, serviceUiMetadataSupported } from '~/helper/serviceUiLaunch.js'
 
 const processesStore = useProcessesStore()
+const retryInventory = () => processesStore.getProcesses().catch(() => {
+  // The store exposes the error for the inline retry action.
+})
 const configStore = useConfigStore()
 const uiStore = useUiStore()
 const geekMetricsStore = useGeekMetricsStore()
@@ -914,6 +919,17 @@ onUnmounted(() => {
       </span>
       <span class="text-xs font-medium">Open progress</span>
     </button>
+    <StackOverview v-if="showHealth && displayedProcesses.length" :show-map="showMap" :services="displayedProcesses" v-model:expanded="expandedCards" />
+    <NuxtLink v-if="!showHealth && showMap && displayedProcesses.length" to="/process-map" class="self-start inline-flex items-center gap-2 underline underline-offset-4">
+      <span class="material-symbols-rounded" aria-hidden="true">account_tree</span>Service map
+    </NuxtLink>
+    <div v-if="processesStore.inventoryState === 'error'" role="alert" class="flex items-center gap-3">
+      <span>{{ displayedProcesses.length ? 'Could not refresh services. Showing the last known list.' : 'Could not load services.' }}</span>
+      <button type="button" class="button-small" @click="retryInventory">Retry</button>
+    </div>
+    <p v-else-if="!displayedProcesses.length" role="status">
+      {{ processesStore.inventoryState === 'ready' ? 'No services are enabled.' : 'Loading services…' }}
+    </p>
     <div
       v-if="displayedProcesses?.length"
       class="grid grid-cols-1 lg:grid-cols-2 gap-4"
@@ -935,6 +951,7 @@ onUnmounted(() => {
       >
         <ServiceCard
           :process="service"
+          :expanded="expandedCards"
           :ui-launch-url="serviceLaunchUrls.get(service.process_name) || ''"
           :geek-metrics="geekModeEnabled ? geekMetricsStore.metricsByProcessName[service.process_name] : null"
           :database-health="geekModeEnabled ? geekMetricsStore.databaseHealthByProcessName[service.process_name] : null"

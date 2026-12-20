@@ -52,6 +52,11 @@ for (const [name,type] of [['Chromium',chromium],['Firefox',firefox]]) {
       assert.equal(await expanded(page,'about'),'true')
       await section(page,'about').getByRole('button').first().click()
       assert.equal(await expanded(page,'about'),'false')
+      await section(page,'dashboard').getByRole('button').first().click()
+      const map = page.getByLabel('Show service map')
+      await map.uncheck()
+      assert.equal(await map.isChecked(), false)
+      assert.equal(await page.getByLabel('Default service map view').isDisabled(), true)
       assert.deepEqual(errors,[])
     } finally { await browser.close() }
   })

@@ -2,6 +2,7 @@
 export default {
   content: [
     './components/**/*.{js,vue,ts}',
+    './helper/serviceHealth.js',
     './layouts/**/*.vue',
     './pages/**/*.vue',
     './app.vue',

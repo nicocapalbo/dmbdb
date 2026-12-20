@@ -1,4 +1,6 @@
 <script setup>
+import { useDashboardPreferences } from '~/composables/useDashboardPreferences.js'
+const { expandedCards, showHealth, showMap, defaultView } = useDashboardPreferences()
 import { useProcessesStore } from "~/stores/processes.js";
 import { useStatusStore } from "~/stores/status.js";
 import { useAuthStore } from "~/stores/auth.js";
@@ -614,6 +616,23 @@ onMounted(() => {
             </button>
           </div>
         </div>
+      </div>
+    </SettingsSection>
+
+    <SettingsSection section-id="dashboard" title="Dashboard" description="Customize the dashboard and service map for this browser.">
+      <div class="grid gap-4 md:grid-cols-2">
+        <label class="flex items-center gap-3"><input v-model="showHealth" type="checkbox" class="h-4 w-4" /> Show stack health</label>
+        <label class="flex items-center gap-3"><input v-model="showMap" type="checkbox" class="h-4 w-4" /> Show service map</label>
+        <label class="flex flex-col gap-2">Service cards
+          <select v-model="expandedCards" class="bg-gray-800 rounded-lg border border-slate-500/40 p-3">
+            <option :value="false">Compact</option><option :value="true">Expanded</option>
+          </select>
+        </label>
+        <label class="flex flex-col gap-2">Default service map view
+          <select v-model="defaultView" :disabled="!showMap" class="bg-gray-800 rounded-lg border border-slate-500/40 p-3 disabled:opacity-50">
+            <option value="graph">Graph</option><option value="list">List</option>
+          </select>
+        </label>
       </div>
     </SettingsSection>
 
