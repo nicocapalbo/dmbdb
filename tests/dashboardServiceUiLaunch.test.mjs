@@ -30,6 +30,7 @@ const dashboard = (capabilities, { fail = false, readCapabilities = async () => 
     } },
     dashboardUpdatesSupported: { value: true },
     refreshDashboardUpdateInventory: async () => { calls.updates++ },
+    persistInFlight: { value: false },
     isReordering: { value: false }, draggedServiceName: { value: '' },
     console: { warn() {} },
   }
@@ -100,6 +101,7 @@ test('dragging a launch control never enters dashboard tile-reordering state', (
   let prevented = 0
   let transfer = 0
   state.onTileDragStart({ process_name: 'Sonarr Kids' }, {
+    cancelable: true,
     target: { closest: selector => selector === '[data-service-launch]' },
     preventDefault() { prevented++ },
     dataTransfer: { setData() { transfer++ } },
