@@ -145,6 +145,10 @@ onMounted(async () => {
     return
   }
 
+  // Start the shared status stream before the dashboard mounts service cards.
+  // Cards can use its initial snapshot instead of issuing one HTTP request each.
+  statusStore.resume({ interval: 2, health: true })
+
   try {
     await processesStore.getProcesses()
   } catch (err) {
@@ -188,8 +192,6 @@ onMounted(async () => {
     }, metricsPollMs)
   }
 
-  // Keep service status live across all pages.
-  statusStore.resume({ interval: 2, health: true })
 });
 
 onBeforeUnmount(() => {

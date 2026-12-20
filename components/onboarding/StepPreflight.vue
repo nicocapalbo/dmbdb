@@ -16,9 +16,9 @@ async function rerunChecks() {
 </script>
 
 <template>
-  <section class="bg-gray-900 flex justify-center py-12 px-4">
-    <div class="w-full max-w-3xl bg-gray-800 rounded-2xl shadow-lg p-8 space-y-6">
-      <div class="flex items-start justify-between gap-4">
+  <section>
+    <div class="space-y-6">
+      <div class="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h2 class="text-2xl font-semibold text-white">Preflight Checks</h2>
           <p class="text-sm text-gray-300 mt-2">
@@ -34,7 +34,7 @@ async function rerunChecks() {
         </button>
       </div>
 
-      <div v-if="!hasChecks && store.preflightRunning" class="p-4 rounded-lg bg-gray-700 text-gray-200 border border-gray-600">
+      <div v-if="!hasChecks && store.preflightRunning" role="status" class="p-4 rounded-lg bg-gray-700 text-gray-200 border border-gray-600">
         Running onboarding preflight checks...
       </div>
 

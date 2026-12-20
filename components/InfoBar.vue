@@ -95,6 +95,7 @@ onMounted(async () => {
     <button
       v-if="metricsAvailable"
       class="w-max button-small group bg-gray-800 hover:bg-gray-700 relative"
+      :aria-label="alerts.length ? `Metrics, alerts for ${alerts.join(', ')}` : 'Metrics'"
       @click="toggleMetricsPage()"
       :title="alerts.length ? `Alerts: ${alerts.join(', ')}` : 'Metrics'"
     >
@@ -105,7 +106,7 @@ onMounted(async () => {
         class="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-amber-400 border border-gray-900"
       ></span>
     </button>
-    <button class="w-max button-small group bg-gray-800 hover:bg-gray-700" @click="toggleSettingsPage()">
+    <button class="w-max button-small group bg-gray-800 hover:bg-gray-700" aria-label="Settings" title="Settings" @click="toggleSettingsPage()">
       <span
         class="material-symbols-rounded !text-[16px] rotate-0 group-hover:rotate-90 transform transition ease-in-out duration-200">settings</span>
     </button>

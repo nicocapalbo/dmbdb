@@ -135,8 +135,8 @@ const autheliaSelected = computed(() => selectedKeys.value.includes('authelia'))
 </script>
 
 <template>
-        <section class="bg-gray-900 flex justify-center py-12 px-4">
-            <div class="w-full max-w-3xl bg-gray-800 rounded-2xl shadow-lg p-8 space-y-6">
+        <section>
+            <div class="space-y-6">
             
             <!-- Header -->
             <h2 class="text-2xl font-semibold text-white">Companion services</h2>
@@ -156,10 +156,10 @@ const autheliaSelected = computed(() => selectedKeys.value.includes('authelia'))
             </div>
             
             <!-- Loading / Error -->
-            <div v-if="pending" class="text-gray-400 text-center py-6">
+            <div v-if="pending" role="status" class="text-gray-400 text-center py-6">
                 Loading optional services…
             </div>
-            <div v-else-if="error" class="text-red-500 text-center space-y-3">
+            <div v-else-if="error" role="alert" class="text-red-500 text-center space-y-3">
                 <p>Failed to load optional services. {{ error.message || '' }}</p>
                 <button
                   type="button"

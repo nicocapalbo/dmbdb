@@ -4,8 +4,8 @@ const store = useOnboardingStore()
 </script>
 
 <template>
-    <section class="bg-gray-900 flex justify-center py-12 px-4">
-        <div class="w-full max-w-2xl bg-gray-800 rounded-2xl shadow-lg p-8 space-y-6 text-center">
+    <section role="alert">
+        <div class="space-y-6 text-center">
             <!-- Error Header -->
             <h2 class="text-2xl font-bold text-red-500">
                 Something went wrong

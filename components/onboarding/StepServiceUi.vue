@@ -23,8 +23,8 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="bg-gray-900 flex justify-center py-12 px-4">
-    <div class="w-full max-w-3xl bg-gray-800 rounded-2xl shadow-lg p-8 space-y-6">
+  <section>
+    <div class="space-y-6">
       <h2 class="text-2xl font-semibold text-white">Embedded Service iFrames</h2>
 
       <p class="text-gray-300">
@@ -52,8 +52,8 @@ onMounted(() => {
         <span>Enable embedded service iframes</span>
       </label>
 
-      <p v-if="uiEmbedLoading" class="text-xs text-slate-400">Updating embedded UI settings...</p>
-      <p v-else-if="uiEmbedError" class="text-xs text-amber-300">{{ uiEmbedError }}</p>
+      <p v-if="uiEmbedLoading" role="status" class="text-xs text-slate-400">Updating embedded UI settings...</p>
+      <p v-else-if="uiEmbedError" role="alert" class="text-xs text-amber-300">{{ uiEmbedError }}</p>
       <p v-else-if="uiEmbedSupported" class="text-xs text-slate-400">
         Detected UI services: {{ uiEmbedServices.length }}
       </p>

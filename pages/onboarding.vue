@@ -1,6 +1,6 @@
 <script setup>
 import { storeToRefs } from 'pinia'
-import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import { useSetupArrangementsStore } from '~/stores/setupArrangements.js'
 import SetupStatusPanel from '~/components/SetupStatusPanel.vue'
 import { useOnboardingStore } from '~/stores/onboarding.js'
@@ -80,6 +80,11 @@ const components = {
   result: StepSuccess, error: StepError,
 }
 const Current = computed(() => components[store.currentWizardStep.component])
+const stepTitle = ref(null)
+watch(() => store.currentWizardStep.id, () => {
+  stepTitle.value?.focus({ preventScroll: true })
+  stepTitle.value?.scrollIntoView({ block: 'start' })
+}, { flush: 'post' })
 const isReview = computed(() => store.currentWizardStep.id === 'review')
 const isProgress = computed(() => store.currentWizardStep.id === 'progress')
 const isTerminal = computed(() => ['result', 'error'].includes(store.currentWizardStep.id))
@@ -117,17 +122,26 @@ async function leaveSetup(destination = '/') {
 </script>
 
 <template>
-    <main class="max-w-4xl mx-auto p-8">
-        <h1 class="text-2xl font-bold mb-6">Onboarding Wizard</h1>
+    <main class="wizard max-w-4xl mx-auto px-3 py-5 sm:px-6 sm:py-9">
+        <header class="flex flex-wrap items-center justify-between gap-3 mb-6">
+            <h1 class="flex items-center gap-3 font-semibold tracking-tight text-2xl sm:text-3xl">
+                <img src="/images/dumb-logo.png" alt="" class="size-10 rounded-full" />
+                Onboarding Wizard
+            </h1>
+            <NuxtLink v-if="installationBackupSupported(store._capabilities) && !isProgress && !submitting" to="/settings#backups" target="_blank" rel="noopener noreferrer" class="text-sm underline underline-offset-4" data-testid="installation-onboarding-restore">Restore an existing installation in a new tab</NuxtLink>
+        </header>
 
-        <NuxtLink v-if="installationBackupSupported(store._capabilities) && !isProgress && !submitting" to="/settings#backups" target="_blank" rel="noopener noreferrer" class="mb-6 inline-block rounded border border-slate-500 px-3 py-2 text-sm" data-testid="installation-onboarding-restore">Restore an existing installation in a new tab</NuxtLink>
+        <p ref="stepTitle" tabindex="-1" class="step-title" aria-live="polite">
+            <span>Step {{ step }} of {{ store.wizardSteps.length }}</span>
+            {{ store.currentWizardStep.label }}
+        </p>
+        <ol class="step-track" aria-label="Setup progress">
+            <li v-for="(entry, i) in store.wizardSteps" :key="entry.id" :title="entry.label"
+                :aria-label="entry.label" :aria-current="i === step - 1 ? 'step' : undefined"
+                :class="{ complete: i < step - 1 }" />
+        </ol>
 
-        <p class="mb-3 text-sm text-gray-300" aria-live="polite">Step {{ step }} of {{ store.wizardSteps.length }} · {{ store.currentWizardStep.label }}</p>
-        <ul class="flex flex-wrap gap-2 mb-8" aria-label="Setup progress">
-            <li v-for="(entry, i) in store.wizardSteps" :key="entry.id" :title="entry.label" class="w-3 h-3 rounded-full"
-                :class="i === step - 1 ? 'bg-blue-500' : 'bg-gray-300'" />
-        </ul>
-
+        <div class="wizard-panel">
         <Suspense>
           <template #default>
             <div>
@@ -141,7 +155,8 @@ async function leaveSetup(destination = '/') {
 
 
         <p v-if="store.navigationError" role="alert" class="mt-4 text-amber-200">{{ store.navigationError }}</p>
-        <div class="mt-8 flex flex-wrap justify-between gap-3">
+        </div>
+        <footer class="wizard-actions flex flex-wrap justify-between gap-3">
             <button v-if="step === 1" @click="skipOnboarding" class="px-4 py-2 bg-gray-600 text-white rounded">Skip Onboarding</button>
             <button v-else-if="!isProgress && !isTerminal" @click="store.back()" :disabled="submitting" class="px-4 py-2 bg-gray-700 text-white rounded">Back</button>
             <button v-if="!isReview && !isProgress && !isTerminal" @click="store.next()" :disabled="nextBlocked" class="px-4 py-2 bg-indigo-600 text-white rounded disabled:opacity-50">{{ nextLabel }}</button>
@@ -150,6 +165,133 @@ async function leaveSetup(destination = '/') {
               <button v-if="isTerminal && store.currentWizardStep.id === 'error'" @click="store.step = store.reviewStep" class="px-4 py-2 bg-gray-700 text-white rounded">Review configuration</button>
               <button @click="leaveSetup()" :disabled="leaving" class="px-4 py-2 bg-indigo-700 text-white rounded">Continue to dashboard</button>
             </template>
-        </div>
+        </footer>
     </main>
 </template>
+
+<style scoped>
+.wizard {
+  --signal: var(--dashboard-signal, var(--app-accent-hover));
+  --ink: color-mix(in srgb, var(--signal) 55%, var(--app-text));
+  --line: var(--app-border-soft);
+  color: var(--app-text);
+  font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+.step-title {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: .25rem .8rem;
+  scroll-margin-top: 6rem;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+.step-title span {
+  color: var(--ink);
+  font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+}
+.step-track {
+  display: flex;
+  gap: .25rem;
+  margin: .75rem 0 1.5rem;
+}
+.step-track li {
+  flex: 1;
+  height: .3rem;
+  border-radius: .25rem;
+  background: var(--line);
+}
+.step-track .complete { background: color-mix(in srgb, var(--signal) 55%, var(--line)); }
+.step-track [aria-current] { background: var(--signal); flex-grow: 2; }
+.wizard-panel {
+  background: var(--app-surface);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  padding: clamp(.875rem, 3vw, 2rem);
+}
+.wizard-actions {
+  padding: 1rem 0;
+  background: var(--app-bg);
+}
+.wizard-actions button {
+  min-height: 2.75rem;
+  padding-inline: 1rem;
+  font-size: .9rem;
+  font-weight: 600;
+  border: 1px solid var(--line);
+  border-radius: .65rem;
+  background: var(--app-surface) !important;
+  color: var(--app-text) !important;
+}
+.wizard-actions button:last-child, .wizard :deep(button.bg-indigo-600) {
+  background: var(--ink) !important;
+  color: var(--app-bg) !important;
+  border-color: transparent;
+}
+.wizard-actions button:last-child:disabled {
+  background: var(--app-surface-muted) !important;
+  color: var(--app-text-muted) !important;
+  opacity: 1;
+}
+.wizard-actions button:last-child { margin-left: auto; }
+.wizard :deep(button:disabled) { cursor: not-allowed; }
+.wizard :deep(button:enabled:hover) { box-shadow: 0 0 0 2px var(--signal); }
+.wizard :deep(:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+.wizard :deep(input), .wizard :deep(select), .wizard :deep(textarea) {
+  min-width: 0;
+  max-width: 100%;
+  accent-color: var(--signal);
+  color: var(--app-text);
+}
+.wizard :deep(input:is([type=checkbox],[type=radio])) {
+  flex-shrink: 0;
+  width: 1.05rem;
+  height: 1.05rem;
+}
+.wizard :deep([data-service-category]) { border-color: var(--line); }
+.wizard :deep([data-service-category][open]) { border-color: var(--signal); }
+.wizard :deep([data-service-category] > summary:hover) { background: var(--app-accent-soft); }
+.wizard :deep(.guided-options label.bg-gray-700) {
+  cursor: pointer;
+  min-height: 2.75rem;
+  background: var(--app-bg) !important;
+  border: 1px solid var(--line);
+  border-radius: .625rem;
+}
+.wizard :deep(.guided-options label.bg-gray-700:has(:checked)) {
+  background: color-mix(in srgb, var(--signal) 12%, var(--app-surface)) !important;
+  border-color: var(--signal);
+  color: var(--app-text);
+}
+.wizard :deep(label:has(:disabled)) { cursor: not-allowed; }
+.wizard :deep(.text-gray-700) { color: var(--app-text-muted); }
+.wizard :deep(.text-red-500) { color: color-mix(in srgb, var(--app-danger) 55%, var(--app-text)); }
+/* Keep the status text readable on pale surfaces and translucent badges. */
+:global([data-appearance-mode=light] .wizard :is(
+  .text-blue-100, .text-blue-200, .text-sky-100, .text-indigo-100, .text-indigo-200,
+  .text-indigo-300, .text-yellow-200, .text-yellow-400, .text-amber-100, .text-amber-200,
+  .text-amber-300, .text-yellow-100, .text-rose-100, .text-emerald-100, .text-green-300,
+  .text-green-400, .text-red-300, .text-red-400
+)) {
+  color: var(--app-text);
+}
+:global([data-appearance-mode=light] .wizard [data-service-category] > summary .rounded) {
+  background-color: var(--app-surface-muted);
+}
+@media (min-height: 36rem) {
+  .wizard-actions { position: sticky; bottom: 0; z-index: 1; }
+  .wizard-panel :deep(:focus) { scroll-margin-block-end: 6rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .step-track li { transition: background-color 200ms ease, flex-grow 200ms ease; }
+  .wizard :deep(.guided-options label) { transition: border-color 140ms ease, background-color 140ms ease; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wizard :deep(*) { animation: none !important; transition: none !important; }
+}
+</style>

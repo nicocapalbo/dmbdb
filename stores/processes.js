@@ -1,5 +1,6 @@
 import {defineStore} from "pinia";
 import useService from "~/services/useService.js";
+import { loadProcessInventory } from "~/helper/processInventory.js";
 
 const normalizeServiceName = (service) => {
   return String(service?.process_name || service?.name || service?.config_key || '').trim()
@@ -23,7 +24,11 @@ const sortServices = (services) => {
 
 export const useProcessesStore = defineStore('processes', {
   state: () => ({
-    processesList: []          // always an array
+    processesList: [],          // always an array
+    processesLoading: false,
+    processesLoaded: false,
+    processesLoadError: false,
+    processesLoadRequestId: 0,
   }),
 
   getters: {
@@ -65,11 +70,13 @@ export const useProcessesStore = defineStore('processes', {
   actions: {
     async getProcesses() {
       try {
-        const {processService} = useService()
-        this.processesList = await processService.fetchProcesses()
+        return await loadProcessInventory({
+          state: this,
+          fetchProcesses: () => useService().processService.fetchProcesses(),
+        })
       } catch (e) {
         console.error("Failed to fetch services:", e);
-        throw new Error(e)
+        throw e
       }
     }
   }

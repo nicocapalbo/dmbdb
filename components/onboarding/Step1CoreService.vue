@@ -478,11 +478,11 @@ watch(instanceNameBlocked, (v) => { store._instanceNameBlocked = v }, { immediat
 </script>
 
 <template>
-    <section class="bg-gray-900 flex justify-center py-12 px-4">
-        <div class="w-full max-w-3xl bg-gray-800 rounded-2xl shadow-lg p-8 space-y-6">
+    <section>
+        <div class="space-y-6">
             <!-- Guided Setup -->
-            <div v-if="isDumbProject" class="p-4 rounded-lg bg-gray-900 border border-gray-700 space-y-4">
-              <div class="flex items-center justify-between">
+            <div v-if="isDumbProject" class="guided-options space-y-5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
                 <h2 class="text-lg font-semibold text-white">Guided setup</h2>
                 <label class="flex items-center gap-2 text-sm text-gray-300" title="Toggle the guided setup questionnaire.">
                   <input type="checkbox" v-model="guidedMode" class="accent-indigo-400 h-4 w-4" />
@@ -490,7 +490,7 @@ watch(instanceNameBlocked, (v) => { store._instanceNameBlocked = v }, { immediat
                 </label>
               </div>
 
-              <div v-if="guidedMode" class="space-y-4 text-sm text-gray-300">
+              <div v-if="guidedMode" class="space-y-6 text-sm text-gray-300">
                 <div>
                   <p class="font-semibold text-white">Which workflows do you want to use?</p>
                   <div class="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -742,14 +742,17 @@ watch(instanceNameBlocked, (v) => { store._instanceNameBlocked = v }, { immediat
 
 
             <!-- Loading / Error States -->
-            <div v-if="pending" class="text-gray-400 text-center py-10">
+            <div v-if="pending" role="status" class="text-gray-400 text-center py-10">
                 Loading services…
             </div>
-            <div v-else-if="error" class="text-red-500 text-center">
+            <div v-else-if="error" role="alert" class="text-red-500 text-center">
                 Failed to load services
             </div>
 
             <!-- Service List -->
+            <p v-else-if="!serviceCategories.length" role="status" class="text-sm text-gray-300">
+                No additional core services are available to configure.
+            </p>
             <div v-else class="grid grid-cols-1 gap-4">
             <div v-if="serviceCategories.length" class="flex flex-wrap justify-end gap-2">
               <button type="button" class="rounded bg-gray-700 px-3 py-1 text-sm text-gray-200 hover:bg-gray-600" @click="setAllCategories(true)">Expand all</button>

@@ -24,6 +24,16 @@ const activeSavedViewId = useLocalStorage('sidebar.activeSavedViewId', '')
 const serviceShortcuts = useLocalStorage('sidebar.serviceShortcuts', {})
 const paletteOpen = ref(false)
 const paletteQuery = ref('')
+const palette = ref(null)
+watch(paletteOpen, open => {
+  if (open) {
+    paletteQuery.value = ''
+    palette.value?.showModal()
+  } else {
+    palette.value?.close()
+    pendingShortcutProcess.value = ''
+  }
+})
 const pendingShortcutProcess = ref('')
 const sidebarPrefsHydrating = ref(true)
 const aiAssistantSupported = ref(false)
@@ -332,12 +342,12 @@ const onGlobalKeydown = (event) => {
   if (isPaletteShortcut) {
     event.preventDefault()
     paletteOpen.value = !paletteOpen.value
-    if (paletteOpen.value) paletteQuery.value = ''
   } else if (mappedService && !inEditable) {
     event.preventDefault()
     openServiceByProcessName(mappedService)
-  } else if (event.key === 'Escape' && paletteOpen.value) {
-    paletteOpen.value = false
+  } else if (event.key === 'Escape' && !event.defaultPrevented) {
+    if (paletteOpen.value) paletteOpen.value = false
+    else if (window.matchMedia('(max-width: 767px)').matches) toggleSideBar(false)
   }
 }
 
@@ -346,7 +356,7 @@ const toggleServicesDropdown = () => { servicesDropdown.value = !servicesDropdow
 const toggleLogsDropdown = () => { logsDropdown.value = !logsDropdown.value }
 const toggleSideBar = (value) => emit('toggleSideBar', value)
 const closeSidebar = () => {
-  if (autoHideOnNavigation.value !== false) toggleSideBar(false)
+  if (autoHideOnNavigation.value !== false || window.matchMedia('(max-width: 767px)').matches) toggleSideBar(false)
 }
 
 onMounted(() => {
@@ -399,67 +409,71 @@ watch([
 </script>
 
 <template>
-  <div
-    class="z-10 absolute top-0 bottom-0 left-0 md:relative w-full max-w-[250px] flex-shrink-0 border-r border-slate-800 shadow bg-gray-900 text-white overflow-y-auto pb-20"
+  <nav aria-label="Main"
+    class="app-sidebar h-full w-full border-r overflow-y-auto pb-8"
   >
-    <div class="flex flex-col gap-4 px-2 py-4">
+    <div class="flex flex-col gap-2 px-3">
       <NuxtLink
         :to="{ name: 'index' }"
-        class="px-4 py-2 hover:bg-slate-800 rounded-lg text-3xl flex items-center gap-2 w-max"
+        class="sidebar-brand-link flex items-center gap-3"
         @click="closeSidebar"
       >
         <img
           src="/images/dumb-logo.png"
           alt=""
-          class="h-[34px] w-[34px] rounded-full"
+          class="h-9 w-9 rounded-full"
         />
-        <span class="text-3xl">{{ projectName }}</span>
+        <span class="flex flex-col items-start">
+          <span class="sidebar-brand-name">{{ projectName }}</span>
+          <span class="sidebar-brand-caption">Media control</span>
+        </span>
       </NuxtLink>
 
+      <button class="palette-trigger" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k" title="Command palette (Ctrl/Cmd + K)" @click="paletteOpen = true">
+        <span class="material-symbols-rounded !text-[19px]" aria-hidden="true">search</span>
+        Find service
+        <kbd aria-hidden="true">Ctrl K</kbd>
+      </button>
+      <NuxtLink :to="{ name: 'index' }" exact-active-class="sidebar-service-link--active" class="nav-item" @click="closeSidebar">
+        <span class="material-symbols-rounded !text-[20px]" aria-hidden="true">space_dashboard</span>
+        Dashboard
+      </NuxtLink>
+      <NuxtLink :to="{ name: 'process-map' }" active-class="sidebar-service-link--active" class="nav-item" @click="closeSidebar">
+        <span class="material-symbols-rounded !text-[20px]" aria-hidden="true">device_hub</span>
+        Live service map
+      </NuxtLink>
       <NuxtLink
         v-if="aiAssistantSupported"
         :to="{ name: 'ai' }"
-        class="px-2 py-1 hover:bg-slate-800 rounded-lg flex items-center gap-2"
+        class="nav-item" active-class="sidebar-service-link--active"
         title="Open stack-wide AI diagnostics."
         @click="closeSidebar"
       >
-        <span class="material-symbols-rounded !text-[18px]">psychology</span>
-        <span class="text-lg font-bold">Stack AI Assist</span>
+        <span aria-hidden="true" class="material-symbols-rounded !text-[20px]">psychology</span>
+        <span class="font-semibold">Stack AI Assist</span>
       </NuxtLink>
 
       <div>
-        <button class="w-full flex items-center justify-between rounded-lg group hover:bg-gray-800 px-2 py-1" @click="toggleServicesDropdown">
+        <button class="nav-item group w-full" :aria-expanded="servicesDropdown" @click="toggleServicesDropdown">
           <span class="flex items-center gap-2 grow">
-            <span class="material-symbols-rounded !text-[18px]">stacks</span>
-            <span class="text-lg font-bold">Services</span>
+            <span aria-hidden="true" class="material-symbols-rounded !text-[20px]">stacks</span>
+            <span class="font-semibold">Services</span>
           </span>
-          <span :class="[servicesDropdown ? 'rotate-180' : 'rotate-0']" class="material-symbols-rounded group-hover:scale-105 transform transition ease-in-out">expand_more</span>
+          <span aria-hidden="true" :class="[servicesDropdown ? 'rotate-180' : 'rotate-0']" class="material-symbols-rounded group-hover:scale-105 transform transition ease-in-out">expand_more</span>
         </button>
 
         <div v-if="servicesDropdown" class="px-2">
           <div class="mb-2 rounded border border-slate-700/70">
-            <button class="w-full flex items-center justify-between px-2 py-1.5 text-xs text-slate-300 hover:bg-slate-800" @click="toolsOpen = !toolsOpen">
+            <button class="w-full flex items-center justify-between px-2 py-1.5 text-xs text-slate-300 hover:bg-slate-800" :aria-expanded="toolsOpen" @click="toolsOpen = !toolsOpen">
               <span class="flex items-center gap-1">
-                <span class="material-symbols-rounded !text-[14px]">tune</span>
+                <span aria-hidden="true" class="material-symbols-rounded !text-[14px]">tune</span>
                 <span>Sidebar tools</span>
               </span>
-              <span class="material-symbols-rounded !text-[16px]">{{ toolsOpen ? 'expand_less' : 'expand_more' }}</span>
+              <span aria-hidden="true" class="material-symbols-rounded !text-[16px]">{{ toolsOpen ? 'expand_less' : 'expand_more' }}</span>
             </button>
 
             <div v-if="toolsOpen" class="p-2 border-t border-slate-700/70">
-              <button
-                class="w-full flex items-center justify-between rounded border border-slate-700 hover:bg-slate-800 px-2 py-1 mb-2 text-xs text-slate-300"
-                title="Open command palette (Ctrl/Cmd + K)"
-                @click="paletteOpen = true"
-              >
-                <span class="flex items-center gap-1">
-                  <span class="material-symbols-rounded !text-[14px]">keyboard_command_key</span>
-                  <span>Command palette</span>
-                </span>
-                <span class="text-[10px] text-slate-500">Ctrl/Cmd + K</span>
-              </button>
-
-              <Input v-model="serviceSearch" type="text" placeholder="Filter services..." class="mb-2" />
+              <Input v-model="serviceSearch" aria-label="Filter services" type="text" placeholder="Filter services..." class="mb-2" />
 
               <div class="grid grid-cols-2 gap-1 mb-2">
                 <button
@@ -467,7 +481,7 @@ watch([
                   :key="item.key"
                   class="rounded border px-2 py-1 text-[11px] text-left"
                   :class="quickFilter === item.key ? 'border-sky-500/70 bg-sky-500/10 text-sky-200' : 'border-slate-700 text-slate-300 hover:bg-slate-800'"
-                  @click="quickFilter = item.key"
+                  :aria-pressed="quickFilter === item.key" @click="quickFilter = item.key"
                 >
                   {{ item.label }} ({{ item.count }})
                 </button>
@@ -475,11 +489,11 @@ watch([
 
               <div class="flex items-center justify-between py-1 text-sm text-gray-400">
                 <span>Show Disabled</span>
-                <input type="checkbox" v-model="showAllServices" class="form-checkbox h-4 w-4 text-blue-500" />
+                <input type="checkbox" aria-label="Show disabled" v-model="showAllServices" class="form-checkbox h-4 w-4 text-blue-500" />
               </div>
               <div class="flex items-center justify-between py-1 text-sm text-gray-400">
                 <span>Compact mode</span>
-                <input type="checkbox" v-model="compactMode" class="form-checkbox h-4 w-4 text-blue-500" />
+                <input type="checkbox" aria-label="Compact mode" v-model="compactMode" class="form-checkbox h-4 w-4 text-blue-500" />
               </div>
               <div
                 class="flex items-center justify-between gap-3 py-1 text-sm text-gray-400"
@@ -487,7 +501,7 @@ watch([
               >
                 <span>Auto-hide on navigation</span>
                 <input
-                  v-model="autoHideOnNavigation"
+                  aria-label="Auto-hide on navigation" v-model="autoHideOnNavigation"
                   type="checkbox"
                   class="form-checkbox h-4 w-4 shrink-0 text-blue-500"
                 />
@@ -496,7 +510,7 @@ watch([
               <div class="rounded border border-slate-700/70 p-2 mt-2 space-y-2">
                 <div class="text-[11px] uppercase tracking-wide text-slate-500">Saved views</div>
                 <select
-                  v-model="activeSavedViewId"
+                  v-model="activeSavedViewId" aria-label="Saved views"
                   class="w-full rounded bg-slate-900 border border-slate-700 px-2 py-1 text-xs text-slate-200"
                   @change="applySavedViewById(activeSavedViewId)"
                 >
@@ -527,62 +541,70 @@ watch([
             :key="service.process_name"
             :data-service-name="service.process_name"
             :to="{ name: 'services-serviceId', params: { serviceId: service.process_name } }"
+            active-class="sidebar-service-link--active"
             class="block px-2 rounded-lg hover:bg-slate-800"
             :class="[
-              compactMode ? 'py-0.5 text-sm' : 'py-1',
+              compactMode ? 'py-1 text-xs' : 'py-2 text-sm',
               { 'text-gray-500 italic': service?.config?.enabled !== true && service?.config?.enabled !== 'true' },
             ]"
             @click="closeSidebar"
           >
             <span class="flex items-center justify-between gap-2">
               <span class="flex items-center gap-2 min-w-0">
-                <span class="inline-block h-2 w-2 rounded-full" :class="statusClass(service)"></span>
+                <span class="inline-block h-2 w-2 shrink-0 rounded-full" :class="statusClass(service)"></span>
                 <span class="truncate">{{ service.process_name || service.name }}</span>
               </span>
             </span>
           </NuxtLink>
 
-          <div v-if="!services.length" class="text-xs text-slate-500 py-1">
-            No services match current filters.
+          <div v-if="!services.length" class="text-xs text-slate-400 px-2 py-2" role="status">
+            <template v-if="processesStore.processesLoading">Loading services…</template>
+            <template v-else-if="processesStore.processesLoadError">Services unavailable.</template>
+            <template v-else-if="!baseServices.length">No services available.</template>
+            <template v-else>No services match current filters.</template>
           </div>
         </div>
       </div>
 
       <div>
-        <button class="w-full button-small group hover:bg-gray-800 px-2 py-1" @click="toggleLogsDropdown">
+        <button class="nav-item group w-full" :aria-expanded="logsDropdown" @click="toggleLogsDropdown">
           <span class="flex items-center gap-2 grow">
-            <span class="material-symbols-rounded !text-[18px]">data_object</span>
-            <span class="text-lg font-bold">Realtime Logs</span>
+            <span aria-hidden="true" class="material-symbols-rounded !text-[20px]">data_object</span>
+            <span class="font-semibold">Realtime Logs</span>
           </span>
-          <span :class="[logsDropdown ? 'rotate-180' : 'rotate-0']" class="material-symbols-rounded group-hover:scale-105 transform transition ease-in-out">expand_more</span>
+          <span aria-hidden="true" :class="[logsDropdown ? 'rotate-180' : 'rotate-0']" class="material-symbols-rounded group-hover:scale-105 transform transition ease-in-out">expand_more</span>
         </button>
         <div v-if="logsDropdown" class="px-2">
-          <NuxtLink :to="{ name: 'rtl' }" class="block px-2 py-1 hover:bg-slate-800 rounded-lg" @click="closeSidebar">
+          <NuxtLink :to="{ name: 'rtl' }" active-class="sidebar-service-link--active" class="block px-2 py-1 hover:bg-slate-800 rounded-lg" @click="closeSidebar">
             Logs
           </NuxtLink>
         </div>
       </div>
     </div>
 
-    <div v-if="paletteOpen" class="fixed inset-0 z-50 bg-slate-900/80 p-3 flex items-start justify-center" @click.self="paletteOpen = false">
-      <div class="w-full max-w-xl rounded border border-slate-700 bg-slate-900 shadow-xl mt-10">
+    <dialog ref="palette" aria-label="Command palette" class="service-palette" @cancel="paletteOpen = false" @click.self="paletteOpen = false">
+      <div>
         <div class="p-3 border-b border-slate-700">
-          <Input v-model="paletteQuery" type="text" placeholder="Jump to service..." autofocus />
+          <div class="flex items-center gap-2">
+            <input v-model="paletteQuery" type="search" class="min-w-0 flex-1 p-2 rounded-lg" aria-label="Find service" placeholder="Jump to service..." autofocus />
+            <button type="button" class="p-2 rounded-lg hover:bg-slate-800" aria-label="Close command palette" @click="paletteOpen = false">
+              <span class="material-symbols-rounded" aria-hidden="true">close</span>
+            </button>
+          </div>
           <div v-if="pendingShortcutProcess" class="mt-2 text-xs text-amber-300">
             Press shortcut keys now for <span class="text-amber-200">{{ pendingShortcutProcess }}</span> (Esc to cancel).
           </div>
         </div>
         <div class="max-h-[60vh] overflow-auto p-2">
-          <button
+          <div
             v-for="service in paletteItems"
             :key="`palette-${service.process_name}`"
-            class="w-full text-left rounded px-2 py-2 hover:bg-slate-800 flex items-center justify-between gap-2"
-            @click="openService(service); paletteOpen = false"
+            class="w-full rounded px-2 hover:bg-slate-800 flex items-center gap-2"
           >
-            <span class="flex items-center gap-2 min-w-0">
-              <span class="inline-block h-2 w-2 rounded-full" :class="statusClass(service)"></span>
+            <button class="flex-1 justify-start py-3 min-w-0" @click="paletteOpen = false; openService(service)">
+              <span class="inline-block h-2 w-2 shrink-0 rounded-full" :class="statusClass(service)"></span>
               <span class="truncate">{{ service.process_name || service.name }}</span>
-            </span>
+            </button>
             <span class="flex items-center gap-1">
               <button
                 class="text-[10px] px-1.5 py-0.5 rounded border border-slate-700 text-slate-400 hover:text-slate-200 hover:border-slate-500"
@@ -593,14 +615,82 @@ watch([
               </button>
               <span class="text-xs text-slate-500">{{ service.config_key }}</span>
             </span>
-          </button>
+          </div>
           <div v-if="!paletteItems.length" class="text-sm text-slate-500 px-2 py-4">
             No matching services.
           </div>
         </div>
       </div>
-    </div>
-  </div>
+    </dialog>
+  </nav>
 </template>
 
-<style scoped></style>
+<style scoped>
+.app-sidebar {
+  font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  scrollbar-width: thin;
+  scroll-padding-top: 5.5rem;
+}
+.sidebar-brand-link {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--app-bg-soft);
+  height: 5rem;
+  margin: 0 -.75rem;
+  padding-inline: 1.25rem 4rem;
+  border-bottom: 1px solid var(--app-border-soft);
+}
+.sidebar-brand-caption { font-size: .75rem; color: var(--app-text-muted); }
+.nav-item, .palette-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: .65rem;
+  min-height: 2.65rem;
+  padding: .5rem .75rem;
+  border-radius: .65rem;
+  font-size: .9rem;
+  font-weight: 600;
+  color: var(--app-text-muted);
+}
+.palette-trigger {
+  background: var(--app-bg);
+  border: 1px solid var(--app-border-soft);
+  font-size: .84rem;
+  font-weight: 400;
+  margin-block: .7rem;
+}
+.palette-trigger kbd {
+  margin-left: auto;
+  border: 1px solid var(--app-border-soft);
+  border-radius: .3rem;
+  padding: .1rem .3rem;
+  font: inherit;
+  font-size: .7rem;
+}
+.nav-item:hover, .palette-trigger:hover { background: var(--app-surface); color: var(--app-text); }
+.app-sidebar .sidebar-service-link--active {
+  color: var(--dashboard-signal);
+  background: color-mix(in srgb, var(--dashboard-signal) 10%, var(--app-bg));
+  box-shadow: inset 3px 0 var(--dashboard-signal);
+}
+.service-palette {
+  margin: 10vh auto auto;
+  width: min(36rem, 94vw);
+  background: var(--app-surface);
+  color: var(--app-text);
+  border: 1px solid var(--app-border);
+  border-radius: 1rem;
+}
+.service-palette::backdrop { background: rgb(3 9 23 / 70%); }
+.app-sidebar :is(input, select):focus-visible {
+  outline: 2px solid var(--dashboard-signal);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .service-palette[open] { animation: reveal .16s ease-out; }
+  .nav-item, [data-service-name] { transition: background-color .15s, color .15s; }
+  @keyframes reveal { from { opacity: 0; transform: translateY(-.5rem); } }
+}
+</style>

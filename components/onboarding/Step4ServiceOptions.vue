@@ -462,8 +462,8 @@ const mountTypeOptions = [
 </script>
 
 <template>
-    <section class="bg-gray-900 flex justify-center py-12 px-4">
-      <div class="w-full max-w-3xl space-y-6 text-gray-100">
+    <section>
+      <div class="space-y-6 text-gray-100">
         <h2 class="text-2xl font-bold mb-4">
           Configure <strong>{{ displayServiceName }}</strong> Options
           <em v-if="displayInstanceName" class="text-sm text-gray-400">

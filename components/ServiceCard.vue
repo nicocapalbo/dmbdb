@@ -6,8 +6,10 @@ import {performServiceAction} from "~/composables/serviceActions.js";
 import { extractRestartInfo } from "~/helper/restartInfo.js";
 import { useConfigStore } from "~/stores/config.js";
 import { formatBytes, resourceColorClass } from "~/helper/formatMetrics.js";
+import { shouldFetchInitialServiceStatus } from "~/helper/dashboardStatus.js";
 import {
   normalizeServiceHealthStatus,
+  serviceHealthLabel,
   serviceHealthDotClass,
   serviceHealthTitle,
 } from "~/helper/serviceHealth.js";
@@ -23,10 +25,14 @@ const props = defineProps({
   geekMetrics: { type: Object, default: null },
   databaseHealth: { type: Object, default: null },
   showDragHandle: { type: Boolean, default: false },
+  reorderEnabled: { type: Boolean, default: false },
+  canMoveUp: { type: Boolean, default: false },
+  canMoveDown: { type: Boolean, default: false },
+  reorderBusy: { type: Boolean, default: false },
   updateStatus: { type: Object, default: null },
   updateLoading: { type: Boolean, default: false },
 })
-const emit = defineEmits(['drag-handle-touchstart', 'install-update'])
+const emit = defineEmits(['drag-handle-touchstart', 'install-update', 'move-service-up', 'move-service-down'])
 
 const status = ref(PROCESS_STATUS.UNKNOWN) // Process status
 const health = ref(null)
@@ -44,6 +50,7 @@ const displayHealthStatus = computed(() => normalizeServiceHealthStatus(
   liveField('health_status', healthStatus.value),
   displayHealth.value,
 ))
+const displayHealthLabel = computed(() => serviceHealthLabel(displayHealthStatus.value))
 const displayHealthReason = computed(() => liveField('health_reason', healthReason.value))
 const displayHealthDetails = computed(() => liveField('health_details', healthDetails.value))
 const displayRestart = computed(() => liveField('restart', restartInfo.value))
@@ -53,6 +60,19 @@ const normalizeName = (value) => String(value || '')
 const isApiService = computed(() => {
   const name = normalizeName(props.process?.process_name)
   return name === 'dumbapi' || name === 'dmbapi'
+})
+// Match the icon to the service family, including multi-instance names.
+const serviceIcon = computed(() => {
+  const key = normalizeName(props.process.config_key || props.process.process_name)
+  if (/^(plex|jellyfin|emby|silo)/.test(key)) return 'play_circle'
+  if (/^(radarr|riven|clyde)/.test(key)) return 'movie'
+  if (/^sonarr/.test(key)) return 'tv'
+  if (/^(lidarr|navidrome)/.test(key)) return 'headphones'
+  if (/^(postgres|redis|maria)/.test(key)) return 'database'
+  if (/^(prowlarr|zilean)/.test(key)) return 'travel_explore'
+  if (/^(sabnzbd|qbittorrent|decypharr)/.test(key)) return 'downloading'
+  if (/^(dumb|dmb)/.test(key)) return 'hub'
+  return 'deployed_code'
 })
 const showServiceControls = computed(() => !isApiService.value)
 const statusDotClass = computed(() => {
@@ -261,7 +281,13 @@ const goToService = () => {
 }
 
 onMounted(() => {
-  updateStatus();
+  if (shouldFetchInitialServiceStatus(
+    statusStore.status,
+    props.process?.process_name,
+    statusStore.statusByName,
+  )) {
+    updateStatus();
+  }
   resolveAutoRestartAllowed();
 })
 
@@ -271,115 +297,158 @@ watch(() => props.process?.process_name, () => {
 </script>
 
 <template>
-  <button
-    class="w-full bg-gray-800 rounded-lg shadow-md p-2.5 md:p-3 flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between hover:bg-gray-800/70 min-w-0 text-left"
-    @click="goToService"
+  <article
+    class="service-tile"
+    :data-service-status="displayStatus"
+    :data-health-status="displayHealthStatus || 'unknown'"
   >
-    <span class="flex flex-col gap-1 min-w-0 flex-1 sm:flex-row sm:items-center sm:gap-2">
-      <span class="flex items-center gap-1.5 md:gap-2 min-w-0">
-        <span
-          :class="statusDotClass"
-          :data-service-status="displayStatus"
-          :title="statusTitle"
-          class="w-3 h-3 md:w-4 md:h-4 rounded-full flex-none"
-        />
-        <span class="text-sm md:text-lg font-bold leading-tight break-words min-w-0">{{ process.process_name }}</span>
-        <span v-if="loading" class="material-symbols-rounded !text-[22px] animate-spin shrink-0">cached</span>
+    <button
+      type="button"
+      class="service-tile__open"
+      :aria-label="`Open ${process.process_name}; status ${displayStatus}; health ${displayHealthLabel}`"
+      @click="goToService"
+    >
+      <span class="service-tile__identity">
+        <span class="service-tile__symbol material-symbols-rounded" aria-hidden="true">{{ serviceIcon }}</span>
+        <span class="service-tile__name">{{ process.process_name }}</span>
+        <span v-if="loading" class="material-symbols-rounded service-tile__loading animate-spin" aria-label="Refreshing status">cached</span>
       </span>
-      <span class="flex items-center gap-1.5 flex-wrap min-w-0">
+      <span class="service-tile__badges">
+        <span class="service-tile__status" :data-service-status="displayStatus" :title="statusTitle">
+          <span :class="statusDotClass" class="service-tile__status-dot" aria-hidden="true" />
+          {{ displayStatus }}
+        </span>
+        <span
+          class="service-tile__badge service-tile__badge--health"
+          :data-health-status="displayHealthStatus || 'unknown'"
+        >
+          Health: {{ displayHealthLabel }}
+        </span>
         <span
           v-if="showRestartBadge"
-          class="text-[10px] md:text-[11px] px-1.5 py-0.5 rounded-full border border-slate-600/60 bg-slate-700/40 text-slate-200 shrink-0"
+          class="service-tile__badge"
           :title="restartTitle || ''"
         >
-          R {{ restartCount }}
+          {{ restartCount }} restarts
         </span>
         <template v-if="geekMetrics">
           <span
-            class="text-[10px] font-mono px-1.5 py-0.5 rounded-full border"
+            class="service-tile__badge service-tile__badge--metric"
             :class="cpuBadgeClass"
             :title="`CPU: ${geekMetrics.cpu_percent?.toFixed(1) ?? '-'}%`"
           >
-            {{ Math.round(geekMetrics.cpu_percent ?? 0) }}%
+            {{ Math.round(geekMetrics.cpu_percent ?? 0) }}% CPU
           </span>
           <span
             v-if="geekMetrics.rss != null"
-            class="text-[10px] font-mono px-1.5 py-0.5 rounded-full border border-slate-600/60 bg-slate-700/40 text-slate-200 shrink-0"
+            class="service-tile__badge service-tile__badge--metric"
             :title="`Memory RSS: ${formatBytes(geekMetrics.rss)}`"
           >
-            {{ formatBytes(geekMetrics.rss) }}
+            {{ formatBytes(geekMetrics.rss) }} memory
           </span>
         </template>
         <span
           v-if="databaseHealth"
-          class="text-[10px] font-mono px-1.5 py-0.5 rounded-full border shrink-0"
+          class="service-tile__badge service-tile__badge--metric"
           :class="databaseHealthBadgeClass"
           :title="databaseHealthTitle"
         >
           {{ databaseHealthBadgeLabel }}
         </span>
       </span>
-    </span>
+      <span class="material-symbols-rounded service-tile__open-icon" aria-hidden="true">arrow_outward</span>
+    </button>
 
-    <span class="flex items-center gap-2 self-end sm:self-center shrink-0">
+    <div
+      class="service-tile__controls"
+      role="group"
+      :aria-label="`${process.process_name} controls`"
+      :aria-busy="reorderBusy ? 'true' : undefined"
+    >
       <span
         v-if="showDragHandle"
-        class="material-symbols-rounded !text-[18px] text-slate-400"
+        class="material-symbols-rounded service-tile__drag-handle"
         title="Drag to reorder tiles"
+        aria-hidden="true"
         @click.stop.prevent
         @touchstart.stop.prevent="emit('drag-handle-touchstart', $event)"
       >
         drag_indicator
       </span>
 
-      <!--ACTION BUTTONS-->
-      <template v-if="showServiceControls">
+      <template v-if="reorderEnabled">
         <VTooltip>
-          <button class="px-2 py-1.5 rounded bg-white/10 hover:bg-white/20" :disabled="displayStatus === PROCESS_STATUS.RUNNING || loading" @click.stop="executeAction(SERVICE_ACTIONS.START)">
-            <span class="material-symbols-rounded !text-[22px] font-fill">play_arrow</span>
+          <button
+            type="button"
+            class="service-tile__action service-tile__reorder-action"
+            :aria-label="`Move ${process.process_name} up`"
+            :aria-disabled="!canMoveUp || reorderBusy ? 'true' : undefined"
+            :disabled="!canMoveUp || reorderBusy"
+            :data-reorder-direction="'up'"
+            title="Move up"
+            @dragstart.stop.prevent
+            @click.stop="!reorderBusy && emit('move-service-up')"
+          >
+            <span class="material-symbols-rounded !text-[20px]" aria-hidden="true">arrow_upward</span>
           </button>
-
-          <template #popper>
-            Start service
-          </template>
+          <template #popper>Move up</template>
         </VTooltip>
         <VTooltip>
-          <button class="px-2 py-1.5 rounded bg-white/10 hover:bg-white/20" :disabled="displayStatus === PROCESS_STATUS.STOPPED || loading" @click.stop="executeAction(SERVICE_ACTIONS.STOP)">
-            <span class="material-symbols-rounded !text-[22px] font-fill">stop</span>
+          <button
+            type="button"
+            class="service-tile__action service-tile__reorder-action"
+            :aria-label="`Move ${process.process_name} down`"
+            :aria-disabled="!canMoveDown || reorderBusy ? 'true' : undefined"
+            :disabled="!canMoveDown || reorderBusy"
+            :data-reorder-direction="'down'"
+            title="Move down"
+            @dragstart.stop.prevent
+            @click.stop="!reorderBusy && emit('move-service-down')"
+          >
+            <span class="material-symbols-rounded !text-[20px]" aria-hidden="true">arrow_downward</span>
           </button>
-
-          <template #popper>
-            Stop service
-          </template>
-        </VTooltip>
-        <VTooltip>
-          <button class="px-2 py-1.5 rounded bg-white/10 hover:bg-white/20" :disabled="loading" @click.stop="executeAction(SERVICE_ACTIONS.RESTART)">
-            <span class="material-symbols-rounded !text-[22px] font-fill">refresh</span>
-          </button>
-
-          <template #popper>
-            Restart service
-          </template>
+          <template #popper>Move down</template>
         </VTooltip>
       </template>
+
+      <span class="flex-1" />
+      <template v-if="showServiceControls">
+        <VTooltip>
+          <button type="button" class="service-tile__action" :aria-label="`Start ${process.process_name}`" :disabled="displayStatus === PROCESS_STATUS.RUNNING || loading" @click="executeAction(SERVICE_ACTIONS.START)">
+            <span class="material-symbols-rounded !text-[20px] font-fill" aria-hidden="true">play_arrow</span>
+          </button>
+          <template #popper>Start service</template>
+        </VTooltip>
+        <VTooltip>
+          <button type="button" class="service-tile__action" :aria-label="`Stop ${process.process_name}`" :disabled="displayStatus === PROCESS_STATUS.STOPPED || loading" @click="executeAction(SERVICE_ACTIONS.STOP)">
+            <span class="material-symbols-rounded !text-[20px] font-fill" aria-hidden="true">stop</span>
+          </button>
+          <template #popper>Stop service</template>
+        </VTooltip>
+        <VTooltip>
+          <button type="button" class="service-tile__action" :aria-label="`Restart ${process.process_name}`" :disabled="loading" @click="executeAction(SERVICE_ACTIONS.RESTART)">
+            <span class="material-symbols-rounded !text-[20px] font-fill" aria-hidden="true">refresh</span>
+          </button>
+          <template #popper>Restart service</template>
+        </VTooltip>
+      </template>
+
       <VTooltip v-if="showUpdateAction">
         <button
-          class="px-2 py-1.5 rounded bg-emerald-500/20 text-emerald-100 hover:bg-emerald-500/30 disabled:opacity-60"
+          type="button"
+          class="service-tile__action service-tile__action--update"
+          :aria-label="updateActionTitle"
           :disabled="loading || updateLoading"
-          @click.stop="emit('install-update')"
+          @click="emit('install-update')"
         >
           <span
-            class="material-symbols-rounded !text-[22px]"
+            class="material-symbols-rounded !text-[20px]"
             :class="updateLoading ? 'animate-spin' : 'font-fill'"
-          >
-            {{ updateLoading ? 'sync' : 'download' }}
-          </span>
+            aria-hidden="true"
+          >{{ updateLoading ? 'sync' : 'download' }}</span>
         </button>
-
-        <template #popper>
-          {{ updateActionTitle }}
-        </template>
+        <template #popper>{{ updateActionTitle }}</template>
       </VTooltip>
-    </span>
-  </button>
+    </div>
+  </article>
 </template>
