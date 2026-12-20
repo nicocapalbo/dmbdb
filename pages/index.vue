@@ -111,10 +111,34 @@ const stackSummary = computed(() => {
   ]))
   return summarizeDashboardServices(displayedProcesses.value, statuses)
 })
-const stackConnectionLabel = computed(() => {
-  if (statusStore.status === 'connected') return 'Live status'
-  if (statusStore.status === 'connecting') return 'Connecting to status'
-  return 'Status unavailable'
+const dashboardLiveStatus = computed(() => {
+  const connection = statusStore.status || 'disconnected'
+  const fallback = statusStore.fallbackStatus || 'idle'
+  if (fallback === 'loading') {
+    return { state: 'connecting', label: 'Loading service status from the API' }
+  }
+  if (connection === 'connected' && statusStore.hasSnapshot) {
+    return { state: 'connected', label: 'Live service status connected' }
+  }
+  if (connection === 'connected') {
+    return { state: 'connecting', label: 'WebSocket connected; waiting for the first status snapshot' }
+  }
+  if (connection === 'connecting') {
+    return { state: 'connecting', label: 'Connecting to live service status' }
+  }
+  if (fallback === 'complete') {
+    return { state: 'disconnected', label: 'Live feed offline; service status refreshed from the API' }
+  }
+  if (fallback === 'partial') {
+    return { state: 'disconnected', label: 'Live feed offline; some service statuses could not be refreshed' }
+  }
+  if (fallback === 'error') {
+    return { state: 'disconnected', label: 'Service status could not be refreshed' }
+  }
+  return {
+    state: 'disconnected',
+    label: fallback === 'waiting' ? 'Waiting for the service list to load' : 'Live service status disconnected',
+  }
 })
 const serviceLaunchUrls = computed(() => new Map(displayedProcesses.value.map(service => [
   service.process_name,
@@ -978,9 +1002,15 @@ onUnmounted(() => {
 
     <section v-if="inventoryViewState === 'ready'" class="dashboard-glance" aria-label="Stack overview">
       <BridgeSignal />
-      <div class="dashboard-live-label" :data-live="statusStore.status === 'connected'">
+      <div
+        class="dashboard-live-label"
+        :data-live="dashboardLiveStatus.state === 'connected'"
+        :data-state="dashboardLiveStatus.state"
+        role="status"
+        aria-live="polite"
+      >
         <span class="dashboard-live-label__dot" aria-hidden="true" />
-        {{ stackConnectionLabel }}
+        {{ dashboardLiveStatus.label }}
       </div>
       <p v-if="stackSummary.unknown === stackSummary.total" class="dashboard-running">
         <strong>{{ stackSummary.total }}</strong> enabled · Waiting for status

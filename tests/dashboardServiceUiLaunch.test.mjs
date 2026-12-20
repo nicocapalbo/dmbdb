@@ -113,7 +113,8 @@ test('dragging a launch control never enters dashboard tile-reordering state', (
 test('config repository metadata-only requests cannot invoke route generation or config writes', async () => {
   const repositorySource = fs.readFileSync(new URL('../services/config.js', import.meta.url), 'utf8')
   const calls = []
-  const repository = vm.runInNewContext(repositorySource.replace(/^import .*;\n/gm, '').replace('export const configRepository', 'const configRepository') + '\nconfigRepository()', {
+  const normalizedRepositorySource = repositorySource.replace(/\r\n/g, '\n')
+  const repository = vm.runInNewContext(normalizedRepositorySource.replace(/^import .*;\n/gm, '').replace('export const configRepository', 'const configRepository') + '\nconfigRepository()', {
     axios: { get: async (...args) => { calls.push(args); return { data: {} } } },
   })
   await repository.getServiceUiStatus({ metadataOnly: true })

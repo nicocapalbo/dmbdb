@@ -6,7 +6,6 @@ import {performServiceAction} from "~/composables/serviceActions.js";
 import { extractRestartInfo } from "~/helper/restartInfo.js";
 import { useConfigStore } from "~/stores/config.js";
 import { formatBytes, resourceColorClass } from "~/helper/formatMetrics.js";
-import { shouldFetchInitialServiceStatus } from "~/helper/dashboardStatus.js";
 import {
   normalizeServiceHealthStatus,
   serviceHealthLabel,
@@ -250,6 +249,10 @@ const resolveAutoRestartAllowed = async () => {
 const updateStatus = async () => {
   try {
     const data = await processService.fetchProcessStatusDetails(props.process.process_name, { includeHealth: true })
+    statusStore.setStatusForService?.({
+      ...data,
+      process_name: data?.process_name || props.process.process_name,
+    })
     status.value = data.status
     health.value = data.healthy
     healthStatus.value = data.health_status
@@ -282,13 +285,6 @@ const goToService = () => {
 }
 
 onMounted(() => {
-  if (shouldFetchInitialServiceStatus(
-    statusStore.status,
-    props.process?.process_name,
-    statusStore.statusByName,
-  )) {
-    updateStatus();
-  }
   resolveAutoRestartAllowed();
 })
 

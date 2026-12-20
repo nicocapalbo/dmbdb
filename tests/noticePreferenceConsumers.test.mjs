@@ -29,6 +29,7 @@ test('supporting notice UI never replaces a missing stable key with a timestamp 
 
 test('project notice cache discards old-controller feed responses after a preference context change', async () => {
   const source = fs.readFileSync(new URL('../stores/projectUpdateNotices.js', import.meta.url), 'utf8')
+    .replace(/\r\n/g, '\n')
     .replace(/^import .*\n/gm, '').replace('export const useProjectUpdateNoticesStore', 'const useProjectUpdateNoticesStore')
   let resolveOld
   let get = () => new Promise(resolve => { resolveOld = resolve })

@@ -85,6 +85,7 @@ const modules = {
  '~/services/useService.js':'export default()=>globalThis.dashboardProtectionBackend',
  '~/services/auth.js':'export const authRepository=()=>globalThis.dashboardProtectionAuthService',
  '~/stores/auth.js':'export const useAuthStore=()=>globalThis.dashboardProtectionAuth',
+ '~/stores/status.js': 'export const useStatusStore=()=>({status:"disconnected",fallbackStatus:"idle",hasSnapshot:false})',
  '~/stores/config.js':'export const useConfigStore=()=>({loadAutoRestartPolicy:async()=>{}})',
  '~/stores/ui.js':'export const useUiStore=()=>({sidebarPreferences:{service_order:[]},loadSidebarPreferences:async()=>{}})',
  '~/stores/geekMetrics.js':'export const useGeekMetricsStore=()=>({startPolling(){},stopPolling(){}})',
