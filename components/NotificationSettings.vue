@@ -5,6 +5,8 @@ import createNotificationService from '~/services/notifications.js'
 const notificationService = createNotificationService()
 const supported = ref(false)
 const loading = ref(true)
+const supportState = ref('checking')
+const supportError = ref('')
 const saving = ref(false)
 const saved = ref(false)
 const error = ref('')
@@ -289,11 +291,17 @@ const loadHistory = async () => {
 
 const load = async () => {
   loading.value = true
+  supported.value = false
+  supportState.value = 'checking'
+  supportError.value = ''
   error.value = ''
   try {
     const { data: capabilities } = await axios.get('/api/process/capabilities')
-    supported.value = capabilities?.notifications === true
-    if (!supported.value) return
+    if (capabilities?.notifications !== true) {
+      supportState.value = 'unsupported'
+      return
+    }
+    supported.value = true
     const [payload, events, processesResponse] = await Promise.all([
       notificationService.getConfig(),
       notificationService.getEvents(),
@@ -311,9 +319,14 @@ const load = async () => {
       eventTypes.value = events.event_types
     }
     await loadHistory()
+    supportState.value = 'supported'
   } catch (cause) {
     supported.value = false
-    error.value = cause?.response?.data?.detail || 'Notifications are unavailable on this backend.'
+    supportState.value = 'error'
+    const detail = cause?.response?.data?.detail
+    supportError.value = typeof detail === 'string' && detail.trim()
+      ? detail
+      : 'Could not check notification support or load notification settings. Check the backend connection and retry.'
   } finally {
     loading.value = false
   }
@@ -461,8 +474,38 @@ onMounted(load)
 </script>
 
 <template>
-  <div v-if="loading" class="text-sm text-slate-400">Checking notification support...</div>
-  <SettingsSection v-else-if="supported" section-id="notifications" title="Notifications">
+  <div v-if="supportState === 'checking'" class="text-sm text-slate-400" role="status" aria-live="polite">
+    Checking notification support…
+  </div>
+  <SettingsSection v-else-if="supportState === 'unsupported'" section-id="notifications" title="Notifications">
+    <div class="flex flex-col gap-2 px-2 text-sm text-slate-300" role="status">
+      <p class="font-semibold">Notifications are not supported by this backend.</p>
+      <p class="text-slate-400">
+        The connected DUMB API does not advertise notification delivery. Update DUMB to a version that supports notifications to configure destinations and delivery rules.
+      </p>
+      <a
+        href="https://dumbarr.com/features/notifications/"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="w-fit text-xs text-blue-400 underline"
+      >Notification documentation</a>
+    </div>
+  </SettingsSection>
+  <SettingsSection v-else-if="supportState === 'error'" section-id="notifications" title="Notifications">
+    <div class="flex flex-col items-start gap-3 px-2 text-sm" role="alert">
+      <p class="text-red-300">Notification settings could not be loaded.</p>
+      <p class="text-slate-400">{{ supportError }}</p>
+      <button
+        type="button"
+        :disabled="loading"
+        class="rounded bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-500 disabled:opacity-50"
+        @click="load"
+      >
+        {{ loading ? 'Checking…' : 'Retry' }}
+      </button>
+    </div>
+  </SettingsSection>
+  <SettingsSection v-else-if="supportState === 'supported' && supported" section-id="notifications" title="Notifications">
     <div class="flex flex-col gap-6 px-2">
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div>

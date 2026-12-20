@@ -155,11 +155,12 @@ export const processRepository = () => ({
     })
     return data
   },
-  async resetService(processName, action, confirmation) {
+  async resetService(processName, action, confirmation, previewToken) {
     const { data } = await axios.post('/api/process/service-reset', {
       process_name: processName,
       action,
-      confirmation
+      confirmation,
+      preview_token: previewToken
     })
     return data
   },

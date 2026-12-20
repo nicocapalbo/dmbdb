@@ -21,7 +21,10 @@ const confirmationMatches = computed(() => (
   confirmation.value === String(preview.value?.confirmation || props.processName)
 ))
 const canApply = computed(() => (
-  !!preview.value && confirmationMatches.value && !loading.value && !applying.value
+  !!preview.value
+  && confirmationMatches.value
+  && !loading.value
+  && !applying.value
 ))
 const configActionLabel = computed(() => (
   preview.value?.default_instance_after_removal
@@ -68,10 +71,20 @@ const apply = async () => {
       props.processName,
       action.value,
       confirmation.value,
+      preview.value?.preview_token,
     )
     emit('completed', result)
   } catch (candidate) {
-    error.value = errorDetail(candidate, 'The service could not be reset.')
+    const detail = errorDetail(candidate, 'The service could not be reset.')
+    if (/preview|paths changed/i.test(detail)) {
+      confirmation.value = ''
+      await loadPreview()
+      if (preview.value) {
+        error.value = 'The preview was refreshed. Review the paths and confirm again.'
+      }
+    } else {
+      error.value = detail
+    }
   } finally {
     applying.value = false
   }

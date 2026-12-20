@@ -82,7 +82,15 @@
       "parse-url@<8.1.0": ">=8.1.0",
       "fast-uri@>=3.0.1 <4": "^3.1.8",
       "svgo@>=4.0.1 <5": "^4.1.0",
-      "source-map-js@>=1.2.1 <2": "^1.2.2"
+      "source-map-js@>=1.2.1 <2": "^1.2.2",
+      "brace-expansion@<1.1.22": "1.1.22",
+      "postcss-selector-parser@<6.1.5": "6.1.5",
+      "postcss-selector-parser@7.1.5": "7.2.1",
+      "minimatch@>=7.0.0 <11.0.8": "11.0.10",
+      "tar@<8.0.2": "8.0.2",
+      "glob@<=14.0.5": "14.0.6",
+      "css-what@<8.1.0": "8.1.0",
+      "semver@>=7.0.0 <7.8.6": "7.8.6"
     }
   },
   "packageManager": "pnpm@10.11.0+sha512.6540583f41cc5f628eb3d9773ecee802f4f9ef9923cc45b69890fb47991d4b092964694ec3a4f738a420c918a333062c8b925d312f42e4f0c263eb603551f977"

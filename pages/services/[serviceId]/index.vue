@@ -471,6 +471,7 @@ const serviceDocsUrlByKey = {
   mediastorm: 'https://dumbarr.com/services/optional/mediastorm/',
   aiostreams: 'https://dumbarr.com/services/optional/aiostreams/',
   audiobookshelf: 'https://dumbarr.com/services/optional/audiobookshelf/',
+  kavita: 'https://dumbarr.com/services/optional/kavita/',
   traefikproxyadmin: 'https://dumbarr.com/services/optional/traefik-proxy-admin/',
   authelia: 'https://dumbarr.com/services/optional/authelia/',
   cloudflared: 'https://dumbarr.com/services/optional/cloudflared/',
@@ -1774,6 +1775,11 @@ const uiEmbedSrc = computed(() => {
   // DENY. Keep the service tab as a secure public-portal launcher instead of
   // weakening or pretending to bypass the identity provider's frame policy.
   if (normalizedName === 'authelia') return null
+  // Kavita derives API and SignalR hub URLs from the document <base>.
+  // Keep the embedded document under its configured /kavita/ prefix.
+  if (normalizedName === 'kavita') {
+    return `/ui/${encodeURIComponent(normalizeUiServiceCookieValue(match.name))}/kavita/`
+  }
   if (['infinidysk', 'nzbdav'].includes(normalizedName)) {
     return `/ui/${encodeURIComponent(normalizeUiServiceCookieValue(match.name))}/`
   }
