@@ -1,10 +1,11 @@
 <script setup>
-import { ref, computed, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useLocalStorage } from '@vueuse/core'
 import { useMetricsStore } from "~/stores/metrics.js"
 
 const sideBar = ref(true)
+onMounted(() => { if (window.matchMedia('(max-width: 767px)').matches) sideBar.value = false })
 const toggleSideBar = (value) => { sideBar.value = value ?? !sideBar.value }
 const sideBarToggleLabel = computed(() => (sideBar.value ? 'Hide sidebar' : 'Show sidebar'))
 
@@ -107,8 +108,8 @@ onUnmounted(() => {
 <template>
   <div class="h-full max-h-full relative antialiased">
     <div class="flex w-full h-full max-h-full overflow-hidden min-w-0">
-      <!-- Sidebar: only when showSidebar AND sideBar are both true -->
-      <SideBar v-if="showSidebar && sideBar" @toggleSideBar="toggleSideBar" />
+      <!-- Keep the keyboard palette available when navigation is collapsed. -->
+      <SideBar v-if="showSidebar" v-show="sideBar" @toggleSideBar="toggleSideBar" />
 
       <!-- Toggle button: also only when not onboarding -->
       <button

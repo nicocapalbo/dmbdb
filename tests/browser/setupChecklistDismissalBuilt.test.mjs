@@ -117,6 +117,7 @@ const fixture = async ({ supported = true, startupControls = false } = {}) => {
         ...services,
       ] })
       if (path === '/api/process/') return send(services.find(service => service.process_name === url.searchParams.get('process_name')) || {})
+      if (path === '/api/process/dependency-graph') return send({ edges: [{ source: 'DUMB API', target: 'Plex', classification: 'hard', strength: 'hard_runtime', signals: ['configured'] }] })
       if (path === '/api/process/service-status') return send({ process_name: url.searchParams.get('process_name'), status: 'running', healthy: true, health_status: 'healthy' })
       if (path === '/api/process/core-services') return send({ core_services: [] })
       if (path === '/api/process/optional-services') return send({ optional_services: [] })
@@ -316,6 +317,76 @@ test('packaged fixture permits exact metadata reads but still rejects updates an
 })
 
 for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
+  test(`${name}: dashboard retries failed inventory and uses live status before per-card requests`, builtOnly, async () => {
+    const app = await fixture({ supported: false })
+    let browser
+    try {
+      const opened = await openBrowser(type, app.origin)
+      browser = opened.browser
+      const { page, errors } = opened
+      let attempts = 0
+      await page.route('**/api/process/processes', route => {
+        attempts++
+        if (attempts === 1) return route.fulfill({ status: 503, json: {} })
+        return route.continue()
+      })
+      await page.routeWebSocket('**/ws/status**', socket => {
+        socket.send(JSON.stringify({ type: 'status', processes: [{ process_name: 'Plex', status: 'stopped' }] }))
+      })
+      await page.goto(app.origin + '/')
+      const alert = page.getByRole('alert').filter({ hasText: 'Could not load services.' })
+      await alert.waitFor()
+      await page.waitForFunction(() => document.querySelector('#__nuxt')?.__vue_app__?.config.globalProperties.$pinia?.state.value.status?.statusByName?.get('Plex')?.status === 'stopped')
+      await alert.getByRole('button', { name: 'Retry' }).press('Enter')
+      await page.locator('[data-service-name="Plex"] [data-service-status="stopped"]').waitFor()
+      await page.locator('[data-service-name="DUMB API"] [data-service-status="running"]').waitFor()
+      assert.equal(attempts, 2)
+      assert.equal(app.state.calls.filter(call => call.path === '/api/process/service-status').length, 1)
+      await page.getByRole('button', { name: 'Expand cards' }).click()
+      await page.getByRole('button', { name: 'Compact cards' }).waitFor()
+      await page.keyboard.press('Control+k')
+      const input = page.getByRole('textbox', { name: 'Service name', exact: true })
+      await input.fill('Plex')
+      await page.getByRole('dialog', { name: 'Find service' }).getByText('Plex', { exact: true }).first().waitFor()
+      await input.press('Escape')
+      await page.locator('[aria-label="Stack health"] a').click()
+      const graph = page.getByRole('region', { name: 'Service connections' })
+      const connector = graph.locator('svg path[marker-end]')
+      await connector.waitFor({ state: 'attached' })
+      assert.ok(await connector.evaluate(path => path.getTotalLength() > 0))
+      const zoom = graph.getByLabel('Reset zoom and center')
+      const initial = await zoom.textContent()
+      await graph.getByLabel('Zoom in').click()
+      assert.notEqual(await zoom.textContent(), initial)
+      await zoom.click()
+      await graph.getByRole('button', { name: /DUMB API → Plex/ }).click()
+      assert.equal(await page.getByLabel('Selected service').inputValue(), 'DUMB API')
+      await page.getByText(/API fallback/).first().waitFor({ timeout: 20000 })
+      await page.getByRole('button', { name: 'List', exact: true }).click()
+      await page.getByText(/running · healthy · Required/).first().waitFor()
+      await page.goto(app.origin + '/settings#dashboard')
+      const settings = page.getByTestId('settings-section-dashboard')
+      await settings.getByLabel('Show stack health').uncheck()
+      await settings.getByLabel('Default service map view').selectOption('list')
+      await settings.getByLabel('Show service map').uncheck()
+      await settings.getByLabel('Service cards').selectOption({ label: 'Compact' })
+      await page.goto(app.origin + '/')
+      await page.locator('div[data-service-name="Plex"]').waitFor()
+      assert.equal(await page.locator('[aria-label="Stack health"], a[href="/process-map"]').count(), 0)
+      await page.goto(app.origin + '/process-map')
+      await page.getByText(/Service map is hidden/).waitFor()
+      await page.getByText('Settings → Dashboard').click()
+      await settings.getByLabel('Show service map').check()
+      await page.goto(app.origin + '/process-map')
+      await page.getByRole('button', { name: /DUMB API → Plex/ }).waitFor()
+      assert.equal(await graph.count(), 0)
+      assert.deepEqual(errors, [])
+    } finally {
+      await browser?.close()
+      await app.close()
+    }
+  })
+
   test(`${name}: packaged checklist dismissal survives routes/reload and Settings reopens or restores without onboarding`, builtOnly, async () => {
     const app = await fixture()
     let browser

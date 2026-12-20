@@ -1,4 +1,6 @@
 <script setup>
+import { useDashboardPreferences } from '~/composables/useDashboardPreferences.js'
+const { showMap } = useDashboardPreferences()
 import { useLocalStorage } from '@vueuse/core'
 import { useStatusStore } from '~/stores/status.js'
 import { useUiStore } from '~/stores/ui.js'
@@ -91,7 +93,7 @@ const statusForService = (service) => {
   return statusStore.statusForService?.(service) ?? statusStore.statusByName.get(name) ?? {}
 }
 
-const isUnhealthyStatus = (snapshot) => (
+const isUnhealthyStatus = (snapshot) => snapshot?.status === 'running' && (
   snapshot?.health_status === 'unhealthy'
   || (!snapshot?.health_status && snapshot?.healthy === false)
 )
@@ -145,12 +147,12 @@ const paletteItems = computed(() => {
 
 const statusClass = (service) => {
   const snapshot = statusForService(service)
+  if (snapshot.status === 'stopped') return 'bg-slate-500'
+  if (snapshot.status !== 'running') return 'bg-blue-400'
   if (isUnhealthyStatus(snapshot)) return 'bg-rose-400'
   if (snapshot.health_status === 'degraded') return 'bg-amber-400'
-  if (snapshot.health_status === 'starting') return 'bg-sky-400'
-  if (snapshot.status === 'running') return 'bg-emerald-400'
-  if (snapshot.status === 'stopped') return 'bg-slate-500'
-  return 'bg-slate-600'
+  if (snapshot.health_status === 'starting') return 'bg-blue-400'
+  return 'bg-emerald-400'
 }
 
 const saveCurrentView = () => {
@@ -345,6 +347,26 @@ const projectName = computed(() => processesStore.projectName)
 const toggleServicesDropdown = () => { servicesDropdown.value = !servicesDropdown.value }
 const toggleLogsDropdown = () => { logsDropdown.value = !logsDropdown.value }
 const toggleSideBar = (value) => emit('toggleSideBar', value)
+const paletteCursor = ref(0)
+const paletteInput = ref(null)
+watch(paletteQuery, () => { paletteCursor.value = 0 })
+watch(paletteOpen, async open => {
+  if (!open) { pendingShortcutProcess.value = ''; return }
+  paletteQuery.value = ''
+  paletteCursor.value = 0
+  await nextTick()
+  paletteInput.value?.focus()
+})
+function moveCursor(step) {
+  const count = paletteItems.value.length
+  if (!count) return
+  paletteCursor.value = (paletteCursor.value + count + step) % count
+  document.getElementById('palette-option-' + paletteCursor.value)?.scrollIntoView({ block: 'nearest' })
+}
+function chooseService() {
+  const item = paletteItems.value[paletteCursor.value]
+  if (item) { openService(item); paletteOpen.value = false }
+}
 const closeSidebar = () => {
   if (autoHideOnNavigation.value !== false) toggleSideBar(false)
 }
@@ -416,6 +438,12 @@ watch([
         <span class="text-3xl">{{ projectName }}</span>
       </NuxtLink>
 
+      <button type="button" class="flex items-center gap-2 rounded-lg border border-slate-500/40 px-2 py-2 text-sm" @click="paletteOpen = true">
+        <span class="material-symbols-rounded !text-lg">search</span> Find service <kbd class="ml-auto opacity-70">Ctrl K</kbd>
+      </button>
+      <NuxtLink v-if="showMap" to="/process-map" class="flex items-center gap-2 px-2 py-1 font-bold rounded-lg hover:bg-slate-800" @click="closeSidebar">
+        <span class="material-symbols-rounded !text-lg">account_tree</span> Service map
+      </NuxtLink>
       <NuxtLink
         v-if="aiAssistantSupported"
         :to="{ name: 'ai' }"
@@ -564,25 +592,31 @@ watch([
       </div>
     </div>
 
-    <div v-if="paletteOpen" class="fixed inset-0 z-50 bg-slate-900/80 p-3 flex items-start justify-center" @click.self="paletteOpen = false">
+    <Teleport to="body">
+    <div v-if="paletteOpen" role="dialog" aria-label="Find service" class="text-white fixed inset-0 z-50 bg-slate-900/80 p-3 flex items-start justify-center" @click.self="paletteOpen = false">
       <div class="w-full max-w-xl rounded border border-slate-700 bg-slate-900 shadow-xl mt-10">
         <div class="p-3 border-b border-slate-700">
-          <Input v-model="paletteQuery" type="text" placeholder="Jump to service..." autofocus />
+          <div class="flex gap-2">
+            <input ref="paletteInput" v-model="paletteQuery" type="text" aria-label="Service name" placeholder="Jump to service..." class="bg-transparent flex-1 min-w-0 p-2"
+              @keydown.down.prevent="moveCursor(1)" @keydown.up.prevent="moveCursor(-1)" @keydown.enter.prevent="chooseService" />
+            <button type="button" @click="paletteOpen = false">Close</button>
+          </div>
           <div v-if="pendingShortcutProcess" class="mt-2 text-xs text-amber-300">
             Press shortcut keys now for <span class="text-amber-200">{{ pendingShortcutProcess }}</span> (Esc to cancel).
           </div>
         </div>
         <div class="max-h-[60vh] overflow-auto p-2">
-          <button
-            v-for="service in paletteItems"
+          <div
+            v-for="(service, index) in paletteItems"
+            :id="'palette-option-' + index"
+            :class="{ 'bg-blue-500/20': paletteCursor === index }"
             :key="`palette-${service.process_name}`"
             class="w-full text-left rounded px-2 py-2 hover:bg-slate-800 flex items-center justify-between gap-2"
-            @click="openService(service); paletteOpen = false"
           >
-            <span class="flex items-center gap-2 min-w-0">
+            <button type="button" class="flex items-center gap-2 min-w-0 flex-1" @click="openService(service); paletteOpen = false">
               <span class="inline-block h-2 w-2 rounded-full" :class="statusClass(service)"></span>
               <span class="truncate">{{ service.process_name || service.name }}</span>
-            </span>
+            </button>
             <span class="flex items-center gap-1">
               <button
                 class="text-[10px] px-1.5 py-0.5 rounded border border-slate-700 text-slate-400 hover:text-slate-200 hover:border-slate-500"
@@ -593,13 +627,14 @@ watch([
               </button>
               <span class="text-xs text-slate-500">{{ service.config_key }}</span>
             </span>
-          </button>
+          </div>
           <div v-if="!paletteItems.length" class="text-sm text-slate-500 px-2 py-4">
             No matching services.
           </div>
         </div>
       </div>
     </div>
+    </Teleport>
   </div>
 </template>
 
