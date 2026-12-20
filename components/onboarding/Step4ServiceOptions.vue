@@ -239,7 +239,7 @@ const altmountMountType = ref()
 const isRclone = computed(() => serviceKey.value === 'rclone')
 const isRcloneDependency = computed(() => isRclone.value && parentKey.value && parentKey.value !== serviceKey.value)
 
-const supportsCombinedCoreService = computed(() => ['sonarr', 'radarr', 'whisparr', 'lidarr', 'neutarr', 'profilarr'].includes(serviceKey.value))
+const supportsCombinedCoreService = computed(() => ['sonarr', 'radarr', 'whisparr', 'lidarr', 'neutarr', 'cleanuparr', 'profilarr'].includes(serviceKey.value))
 const coreServiceOptions = computed(() => {
   const options = [
     { label: 'decypharr', value: 'decypharr' },
@@ -615,7 +615,7 @@ const mountTypeOptions = [
         <!-- InfiniDysk-specific controls -->
         <div v-if="['infinidysk', 'nzbdav'].includes(serviceKey)" class="mb-4 rounded border border-sky-500/40 bg-sky-950/20 p-3 text-sm text-sky-100">
           <p v-if="store.coreUsesNativeRuntime(serviceKey)">This native installation keeps its admitted runtime, source and delivery owner. Setup does not reapply legacy source or mount options. Provider, account and Arr configuration remain manual in the native interface until a verified adapter is available.</p>
-          <p v-else-if="setupInfiniDyskRuntimeSupported(store._capabilities)">InfiniDysk 1 remains the default. Review server-advertised runtime and mount choices in <strong>Connections and choices</strong>. InfiniDysk 2 installation or migration still uses its separate guarded wizard before setup can continue. Existing native topology and paths are preserved.</p>
+          <p v-else-if="setupInfiniDyskRuntimeSupported(store._capabilities)">Review InfiniDysk runtime and mount choices in <strong>Installation choices</strong>. A fresh setup can choose v2 without installing v1 first. Existing v1 data still requires the separate guarded migration; this options page does not change generation.</p>
           <p v-else>InfiniDysk 1 remains the default here. Fresh InfiniDysk 2 installation and existing-data upgrades use <strong>Service tools → InfiniDysk 2 migration</strong>, where the backend verifies eligibility and you review mount, backup and recovery requirements. Changing generation in raw configuration does not migrate data.</p>
         </div>
 

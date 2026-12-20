@@ -31,6 +31,7 @@ const props = defineProps({
   reorderBusy: { type: Boolean, default: false },
   updateStatus: { type: Object, default: null },
   updateLoading: { type: Boolean, default: false },
+  uiLaunchUrl: { type: String, default: '' },
 })
 const emit = defineEmits(['drag-handle-touchstart', 'install-update', 'move-service-up', 'move-service-down'])
 
@@ -412,6 +413,25 @@ watch(() => props.process?.process_name, () => {
       </template>
 
       <span class="flex-1" />
+      <VTooltip v-if="uiLaunchUrl">
+        <a
+          :href="uiLaunchUrl"
+          target="_blank"
+          rel="noopener noreferrer"
+          :aria-label="`Open ${process.process_name} in New Tab`"
+          :title="`Open ${process.process_name} in New Tab`"
+          class="service-tile__action"
+          draggable="false"
+          data-service-launch
+          @click.stop
+          @pointerdown.stop
+          @touchstart.stop
+          @dragstart.stop.prevent
+        >
+          <span class="material-symbols-rounded !text-[20px]" aria-hidden="true">open_in_new</span>
+        </a>
+        <template #popper>Open in New Tab</template>
+      </VTooltip>
       <template v-if="showServiceControls">
         <VTooltip>
           <button type="button" class="service-tile__action" :aria-label="`Start ${process.process_name}`" :disabled="displayStatus === PROCESS_STATUS.RUNNING || loading" @click="executeAction(SERVICE_ACTIONS.START)">

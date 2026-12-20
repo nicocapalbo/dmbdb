@@ -129,6 +129,7 @@ function setAllCategories(open) {
 const mediaStormSelected = computed(() => selectedKeys.value.includes('mediastorm'))
 const aioStreamsSelected = computed(() => selectedKeys.value.includes('aiostreams'))
 const audiobookshelfSelected = computed(() => selectedKeys.value.includes('audiobookshelf'))
+const chaptarrSelected = computed(() => selectedKeys.value.includes('chaptarr'))
 const sabnzbdSelected = computed(() => selectedKeys.value.includes('sabnzbd'))
 const autheliaSelected = computed(() => selectedKeys.value.includes('authelia'))
 
@@ -259,6 +260,19 @@ const autheliaSelected = computed(() => selectedKeys.value.includes('authelia'))
                     Keep Audiobookshelf's configuration and metadata directories on persistent storage.
                     After startup, open its web UI and complete Initial Server Setup to create the root account.
                     Add audiobook and podcast libraries using media folders that DUMB can read.
+                </p>
+            </div>
+
+            <div
+                v-if="chaptarrSelected"
+                class="rounded-md border border-sky-400/50 bg-sky-900/20 p-4 text-sm text-sky-100"
+            >
+                <p class="font-semibold text-white">Chaptarr needs manual connections</p>
+                <p class="mt-1">
+                    Chaptarr finds and organizes audiobook and ebook files; Audiobookshelf serves them.
+                    Configure Chaptarr's own account, indexers, download client, profiles, and persistent
+                    library folders in its web UI. Connect Audiobookshelf only if you want that integration.
+                    Enabling this optional service does not change existing streaming connections or libraries.
                 </p>
             </div>
 

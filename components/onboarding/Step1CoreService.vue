@@ -7,6 +7,7 @@ import ServiceDescription from '~/components/ServiceDescription.vue'
 import { descriptionPlainText } from '~/helper/descriptionText.js'
 import { groupOnboardingServices } from '~/helper/onboardingServiceGroups.js'
 import ServiceCategory from '~/components/onboarding/ServiceCategory.vue'
+import { onboardingAutomation, filterOnboardingAutomation } from '~/helper/cleanuparr.js'
 
 const store = useOnboardingStore()
 const processesStore = useProcessesStore()
@@ -42,7 +43,13 @@ const guided = reactive({
 })
 const arrsRequired = computed(() => guided.stack === 'usenet' || guided.stack === 'both')
 const suppressCoreSync = ref(false)
-const neutarrGuidance = 'NeutArr runs backlog searches and upgrades for linked Arr services. DUMB will wire Arr instances with use_neutarr during guided onboarding.'
+const automation = computed(() => onboardingAutomation(store._capabilities, coreServiceOptions.value))
+const automationKey = computed(() => automation.value.key)
+const automationLabel = computed(() => automation.value.label)
+const automationFlag = computed(() => automation.value.flag)
+const automationGuidance = computed(() => automationKey.value === 'cleanuparr'
+  ? 'Cleanuparr searches for missing media and upgrades and manages download cleanup. DUMB connects the selected Arr instances; review cleanup policies before enabling removal.'
+  : 'NeutArr runs backlog searches and upgrades for linked Arr services. DUMB connects only selected Arr instances.')
 
 watch(() => guided.stack, (val) => {
   if (val === 'usenet' || val === 'both') {
@@ -62,12 +69,13 @@ onMounted(async () => {
     const { processService } = useService()
     // Ensure config is available before filtering enabled singleton services.
     await store.loadConfig()
+    await store.loadCapabilities()
     const { core_services } = await processService.getCoreServices()
 
     // Filter: always show instance-based cores even if enabled (so users can add more);
     // hide already-enabled singletons.
     const config = store._Config || {}
-    coreServiceOptions.value = core_services.filter(service => {
+    coreServiceOptions.value = filterOnboardingAutomation(core_services, store._capabilities).filter(service => {
       if (!onboardingCoreKeys.has(service.key)) return false
       const serviceConfig = config[service.key]
       if (service.supports_instances) return true
@@ -140,6 +148,7 @@ const onboardingCoreKeys = new Set([
   'whisparr',
   'seerr',
   'neutarr',
+  'cleanuparr',
   'profilarr',
 ])
 const coreKeySet = computed(() => new Set(coreServiceOptions.value.map(s => s.key)))
@@ -220,7 +229,7 @@ async function applyGuidedSelection() {
   if (guided.useArrs) {
     arrsForSelection.forEach(add)
     add('prowlarr')
-    if (guided.useNeutarr) add('neutarr')
+    if (guided.useNeutarr) add(automationKey.value)
     if (guided.useProfilarr) add(profilarrKey)
   }
 
@@ -237,7 +246,7 @@ async function applyGuidedSelection() {
       const key = instName ? `${svc}::${instName}` : svc
       store._userServiceOptions[key] = {
         ...(store._userServiceOptions[key] || {}),
-        use_neutarr: true
+        [automationFlag.value]: true
       }
     }
     const enableProfilarrForArrs = (svc, instName = '') => {
@@ -260,7 +269,7 @@ async function applyGuidedSelection() {
         if (existingByName.has(k)) return existingByName.get(k)
         if (k === 'seerr') return { name: k, instance_name: 'Requests' }
         if (k === 'prowlarr') return { name: k, instance_name: 'Indexers' }
-        if (k === 'neutarr') return { name: k, instance_name: 'Automation' }
+        if (k === automationKey.value) return { name: k, instance_name: 'Automation' }
         if (k === 'profilarr') return { name: k, instance_name: 'Profiles' }
         if (k === 'lidarr') return { name: k, instance_name: 'Music' }
         if (k === 'whisparr') return { name: k, instance_name: 'Adult' }
@@ -327,30 +336,30 @@ async function applyGuidedSelection() {
     }
     if (guided.useNeutarr) {
       const coreServiceValue = guided.stack === 'both' ? combinedCoreServiceValue : guided.stack === 'debrid' ? 'decypharr' : usenetCoreServiceValue
-      const withoutNeutarr = baseCore.filter(cs => cs.name !== 'neutarr')
+      const withoutNeutarr = baseCore.filter(cs => cs.name !== automationKey.value)
       if (guided.stack === 'both' && !guided.combineArrs && guided.splitNeutarr) {
         const debridName = 'Debrid'
         const usenetName = 'Usenet'
-        withoutNeutarr.push({ name: 'neutarr', instance_name: debridName })
-        withoutNeutarr.push({ name: 'neutarr', instance_name: usenetName })
-        store._userServiceOptions[`neutarr::${debridName}`] = {
-          ...(store._userServiceOptions[`neutarr::${debridName}`] || {}),
+        withoutNeutarr.push({ name: automationKey.value, instance_name: debridName })
+        withoutNeutarr.push({ name: automationKey.value, instance_name: usenetName })
+        store._userServiceOptions[`${automationKey.value}::${debridName}`] = {
+          ...(store._userServiceOptions[`${automationKey.value}::${debridName}`] || {}),
           core_service: 'decypharr'
         }
-        store._userServiceOptions[`neutarr::${usenetName}`] = {
-          ...(store._userServiceOptions[`neutarr::${usenetName}`] || {}),
+        store._userServiceOptions[`${automationKey.value}::${usenetName}`] = {
+          ...(store._userServiceOptions[`${automationKey.value}::${usenetName}`] || {}),
           core_service: usenetCoreServiceValue
         }
       } else {
-        withoutNeutarr.push({ name: 'neutarr', instance_name: 'Automation' })
-        store._userServiceOptions['neutarr::Automation'] = {
-          ...(store._userServiceOptions['neutarr::Automation'] || {}),
+        withoutNeutarr.push({ name: automationKey.value, instance_name: 'Automation' })
+        store._userServiceOptions[`${automationKey.value}::Automation`] = {
+          ...(store._userServiceOptions[`${automationKey.value}::Automation`] || {}),
           core_service: coreServiceValue
         }
       }
       store.coreServices = withoutNeutarr
     } else {
-      store.coreServices = baseCore.filter(cs => cs.name !== 'neutarr')
+      store.coreServices = baseCore.filter(cs => cs.name !== automationKey.value)
     }
   } else {
     const selectedList = Array.from(selected)
@@ -362,7 +371,7 @@ async function applyGuidedSelection() {
       if (existingByName.has(k)) return existingByName.get(k)
         if (k === 'seerr') return { name: k, instance_name: 'Requests' }
         if (k === 'prowlarr') return { name: k, instance_name: 'Indexers' }
-        if (k === 'neutarr') return { name: k, instance_name: 'Automation' }
+        if (k === automationKey.value) return { name: k, instance_name: 'Automation' }
         if (k === 'profilarr') return { name: k, instance_name: 'Profiles' }
         if (k === 'lidarr') return { name: k, instance_name: 'Music' }
         if (k === 'whisparr') return { name: k, instance_name: 'Adult' }
@@ -624,9 +633,9 @@ watch(instanceNameBlocked, (v) => { store._instanceNameBlocked = v }, { immediat
                     <input type="checkbox" v-model="guided.useSeerr" />
                     <span>Enable Seerr (requests)</span>
                   </label>
-                  <label class="flex items-center gap-2 bg-gray-700 rounded-md px-3 py-2" :class="guided.useArrs ? '' : 'opacity-60'" title="Enable NeutArr automation (requires Arr services).">
-                    <input type="checkbox" v-model="guided.useNeutarr" :disabled="!guided.useArrs" />
-                    <span>Enable NeutArr (Arrs only)</span>
+                  <label class="flex items-center gap-2 bg-gray-700 rounded-md px-3 py-2" :class="guided.useArrs ? '' : 'opacity-60'" :title="`Enable ${automationLabel} automation (requires Arr services).`">
+                    <input type="checkbox" v-model="guided.useNeutarr" :disabled="!guided.useArrs || !automationKey" />
+                    <span>Enable {{ automationLabel }} (Arrs only)</span>
                   </label>
                   <label class="flex items-center gap-2 bg-gray-700 rounded-md px-3 py-2" :class="guided.useArrs ? '' : 'opacity-60'" title="Enable Profilarr to sync quality profiles to Sonarr/Radarr (requires Arr services).">
                     <input type="checkbox" v-model="guided.useProfilarr" :disabled="!guided.useArrs" />
@@ -636,10 +645,10 @@ watch(instanceNameBlocked, (v) => { store._instanceNameBlocked = v }, { immediat
                     v-if="guided.stack === 'both'"
                     class="flex items-center gap-2 bg-gray-700 rounded-md px-3 py-2"
                     :class="guided.useArrs && guided.useNeutarr ? '' : 'opacity-60'"
-                    title="Create separate NeutArr instances for Debrid and Usenet."
+                    :title="`Create separate ${automationLabel} instances for Debrid and Usenet.`"
                   >
                     <input type="checkbox" v-model="guided.splitNeutarr" :disabled="!guided.useArrs || !guided.useNeutarr" />
-                    <span>Separate NeutArr for Debrid + Usenet</span>
+                    <span>Separate {{ automationLabel }} for Debrid + Usenet</span>
                   </label>
                   <label class="flex items-center gap-2 bg-gray-700 rounded-md px-3 py-2" :class="guided.useArrs ? '' : 'opacity-60'" title="Enable Lidarr for music automation.">
                     <input type="checkbox" v-model="guided.includeMusic" :disabled="!guided.useArrs" />
@@ -659,7 +668,7 @@ watch(instanceNameBlocked, (v) => { store._instanceNameBlocked = v }, { immediat
                   v-if="guided.useNeutarr"
                   class="mt-2 rounded-md border border-amber-500/40 bg-amber-900/20 p-3 text-xs text-amber-100"
                 >
-                  <strong>NeutArr:</strong> {{ neutarrGuidance }}
+                  <strong>{{ automationLabel }}:</strong> {{ automationGuidance }}
                 </div>
 
                 <div v-if="guided.useArrs && guided.multiQuality" class="mt-2 space-y-2">
@@ -816,10 +825,10 @@ watch(instanceNameBlocked, (v) => { store._instanceNameBlocked = v }, { immediat
                 <ServiceDescription :text="service.description" />
 
                 <div
-                  v-if="service.key === 'neutarr' && selectedNames.includes('neutarr')"
+                  v-if="service.key === automationKey && selectedNames.includes(automationKey)"
                   class="mt-3 rounded-md border border-amber-500/40 bg-amber-900/20 p-3 text-xs text-amber-100"
                 >
-                  <strong>NeutArr:</strong> {{ neutarrGuidance }}
+                  <strong>{{ automationLabel }}:</strong> {{ automationGuidance }}
                 </div>
 
                 <!-- Show currently enabled instances from existing config, if any -->

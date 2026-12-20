@@ -73,8 +73,11 @@ export const configRepository = () => ({
     });
     return data;
   },
-  async getServiceUiStatus() {
-    const { data } = await axios.get('/api/config/service-ui');
+  async getServiceUiStatus({ metadataOnly = false } = {}) {
+    const response = metadataOnly
+      ? await axios.get('/api/config/service-ui', { params: { metadata_only: true }, timeout: 15000 })
+      : await axios.get('/api/config/service-ui');
+    const { data } = response;
     return data;
   },
   async setServiceUiEnabled(enabled) {

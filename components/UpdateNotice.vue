@@ -3,9 +3,11 @@ import { useAuthStore } from "~/stores/auth.js";
 import { useProjectUpdateNoticesStore } from "~/stores/projectUpdateNotices.js";
 import { releaseDistanceLabel } from "~/helper/updateNotices.js";
 import { storeToRefs } from 'pinia'
+import { useNoticePreferencesStore } from '~/stores/noticePreferences.js'
 
 const authStore = useAuthStore()
 const updateNoticesStore = useProjectUpdateNoticesStore()
+const preferences = useNoticePreferencesStore()
 const { displayNotices: notices, loading, error, detailsOpen } = storeToRefs(updateNoticesStore)
 const route = useRoute()
 
@@ -18,7 +20,13 @@ const isAuthPage = computed(() => route.path === '/setup' || route.path === '/lo
 const canLoadNotices = computed(() => !isAuthPage.value && (!authStore.isAuthEnabled || authStore.isAuthenticated))
 
 const noticeId = (notice) => String(notice?.id || `${notice?.type || 'notice'}:${notice?.process_name || ''}:${notice?.available_version || notice?.current_version || notice?.applied_at || notice?.checked_at || ''}`)
-const visibleNotices = computed(() => notices.value.filter((notice) => !dismissedIds.value.has(noticeId(notice))))
+const preferenceSubject = notice => typeof notice?.preference_key === 'string' && /^update:v1:[a-f0-9]{64}$/.test(notice.preference_key) ? notice.preference_key : ''
+const scopeLabel = computed(() => preferences.mode === 'browser' ? 'this browser' : preferences.snapshot?.principal_scope === 'shared' ? 'the shared operator profile' : preferences.snapshot?.principal_scope === 'account' ? 'your DUMB account' : 'this DUMB installation (scope unconfirmed)')
+const preferenceHelp = computed(() => !preferences.ready ? 'Preference scope is not yet confirmed; synced dismissal is unavailable until sync succeeds.' : preferences.mode === 'browser' ? 'Dismissals apply only to this browser; this backend does not support synced preferences.' : `Dismissals are saved for ${scopeLabel.value} across browsers.`)
+const canDismiss = notice => preferences.ready && !preferences.saving && (preferences.mode === 'browser' || !!preferenceSubject(notice))
+const isDismissed = notice => preferences.mode === 'browser' ? dismissedIds.value.has(noticeId(notice))
+  : !!preferenceSubject(notice) && preferences.isHidden('project_update', preferenceSubject(notice))
+const visibleNotices = computed(() => preferences.ready ? notices.value.filter(notice => !isDismissed(notice)) : [])
 const primaryNotice = computed(() => visibleNotices.value[0] || null)
 const availableCount = computed(() => visibleNotices.value.filter((notice) => notice.type === 'available').length)
 const infoCount = computed(() => visibleNotices.value.filter((notice) => notice.type === 'info').length)
@@ -73,26 +81,38 @@ const saveDismissed = () => {
   } catch {}
 }
 
-const loadNotices = () => {
-  if (!canLoadNotices.value) return
-  return updateNoticesStore.loadNotices()
+const loadNotices = async ({ forcePreferences = true } = {}) => {
+  if (!canLoadNotices.value || (import.meta.client && document.visibilityState === 'hidden')) return
+  const synced = await preferences.ensureLoaded({ force: forcePreferences })
+  // Never combine a newly fetched controller feed with an unconfirmed older
+  // preference binding when a same-origin backend replacement may have occurred.
+  if (preferences.mode === 'server' && !synced) return
+  if (canLoadNotices.value && preferences.ready) return updateNoticesStore.loadNotices()
 }
 
-const isDismissed = (notice) => dismissedIds.value.has(noticeId(notice))
-
-const dismissNotice = (notice) => {
+const dismissNotice = async (notice) => {
+  if (!canDismiss(notice)) return
+  if (preferences.mode === 'server') return preferences.change('project_update', preferenceSubject(notice), 'dismiss')
   dismissedIds.value.add(noticeId(notice))
   dismissedIds.value = new Set(dismissedIds.value)
   saveDismissed()
 }
 
-const restoreNotice = (notice) => {
+const restoreNotice = async (notice) => {
+  if (!canDismiss(notice)) return
+  if (preferences.mode === 'server') return preferences.change('project_update', preferenceSubject(notice), 'restore')
   dismissedIds.value.delete(noticeId(notice))
   dismissedIds.value = new Set(dismissedIds.value)
   saveDismissed()
 }
 
-const dismissAll = () => {
+const dismissAll = async () => {
+  if (!visibleNotices.value.length || visibleNotices.value.some(notice => !canDismiss(notice))) return
+  if (preferences.mode === 'server') {
+    const saved = await preferences.changeMany(visibleNotices.value.map(notice => ({ kind: 'project_update', subject: preferenceSubject(notice), action: 'dismiss' })))
+    if (saved) detailsOpen.value = false
+    return
+  }
   for (const notice of visibleNotices.value) {
     dismissedIds.value.add(noticeId(notice))
   }
@@ -106,6 +126,7 @@ const openReleaseNotes = (notice) => {
   if (!url || !import.meta.client) return
   window.open(url, '_blank', 'noopener')
 }
+const refreshWhenVisible = () => { if (document.visibilityState !== 'hidden') void loadNotices() }
 
 const startPolling = () => {
   if (pollTimer.value || !import.meta.client) return
@@ -122,6 +143,8 @@ const stopPolling = () => {
 
 onMounted(() => {
   loadDismissed()
+  window.addEventListener('storage', loadDismissed)
+  document.addEventListener('visibilitychange', refreshWhenVisible)
   if (canLoadNotices.value) {
     loadNotices()
     startPolling()
@@ -130,6 +153,8 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   stopPolling()
+  window.removeEventListener('storage', loadDismissed)
+  document.removeEventListener('visibilitychange', refreshWhenVisible)
 })
 
 watch(canLoadNotices, (ready) => {
@@ -140,6 +165,10 @@ watch(canLoadNotices, (ready) => {
     stopPolling()
     updateNoticesStore.clear()
   }
+})
+watch(() => preferences.contextVersion, () => {
+  updateNoticesStore.clear()
+  if (canLoadNotices.value) void loadNotices({ forcePreferences: false })
 })
 </script>
 
@@ -163,6 +192,8 @@ watch(canLoadNotices, (ready) => {
               <span v-if="visibleNotices.length > 1" class="text-[11px] text-slate-400">{{ visibleNotices.length }} total</span>
             </div>
             <div class="text-xs leading-5 text-slate-300">{{ bannerMessage }}</div>
+            <p v-if="preferences.mode === 'browser'" class="text-xs text-slate-400">Dismissals apply only to this browser; this backend does not support synced notice preferences.</p>
+            <p v-else-if="preferences.mode === 'server' && !preferenceSubject(primaryNotice)" class="text-xs text-amber-200">The backend has not supplied a stable identity for this notice, so its dismissal cannot be saved yet.</p>
             <div v-if="error" class="text-xs text-amber-200">{{ error }}</div>
           </div>
           <div class="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
@@ -176,10 +207,10 @@ watch(canLoadNotices, (ready) => {
             >
               {{ primaryNotice.notes_label || 'Release notes' }}
             </button>
-            <button class="button-small border border-slate-500/25 hover:stop !px-3 !py-1.5 !text-xs" title="Hide this notice in this browser" @click="dismissNotice(primaryNotice)">
+            <button class="button-small border border-slate-500/25 hover:stop !px-3 !py-1.5 !text-xs" :disabled="!canDismiss(primaryNotice)" :title="`Hide this notice for ${scopeLabel}`" @click="dismissNotice(primaryNotice)">
               Dismiss
             </button>
-            <button class="material-symbols-rounded ml-1 text-slate-400 hover:text-blue-400" title="Hide this notice in this browser" @click="dismissNotice(primaryNotice)">close</button>
+            <button class="material-symbols-rounded ml-1 text-slate-400 hover:text-blue-400" :disabled="!canDismiss(primaryNotice)" :title="`Hide this notice for ${scopeLabel}`" @click="dismissNotice(primaryNotice)">close</button>
           </div>
         </div>
       </div>
@@ -198,7 +229,7 @@ watch(canLoadNotices, (ready) => {
             </div>
             <div>
               <div class="text-base font-semibold text-slate-100">DUMB Updates</div>
-              <div class="text-xs leading-5 text-slate-400">Review backend-retained API and frontend update state. Dismissals apply only to this browser.</div>
+              <div class="text-xs leading-5 text-slate-400">Review backend-retained API and frontend update state. {{ preferenceHelp }}</div>
             </div>
           </div>
           <button class="material-symbols-rounded text-slate-400 hover:text-blue-400" title="Close" @click="detailsOpen = false">close</button>
@@ -225,7 +256,7 @@ watch(canLoadNotices, (ready) => {
                       {{ notice.type === 'available' ? 'Available' : notice.type === 'info' ? 'Info' : 'Applied' }}
                     </span>
                     <span v-if="notice.status === 'blocked'" class="rounded bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-200">Blocked</span>
-                    <span v-if="isDismissed(notice)" class="rounded bg-slate-500/15 px-2 py-0.5 text-[11px] font-medium text-slate-300">Hidden in this browser</span>
+                    <span v-if="isDismissed(notice)" class="rounded bg-slate-500/15 px-2 py-0.5 text-[11px] font-medium text-slate-300">Hidden for {{ scopeLabel }}</span>
                     <span v-if="releaseDistanceLabel(notice)" class="rounded bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-100">
                       {{ releaseDistanceLabel(notice) }}
                     </span>
@@ -265,7 +296,8 @@ watch(canLoadNotices, (ready) => {
                   <button
                     class="button-small border border-slate-500/25 !px-3 !py-1.5 !text-xs"
                     :class="isDismissed(notice) ? 'hover:apply' : 'hover:stop'"
-                    :title="isDismissed(notice) ? 'Show this notice banner in this browser again' : 'Hide this notice in this browser'"
+                    :disabled="!canDismiss(notice)"
+                    :title="isDismissed(notice) ? `Show this notice again for ${scopeLabel}` : `Hide this notice for ${scopeLabel}`"
                     @click="isDismissed(notice) ? restoreNotice(notice) : dismissNotice(notice)"
                   >
                     {{ isDismissed(notice) ? 'Show notice' : 'Dismiss' }}
@@ -282,7 +314,7 @@ watch(canLoadNotices, (ready) => {
               <span class="material-symbols-rounded !text-[16px]">refresh</span>
               <span>{{ loading ? 'Refreshing...' : 'Refresh' }}</span>
             </button>
-            <button class="button-small border border-slate-500/25 hover:stop !px-3 !py-1.5" title="Hide all current notices in this browser" @click="dismissAll">Dismiss all</button>
+            <button class="button-small border border-slate-500/25 hover:stop !px-3 !py-1.5" :disabled="!visibleNotices.length || visibleNotices.some(notice => !canDismiss(notice))" :title="`Hide all current notices for ${scopeLabel}`" @click="dismissAll">Dismiss all</button>
           </div>
         </div>
       </div>

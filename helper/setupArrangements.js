@@ -54,7 +54,7 @@ export function setupCoverageText(coverage = {}) {
 
 const setupReadEndpoints = new Set([
   '/api/process/capabilities', '/api/process/setup/runs/latest',
-  '/api/process/startup-status', '/api/process/setup/plan', '/api/process/setup/runs',
+  '/api/process/startup-status', '/api/process/startup-status/recheck', '/api/process/setup/plan', '/api/process/setup/runs',
 ])
 function setupRequestEndpoint(value) {
   if (typeof value !== 'string') return ''

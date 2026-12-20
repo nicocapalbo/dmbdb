@@ -7,6 +7,7 @@ import { parseAioStreamsLogs } from "~/helper/aiostreamsLogsParser.js";
 import { parseAudiobookshelfLogs } from "~/helper/audiobookshelfLogsParser.js";
 import { parseSiloLogs } from "~/helper/siloLogsParser.js";
 import { parseSabnzbdLogs } from "~/helper/sabnzbdLogsParser.js";
+import { parseCleanuparrLogs } from '~/helper/cleanuparrLogsParser.js';
 import { parseClydeLogs } from "~/helper/clydeLogsParser.js";
 import {
   parseNeutArrLogs,
@@ -73,6 +74,9 @@ export function serviceTypeLP({ logsRaw, serviceKey, processName, projectName })
   if (typeof logsRaw === 'string' && logsRaw.includes('Rclone') && logsRaw.includes('subprocess')) {
     return parseWebdavLogs(logsRaw, processName)
   }
+  if (normalizedServiceKey === 'cleanuparr' || /^cleanuparr(?: |$)/.test(normalizedProcess)) {
+    return parseCleanuparrLogs(logsRaw, processName)
+  }
   if (normalizedProcess.includes('neutarr') || normalizedServiceKey.includes('neutarr')) {
     return parseNeutArrLogs(logsRaw, processName)
   }
@@ -132,7 +136,7 @@ export function serviceTypeLP({ logsRaw, serviceKey, processName, projectName })
   if (normalizedProcess.includes('postgres') || serviceKey === SERVICE_KEY.POSTGRES || serviceKey === SERVICE_KEY.POSTGRESS) {
     return parsePostgresLogs(logsRaw, processName)
   }
-  if (['sonarr', 'radarr', 'prowlarr', 'lidarr', 'whisparr'].includes(String(serviceKey).toLowerCase())) {
+  if (['sonarr', 'radarr', 'prowlarr', 'lidarr', 'whisparr', 'chaptarr'].includes(String(serviceKey).toLowerCase())) {
     return parseArrLogs(logsRaw, processName)
   }
   if (serviceKey === SERVICE_KEY.CLI_BATTERY) return parseCliBatteryLogs(logsRaw, processName)

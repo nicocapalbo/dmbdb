@@ -1,6 +1,6 @@
 export const SETUP_CHECKLIST_VISIBILITY_STORAGE_KEY = 'dumb.setup.checklist.visibility.v1'
 
-const runId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value) ? value : null
+const runId = value => typeof value === 'string' && /^[A-Za-z0-9_.:-]{1,128}$/.test(value) ? value : null
 export const setupChecklistRunId = run => runId(run?.run_id)
 
 export const normalizeSetupChecklistVisibility = value => value && typeof value === 'object' && !Array.isArray(value) && value.schema_version === 1

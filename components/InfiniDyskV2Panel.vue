@@ -4,6 +4,7 @@ import { useInfiniDyskV2Polling } from '~/composables/useInfiniDyskV2Polling.js'
 import { useInfiniDyskV2State } from '~/composables/useInfiniDyskV2State.js'
 import BackupStorageSelector from '~/components/BackupStorageSelector.vue'
 import InfiniDyskV2Cleanup from '~/components/InfiniDyskV2Cleanup.vue'
+import InfiniDyskVersionInfo from '~/components/InfiniDyskVersionInfo.vue'
 import { backupDestinationFields, backupStorageSupported } from '~/helper/backupStorage.js'
 import {
   INFINIDYSK_V2_ACKNOWLEDGEMENTS, infinidyskV2AcknowledgementKeys, infinidyskV2AcknowledgementsReady,
@@ -54,14 +55,16 @@ let keepIntentInView = true
 const releaseIntentViewport = event => {
   if (pendingAction.value && (event.type !== 'keydown' || ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key))) keepIntentInView = false
 }
-const pendingLabels = {
-  preview: ['Requesting migration preview', 'Submitting a read-only inspection request. This does not stop your services.'],
-  prepare: ['Requesting migration preparation', 'DUMB will convert and validate once, then keep v1 and affected apps stopped until you activate the candidate or restore v1.'],
+const pendingLabels = computed(() => ({
+  preview: [freshInstallation.value ? 'Requesting installation preview' : 'Requesting migration preview', 'Submitting a read-only inspection request. This does not stop your services.'],
+  prepare: freshInstallation.value
+    ? ['Requesting installation preparation', 'DUMB will prepare and validate the new v2 setup, then keep affected apps stopped until you activate it or restore the previous setup.']
+    : ['Requesting migration preparation', 'DUMB will convert and validate once, then keep v1 and affected apps stopped until you activate the candidate or restore v1.'],
   activate: ['Requesting candidate activation', 'DUMB is confirming your decision to activate the same prepared candidate. It will check the runtime and mount before resuming affected apps.'],
   retryStage: ['Requesting this step again', 'DUMB will retry the paused step using the retained completed work. It will not automatically repeat this request if the connection is interrupted.'],
   rehearse: ['Requesting test migration', 'Waiting for DUMB to confirm the test. Affected services may stop while it runs and v1 is restored.'],
-  start: ['Requesting migration', 'Waiting for DUMB to confirm the upgrade. Affected services may stop until validation finishes.'],
-}
+  start: [freshInstallation.value ? 'Requesting installation' : 'Requesting migration', 'Waiting for DUMB to confirm the operation. Affected services may stop until validation finishes.'],
+}))
 const refreshPending = ref(false)
 const refreshFeedback = ref('')
 const legacyPreviewPending = ref(false)
@@ -76,6 +79,8 @@ const now = ref(Date.now())
 let clockTimer = null
 const status = computed(() => state.value.major)
 const job = computed(() => state.value.majorJob)
+const workflowMode = computed(() => job.value?.mode === 'prepare' && ['fresh', 'migrate'].includes(job.value?.prepare_mode) ? job.value.prepare_mode : ['fresh', 'migrate'].includes(job.value?.mode) ? job.value.mode : preview.value?.mode || status.value?.mode)
+const freshInstallation = computed(() => workflowMode.value === 'fresh')
 const knownRunning = computed(() => state.value.majorStatusConfirmed && infinidyskV2JobPresentation(job.value)?.active === true)
 const eligibilityBlockers = computed(() => (status.value?.eligibility?.blockers || []).filter(blocker => !(knownRunning.value && infinidyskV2RunningBlocker(blocker))))
 const runningBlocksNewWork = computed(() => knownRunning.value && (status.value?.eligibility?.blockers || []).some(infinidyskV2RunningBlocker))
@@ -145,16 +150,16 @@ const canCancel = computed(() => infinidyskV2CancelReady({ capabilities: state.v
 const rollbackOffered = computed(() => (job.value?.can_rollback === true || job.value?.actions?.rollback === true)
   && (!activationExposed.value || (job.value?.status === 'completed' && job.value?.rollback_requires_discard_ack === true)))
 const canRollback = computed(() => infinidyskV2RollbackReady({ capabilities: state.value.capabilities, confirmed: state.value.majorStatusConfirmed, busy: state.value.busy, job: job.value, confirmation: rollbackConfirmation.value, confirmationText: rollbackText.value, acknowledgeDiscardV2Writes: acknowledgeDiscardV2Writes.value }))
-const ackLabels = {
-  backup: 'I have a separate, verified backup of v1’s database, settings, keys and library links.',
+const ackLabels = computed(() => ({
+  backup: freshInstallation.value ? 'I reviewed where recovery files will be kept and backed up any existing settings or library links.' : 'I have a separate, verified backup of v1’s database, settings, keys and library links.',
   downtime: 'I will keep imports, playback and scans stopped until testing, migration and service checks finish.',
-  beta: 'I accept this InfiniDysk 2 beta and the upgrade and recovery limits shown here.',
+  beta: 'I have reviewed the selected InfiniDysk 2 release, its feature differences from v1, and this workflow’s risks.',
   oidc_policy: 'I checked my sign-in settings, including OIDC if used, and have a working recovery login.',
   downstream: 'I checked media and Arr paths, remote mappings, symlinks and STRM origins, and paused external writers and scanners.',
   archive_recovery: 'I allow DUMB to reuse the v1 directory after the recovery archive is verified. I will keep that archive available; restoring v1 takes extra downtime and discards later v2 changes.',
   external_blob_staging: 'I allow DUMB to remove local v1 blobs after verifying the external copy and recovery archive. I will keep this storage connected until testing, migration and any recovery finish.',
   skipped_media: 'I reviewed the listed paths and reasons and accept that these exact items will be missing from my v2 library. Accepting does not retry or repair them.',
-}
+}))
 const invalidate = () => {
   preview.value = null
   confirmation.value = ''
@@ -441,8 +446,9 @@ const recoverConsumers = async action => {
 <template>
   <div v-if="open" ref="panelElement" @pointerdown.capture="releaseIntentViewport" @wheel.passive="releaseIntentViewport" @touchmove.passive="releaseIntentViewport" @keydown="releaseIntentViewport" class="fixed inset-0 z-[1100] overflow-y-auto bg-black/70 p-4" role="dialog" aria-modal="true" aria-labelledby="infinidysk-v2-title" data-testid="v2-panel">
     <div class="mx-auto max-w-4xl space-y-4 rounded-lg border border-slate-600 bg-slate-900 p-5 text-slate-100">
-      <div class="flex items-center justify-between gap-3"><h2 id="infinidysk-v2-title" class="text-xl font-semibold">InfiniDysk 2 migration</h2><button class="button-small" aria-label="Close InfiniDysk 2 migration" @click="emit('close')">Close</button></div>
-      <p>{{ preparedActivationSupported ? 'Prepare and validate the migration once, review the retained result, then activate that same InfiniDysk 2 installation. Your existing library paths are preserved.' : 'Choose where to keep the v1 recovery copy and how v2 will mount your library. Test the migration before upgrading; your existing library paths are preserved.' }}</p>
+      <div class="flex items-center justify-between gap-3"><h2 id="infinidysk-v2-title" class="text-xl font-semibold">{{ freshInstallation ? 'InfiniDysk 2 installation' : 'InfiniDysk 2 migration' }}</h2><button class="button-small" aria-label="Close InfiniDysk 2 wizard" @click="emit('close')">Close</button></div>
+      <p>{{ freshInstallation ? 'Prepare and validate a new InfiniDysk 2 installation, review the retained result, then activate that same setup.' : preparedActivationSupported ? 'Prepare and validate the migration once, review the retained result, then activate that same InfiniDysk 2 installation. Your existing library paths are preserved.' : 'Choose where to keep the v1 recovery copy and how v2 will mount your library. Test the migration before upgrading; your existing library paths are preserved.' }}</p>
+      <InfiniDyskVersionInfo :mode="workflowMode" :installed="status?.runtime_generation === '2'" />
       <p v-if="!support.migration" class="text-amber-200">Starting or changing a migration requires DUMB API 2.24.0 or newer and the explicit protocol 1 capabilities. Retained recovery information stays visible.</p>
       <p v-if="status?.runtime_generation === '2'" class="text-emerald-200">{{ job?.status === 'rolling_back' ? 'The requested rollback is restoring the previous installation. Wait for its final result before changing the database provider.' : 'InfiniDysk 2 is already selected. ' + (consumerRecovery && job?.status !== 'completed' ? 'Resolve the current service recovery before changing its database provider.' : 'Use its separate database tool for a provider conversion.') }}</p>
       <p v-if="status?.mode === 'fresh'" class="text-blue-200">Fresh installation: the backend must verify that no existing library data will be replaced.</p>
@@ -517,7 +523,7 @@ const recoverConsumers = async action => {
       </details>
       <template v-if="!preparedSession">
       <section v-if="status?.runtime_generation !== '2'" class="space-y-3 rounded border border-slate-600 p-3" data-testid="v2-migration-backup">
-        <h3 class="font-semibold">Migration backup location</h3>
+        <h3 class="font-semibold">{{ freshInstallation ? 'Recovery file location' : 'Migration backup location' }}</h3>
         <p class="text-sm">{{ status?.mode === 'fresh' ? 'Choose where to keep this installation’s recovery files. The active v2 database stays local.' : 'DUMB saves a v1 recovery copy here before preparation. If migration fails or you choose to restore v1, this copy is used for recovery.' }}</p>
         <BackupStorageSelector v-if="backupStorageAllowed" v-model="backupDestination" :capabilities="state.capabilities" kind="infinidysk_v2_archive" label="Migration backup location" legacy-label="Use the local migration recovery folder (default)" :compact-management="true" :disabled="!canChoose" @catalog-changed="storageCatalogChanged" />
         <p v-else class="text-sm text-slate-300">This backend uses its existing local recovery folder. A newer backend can also use registered mounted backup storage.</p>
@@ -541,7 +547,7 @@ const recoverConsumers = async action => {
         <p class="text-slate-300">This applies to the whole pending queue; DUMB does not delete the live v1 queue. Leave it unchecked to require an empty queue.</p>
       </fieldset>
       <fieldset :disabled="!canChoose" class="space-y-2 rounded border border-slate-600 p-3">
-        <legend class="px-1 font-semibold">Mount after migration</legend>
+        <legend class="px-1 font-semibold">{{ freshInstallation ? 'Library mount' : 'Mount after migration' }}</legend>
         <label class="block"><input v-model="mountBackend" type="radio" value="rclone" :disabled="!mountChoices.includes('rclone')"> Keep rclone over WebDAV (default)</label>
         <label class="block"><input v-model="mountBackend" type="radio" value="fuse" :disabled="!mountChoices.includes('fuse')"> Use InfiniDysk native FUSE</label>
         <p class="text-sm text-slate-300">Existing library path: <span class="break-all">{{ text(status?.current?.mount_path) || 'Backend preview required' }}</span></p>
@@ -549,7 +555,7 @@ const recoverConsumers = async action => {
       </fieldset>
       <details class="rounded border border-slate-600 p-3 text-sm text-slate-300"><summary class="cursor-pointer font-semibold">What stays the same</summary><p class="mt-2">Existing library paths, symlinks and STRM files are preserved. Signed stream links still need the original identity keys and reachable URLs. Check external apps and playback before resuming their imports and scans.</p><p class="mt-2">Migration first creates the InfiniDysk 2 SQLite database locally. A later switch to PostgreSQL uses the separate database tool.</p></details>
       <button class="button-small border border-blue-500 disabled:opacity-40" :disabled="!canPreview" data-testid="v2-preview" @click="makePreview">Preview {{ status?.mode === 'fresh' ? 'fresh installation' : 'migration' }}</button>
-      <InfiniDyskV2Review :preview="preview" :prepared="preparedActivationSupported" />
+      <InfiniDyskV2Review :preview="preview" :prepared="preparedActivationSupported" :mode="workflowMode" />
       <InfiniDyskV2Cleanup v-if="status?.runtime_generation === '2' && !(consumerRecovery && job?.status !== 'completed')" />
       <div v-if="preview" class="space-y-3">
         <p v-if="!fresh" class="text-amber-200">{{ preview.ready === false ? 'Resolve the blockers above, then generate a new preview.' : 'This preview has expired. Generate and review a fresh preview.' }}</p>
@@ -561,7 +567,7 @@ const recoverConsumers = async action => {
           <button v-else-if="preview.rehearsal_required" class="button-small border border-blue-500 disabled:opacity-40" :disabled="!canRehearse" data-testid="v2-rehearse" @click="run('rehearse')">Test migration</button>
           <button v-if="!preparedActivationSupported" class="button-small border border-amber-500 disabled:opacity-40" :disabled="!canStart" data-testid="v2-start" @click="run('start')">{{ status?.mode === 'fresh' ? 'Install InfiniDysk 2' : 'Start migration' }}</button>
         </div>
-        <p v-if="preparedActivationSupported" class="rounded border border-amber-600 p-3 text-sm text-amber-200" data-testid="v2-prepare-downtime">Preparation can take hours for a large library. Affected services stop for conversion and stay stopped while you review the prepared result. Activation is a separate explicit choice; it reuses the same converted data. Restore v1 if you decide not to continue.</p>
+        <p v-if="preparedActivationSupported" class="rounded border border-amber-600 p-3 text-sm text-amber-200" data-testid="v2-prepare-downtime">{{ freshInstallation ? 'Affected apps remain stopped while DUMB prepares the new installation and you review it. Activation is a separate explicit choice. Restore the previous setup if you decide not to continue.' : 'Preparation can take hours for a large library. Affected services stop for conversion and stay stopped while you review the prepared result. Activation is a separate explicit choice; it reuses the same converted data. Restore v1 if you decide not to continue.' }}</p>
         <p v-else-if="preview.rehearsal_required" class="text-xs text-slate-400">A successful test migration is required for this exact preview. Changing a choice or letting the preview expire requires another review and test.</p>
       </div>
       </template>

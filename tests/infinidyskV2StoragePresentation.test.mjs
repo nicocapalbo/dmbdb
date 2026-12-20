@@ -119,3 +119,35 @@ test('plain summaries and retained progress labels do not change backend state o
   assert.equal(infinidyskV2JobLabel('preparing_native_database'), 'Preparing the converter')
   assert.equal(infinidyskV2JobLabel('future_unknown_stage'), 'future unknown stage')
 })
+
+
+test('fresh reviews retain backup and unknown warnings without inventing a v1 import or recovery dependency', () => {
+  const preview = { mode: 'fresh', required_acknowledgements: ['backup'], warnings: ['The native beta import can read NNTP and requires a real contained rehearsal.', 'Unknown provider restriction remains visible.'] }
+  for (const prepared of [false, true]) {
+    const result = infinidyskV2ReviewNotes(preview, { prepared })
+    assert.match(result.notes[0].message, /does not import a v1 database/)
+    assert.match(result.important[0].message, /previous setup/)
+    assert.doesNotMatch(result.important[0].message, /Restoring v1/)
+    assert.deepEqual(result.additional, ['Unknown provider restriction remains visible.'])
+  }
+  const legacy = infinidyskV2ReviewNotes({ ...preview, mode: 'migrate' }, { prepared: true })
+  assert.match(legacy.notes[0].message, /real importer/)
+  assert.match(legacy.important[0].message, /Restoring v1/)
+})
+
+
+test('current backend notices distinguish the pinned migration importer from a direct fresh release', () => {
+  const migration = infinidyskV2ReviewNotes({ mode: 'migrate', warnings: ['The v1 migration importer uses v2.0.0-beta.6, can read NNTP, and requires a real contained rehearsal.'] }, { prepared: true })
+  assert.match(migration.notes[0].message, /pinned v2\.0\.0-beta\.6 importer/)
+  assert.deepEqual(migration.additional, [])
+  const fresh = infinidyskV2ReviewNotes({ mode: 'fresh', required_acknowledgements: ['backup'], warnings: [
+    "Fresh setup installs the selected official InfiniDysk 2 release directly; it does not install v1 or use the v1 migration importer. Review the selected release's features and stability.",
+    'Keep independent backups. A fresh v2 installation does not create v1 data to roll back to.',
+    'Fresh setup can temporarily stop affected managed services during guarded installation and mount changes.',
+  ] }, { prepared: true })
+  assert.equal(fresh.notes.length, 1)
+  assert.match(fresh.notes[0].message, /selected official v2 release directly/)
+  assert.equal(fresh.important.length, 2)
+  assert.doesNotMatch(JSON.stringify(fresh), /beta\.6|restore v1|Restoring v1/)
+  assert.deepEqual(fresh.additional, [])
+})

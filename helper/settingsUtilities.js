@@ -4,7 +4,7 @@ import { isNzbDavRcloneConfig } from './rcloneOptimizer.js'
 
 export const SETTINGS_UTILITY_IDS = Object.freeze([
   'library-protection', 'symlinks', 'database-health', 'database-migration',
-  'infinidysk-v2-migration', 'infinidysk-v2-postgres', 'rclone-optimizer',
+  'infinidysk-v2-migration', 'infinidysk-v2-postgres', 'cleanuparr-migration', 'rclone-optimizer',
   'seerr-sync', 'plex-status',
 ])
 const utilityIds = new Set(SETTINGS_UTILITY_IDS)
@@ -20,6 +20,7 @@ const definitions = Object.freeze({
   symlinks: ['Symlinks', 'Repair links, compare or restore snapshots, and manage backup schedules.'],
   'database-health': ['Database Health', 'Inspect and configure database monitoring.'],
   'database-migration': ['Database Migration', 'Review the existing guarded database migration and recovery tools.'],
+  'cleanuparr-migration': ['Migration to Cleanuparr', 'Open the optional replacement wizard or its saved progress and recovery.'],
   'infinidysk-v2-migration': ['InfiniDysk 2 migration', 'Review installation, major upgrade and retained recovery.'],
   'infinidysk-v2-postgres': ['InfiniDysk 2 database conversion', 'Review native database conversion and retained recovery.'],
   'rclone-optimizer': ['Rclone Optimizer', 'Open the optimizer for a qualified rclone provider.'],
@@ -151,6 +152,7 @@ export const buildSettingsUtilityCatalog = ({
       && infinidyskRcloneOptimizerAllowed(capabilities, evidence.providerStatus, evidence.providerConfirmed === true)) {
       ids.push('rclone-optimizer')
     }
+    if (key === 'neutarr' && capabilityEnabled(capabilities, 'neutarr_cleanuparr_migration')) ids.push('cleanuparr-migration')
     if (key === 'seerr' && capabilityEnabled(capabilities, 'seerr_sync')) ids.push('seerr-sync')
     if (key === 'plex' && capabilityEnabled(capabilities, 'plex_status_metric')) ids.push('plex-status')
     if (!ids.length) return []

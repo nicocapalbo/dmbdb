@@ -4,6 +4,7 @@ const names = new Map([
   ['infinidysk', 'Downloads and makes your media available'], ['decypharr', 'Downloads and makes your media available'],
   ['altmount', 'Makes your Usenet media available'], ['sonarr', 'Finds and organizes TV shows'],
   ['radarr', 'Finds and organizes movies'], ['lidarr', 'Finds and organizes music'], ['readarr', 'Finds and organizes books'],
+  ['chaptarr', 'Finds and organizes audiobooks and ebooks for your chosen library'],
   ['whisparr', 'Finds and organizes your selected library'], ['bazarr', 'Finds subtitles for your movies and shows'],
   ['prowlarr', 'Shares your search sources with your library apps'], ['plex', 'Lets you browse and play your library'],
   ['jellyfin', 'Lets you browse and play your library'], ['emby', 'Lets you browse and play your library'],
@@ -13,7 +14,7 @@ const names = new Map([
   ['tautulli', 'Shows activity and playback history'], ['maintainerr', 'Helps manage what stays in your library'],
   ['sabnzbd', 'Downloads and unpacks local Usenet files; configure its connections manually'],
 ])
-const flow = ['infinidysk', 'decypharr', 'altmount', 'prowlarr', 'sonarr', 'radarr', 'lidarr', 'readarr', 'whisparr', 'bazarr', 'plex', 'jellyfin', 'emby', 'silo', 'audiobookshelf', 'kavita', 'seerr']
+const flow = ['infinidysk', 'decypharr', 'altmount', 'prowlarr', 'sonarr', 'radarr', 'lidarr', 'readarr', 'chaptarr', 'whisparr', 'bazarr', 'plex', 'jellyfin', 'emby', 'silo', 'audiobookshelf', 'kavita', 'seerr']
 export const setupReviewServiceName = service => service?.name || service?.label || service?.service_key || service?.key || service?.id || 'App'
 export const setupReviewServicePurpose = service => names.get(service?.service_key || String(service?.id || service?.key || '').split('.')[0]) || 'Adds the feature you selected'
 export function setupReviewServiceGroups(services = []) {

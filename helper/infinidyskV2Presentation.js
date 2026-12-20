@@ -4,6 +4,10 @@ import { infinidyskV2ActivationExposed, infinidyskV2ConsumerRecovery, infinidysk
 const knownNotes = new Map([
   ['The retained rclone owner will use --links and --dir-cache-time=20s because generation 2 does not send the old directory-refresh notifications.', { key: 'rclone', message: 'DUMB updates rclone’s link support and directory refresh settings for InfiniDysk 2.' }],
   ['The native beta import can read NNTP and requires a real contained rehearsal.', { key: 'native_test', message: 'The test migration runs the real importer and may contact your Usenet providers.' }],
+  ['The v1 migration importer uses v2.0.0-beta.6, can read NNTP, and requires a real contained rehearsal.', { key: 'native_test', importer_version: 'v2.0.0-beta.6', message: 'The v1 migration uses the pinned v2.0.0-beta.6 importer, which may contact your Usenet providers.' }],
+  ["Fresh setup installs the selected official InfiniDysk 2 release directly; it does not install v1 or use the v1 migration importer. Review the selected release's features and stability.", { key: 'fresh_runtime', message: 'Fresh setup uses the selected official v2 release directly, without installing v1 or using its importer. Review that release’s feature coverage and stability.' }],
+  ['Keep independent backups. A fresh v2 installation does not create v1 data to roll back to.', { key: 'rollback', important: true, message: 'Keep an independent backup. Fresh setup does not create v1 data to roll back to.' }],
+  ['Fresh setup can temporarily stop affected managed services during guarded installation and mount changes.', { key: 'downtime', important: true, message: 'Affected managed apps may stop while DUMB prepares the new installation and its mount.' }],
   ['Keep independent backups. Rollback returns to retained v1 data and never merges later v2 writes.', { key: 'rollback', important: true, message: 'Keep an independent backup. Restoring v1 returns it to the saved state and discards later v2 changes.' }],
   ['Timezone, existing library paths and outputs are preserved; OIDC must be explicitly verified.', { key: 'paths', message: 'Your timezone, library paths and import outputs are preserved. Check your sign-in or OIDC setup before continuing.' }],
   ['Rehearsal can temporarily stop all affected managed consumers and the v1 source.', { key: 'downtime', important: true, message: 'The test migration temporarily stops v1 and the managed apps that depend on it, then restores v1.' }],
@@ -13,7 +17,8 @@ const compatibilityNote = 'The retained backend compatibility listener requires 
 
 // Only exact, established backend notices are rewritten. A new or altered
 // backend message always remains visible rather than being filtered by regex.
-export const infinidyskV2ReviewNotes = (preview, { prepared = false } = {}) => {
+export const infinidyskV2ReviewNotes = (preview, { prepared = false, mode = '' } = {}) => {
+  const fresh = (mode || preview?.mode) === 'fresh'
   const notes = [], additional = [], seen = new Set()
   for (const item of Array.isArray(preview?.warnings) ? preview.warnings : []) {
     const raw = typeof item === 'string' ? item : item?.message || item?.label || item?.code
@@ -29,10 +34,17 @@ export const infinidyskV2ReviewNotes = (preview, { prepared = false } = {}) => {
   }
   if (preview?.rehearsal_required === true && !seen.has('downtime')) notes.push({ key: 'downtime', important: true, message: 'The test migration temporarily stops v1 and affected apps, then restores v1 before finishing.' })
   if (Array.isArray(preview?.required_acknowledgements) && preview.required_acknowledgements.includes('backup') && !seen.has('rollback')) notes.push({ key: 'rollback', important: true, message: 'Keep an independent backup. Restoring v1 returns it to the saved state and discards later v2 changes.' })
+  if (fresh) {
+    for (const note of notes) {
+      if (note.key === 'rollback') note.message = 'Keep an independent backup of existing settings and library links. Recovery restores the previous setup; it does not require a v1 installation.'
+      if (note.key === 'downtime') note.message = 'Affected apps may stop while the new v2 installation is prepared and checked.'
+      if (note.key === 'native_test') note.message = 'Fresh preparation validates the new v2 runtime; it does not import a v1 database.'
+    }
+  }
   if (prepared) {
     for (const note of notes) {
-      if (note.key === 'downtime') note.message = 'Preparation stops v1 and affected apps. They stay stopped while you review; activate the prepared candidate or restore v1 to end the session.'
-      if (note.key === 'native_test') note.message = 'Preparation runs the real importer and may contact your Usenet providers.'
+      if (note.key === 'downtime') note.message = fresh ? 'Affected apps stay stopped while you review; activate the prepared installation or restore the previous setup to end the session.' : 'Preparation stops v1 and affected apps. They stay stopped while you review; activate the prepared candidate or restore v1 to end the session.'
+      if (note.key === 'native_test' && !fresh) note.message = note.importer_version ? 'Preparation runs the pinned v2.0.0-beta.6 importer and may contact your Usenet providers.' : 'Preparation runs the real importer and may contact your Usenet providers.'
     }
   }
   return { notes: notes.filter(note => !note.important), important: notes.filter(note => note.important), additional }

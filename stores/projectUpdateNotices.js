@@ -14,6 +14,7 @@ export const useProjectUpdateNoticesStore = defineStore('projectUpdateNotices', 
     loading: false,
     error: '',
     detailsOpen: false,
+    contextGeneration: 0,
   }),
 
   getters: {
@@ -25,10 +26,12 @@ export const useProjectUpdateNoticesStore = defineStore('projectUpdateNotices', 
     async loadNotices() {
       if (this.loading) return
       this.loading = true
+      const generation = this.contextGeneration
       this.error = ''
       try {
         const { processService } = useService()
         const payload = await processService.getUpdateNotices('project')
+        if (generation !== this.contextGeneration) return
         const available = Array.isArray(payload?.available)
           ? payload.available.map((notice) => normalizeNotice(notice, 'available'))
           : []
@@ -40,10 +43,11 @@ export const useProjectUpdateNoticesStore = defineStore('projectUpdateNotices', 
           : []
         this.notices = [...available, ...info, ...applied]
       } catch (error) {
+        if (generation !== this.contextGeneration) return
         this.error = 'Could not load update notices.'
         console.warn('Failed to load update notices:', error)
       } finally {
-        this.loading = false
+        if (generation === this.contextGeneration) this.loading = false
       }
     },
 
@@ -56,6 +60,8 @@ export const useProjectUpdateNoticesStore = defineStore('projectUpdateNotices', 
     },
 
     clear() {
+      this.contextGeneration++
+      this.loading = false
       this.notices = []
       this.error = ''
       this.detailsOpen = false

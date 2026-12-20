@@ -15,6 +15,7 @@ import {
   shouldRouteAioStreamsNavigation,
   shouldRouteNzbDavPlaybackNavigation,
   shouldPreferDumbApiRoute,
+  isDumbCleanuparrApiPath,
   shouldPreserveExternalServiceRedirect,
   shouldRouteEmbeddedServiceApi,
 } from '../server/utils/embeddedServiceRoutes.js'
@@ -232,4 +233,22 @@ test('preserves TPA admin SSO redirects to the external identity provider', () =
     serviceType: null,
     requestPathname: '/service/ui/traefik_proxy_admin/api/auth/admin/login',
   }), true)
+})
+
+
+test('Cleanuparr dashboard ownership is bounded to its control namespaces', () => {
+  for (const pathname of [
+    '/api/process/cleanuparr-transition/options', '/api/process/cleanuparr-transition/prepare',
+    '/api/process/cleanuparr-transition/status?prepared_id=retained',
+    '/api/process/cleanuparr-native-credentials?instance=media',
+    '/api/preferences/cleanuparr-migration', '/api/preferences/cleanuparr-migration/',
+    '/api/preferences/cleanuparr-native-signin', '/api/preferences/cleanuparr-native-signin?visibility=card',
+  ]) assert.equal(isDumbCleanuparrApiPath(pathname), true, pathname)
+  for (const pathname of [
+    '/api/auth/status', '/api/config', '/api/process/cleanuparr-transition-other/status',
+    '/api/process/cleanuparr-native-credentials-other', '/api/preferences/cleanuparr-migration-other',
+    '/api/preferences/cleanuparr-native-signin-other',
+    '/ui/cleanuparr/api/process/cleanuparr-transition/status', '/ui/neutarr/api/auth/status',
+    '', null, {},
+  ]) assert.equal(isDumbCleanuparrApiPath(pathname), false, String(pathname))
 })

@@ -1,6 +1,7 @@
 <script setup>
 import axios from 'axios'
 import createNotificationService from '~/services/notifications.js'
+import InAppNoticePreferences from '~/components/InAppNoticePreferences.vue'
 
 const notificationService = createNotificationService()
 const supported = ref(false)
@@ -474,6 +475,8 @@ onMounted(load)
 </script>
 
 <template>
+  <InAppNoticePreferences />
+
   <div v-if="supportState === 'checking'" class="text-sm text-slate-400" role="status" aria-live="polite">
     Checking notification support…
   </div>

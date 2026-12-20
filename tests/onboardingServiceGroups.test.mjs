@@ -10,7 +10,7 @@ const currentCoreKeys = [
 const currentOptionalKeys = [
   'zilean', 'pgadmin', 'postgres', 'riven_frontend', 'tautulli', 'bazarr',
   'pulsarr', 'maintainerr', 'aiostreams', 'audiobookshelf', 'mediastorm',
-  'kavita', 'traefik_proxy_admin', 'authelia', 'cloudflared', 'sabnzbd',
+  'kavita', 'traefik_proxy_admin', 'authelia', 'cloudflared', 'sabnzbd', 'chaptarr',
 ]
 
 test('every current onboarding catalog entry has a functional category, including the legacy mount alias', () => {

@@ -1,6 +1,10 @@
 <script setup>
 import { openServiceUtility } from '~/helper/serviceUtilityNavigation.js'
+import { isLocalServiceUiHost, serviceUiDefaultEmbedSrc, serviceUiDirectUrl } from '~/helper/serviceUiLaunch.js'
 import SetupStatusPanel from '~/components/SetupStatusPanel.vue'
+import CleanuparrTransitionPanel from '~/components/CleanuparrTransitionPanel.vue'
+import CleanuparrNativeCredentials from '~/components/CleanuparrNativeCredentials.vue'
+import { cleanuparrTransitionSupported } from '~/helper/cleanuparr.js'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import JsonEditorVue from 'json-editor-vue'
 import 'vanilla-jsoneditor/themes/jse-theme-dark.css'
@@ -163,6 +167,8 @@ const updateError = ref('')
 // panel or navigating between service pages must not orphan progress and results.
 const serviceUpdateOperations = useState('serviceUpdateOperations', () => ({}))
 const backendCapabilities = ref(null)
+const cleanuparrTransitionPanel = ref(null)
+const cleanuparrNativeCredentials = ref(null)
 const runtimeApiLogLevelSupported = ref(false)
 const runtimeApiLogLevel = ref(null)
 const runtimeApiLogLevelLoading = ref(false)
@@ -459,6 +465,7 @@ const serviceDocsUrlByKey = {
   whisparr: 'https://dumbarr.com/services/core/whisparr/',
   seerr: 'https://dumbarr.com/services/core/seerr/',
   neutarr: 'https://dumbarr.com/services/core/neutarr/',
+  cleanuparr: 'https://dumbarr.com/dev/services/core/cleanuparr/',
   profilarr: 'https://dumbarr.com/services/core/profilarr/',
   zilean: 'https://dumbarr.com/services/optional/zilean/',
   pgadmin: 'https://dumbarr.com/services/optional/pgadmin/',
@@ -472,6 +479,7 @@ const serviceDocsUrlByKey = {
   aiostreams: 'https://dumbarr.com/services/optional/aiostreams/',
   audiobookshelf: 'https://dumbarr.com/services/optional/audiobookshelf/',
   kavita: 'https://dumbarr.com/services/optional/kavita/',
+  chaptarr: 'https://dumbarr.com/dev/services/optional/chaptarr/',
   traefikproxyadmin: 'https://dumbarr.com/services/optional/traefik-proxy-admin/',
   authelia: 'https://dumbarr.com/services/optional/authelia/',
   cloudflared: 'https://dumbarr.com/services/optional/cloudflared/',
@@ -1768,113 +1776,34 @@ const uiPathOptions = computed(() => {
 
 const uiEmbedSrc = computed(() => {
   const match = uiServiceMatch.value
-  if (!match?.name) return null
-  const name = encodeURIComponent(match.name)
-  const normalizedName = normalizeName(match.name)
-  // Authelia deliberately sends frame-ancestors 'none' and X-Frame-Options:
-  // DENY. Keep the service tab as a secure public-portal launcher instead of
-  // weakening or pretending to bypass the identity provider's frame policy.
-  if (normalizedName === 'authelia') return null
+  const defaultSrc = serviceUiDefaultEmbedSrc(match)
+  if (!defaultSrc) return null
   // Kavita derives API and SignalR hub URLs from the document <base>.
   // Keep the embedded document under its configured /kavita/ prefix.
-  if (normalizedName === 'kavita') {
+  if (normalizeName(match.name) === 'kavita') {
     return `/ui/${encodeURIComponent(normalizeUiServiceCookieValue(match.name))}/kavita/`
-  }
-  if (['infinidysk', 'nzbdav'].includes(normalizedName)) {
-    return `/ui/${encodeURIComponent(normalizeUiServiceCookieValue(match.name))}/`
-  }
-  if (match.name === 'plex') {
-    return `/ui/${name}/web/index.html#!/`
   }
   if (uiPathOptions.value.length) {
     const selection = uiPathSelection.value || '/'
-    if (selection === '/') return `/ui/${name}/`
-    return `/ui/${name}${selection}`
+    if (selection !== '/') return `/ui/${encodeURIComponent(match.name)}${selection}`
   }
-  const suffix = match?.path ? '/' : ''
-  return `/ui/${name}${suffix}`
+  return defaultSrc
 })
 
 const isLocalAccessHost = computed(() => {
   if (!import.meta.client) return false
-  const hostname = window.location.hostname
-  if (!hostname) return false
-  if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1') return true
-  if (hostname.endsWith('.local')) return true
-  const ipv4Match = hostname.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)
-  if (ipv4Match) {
-    const parts = ipv4Match.slice(1).map(Number)
-    if (parts.some((part) => Number.isNaN(part) || part < 0 || part > 255)) return false
-    const [a, b] = parts
-    if (a === 10 || a === 127) return true
-    if (a === 192 && b === 168) return true
-    if (a === 172 && b >= 16 && b <= 31) return true
-    return false
-  }
-  if (hostname.includes(':')) {
-    const normalized = hostname.toLowerCase()
-    if (normalized === '::1') return true
-    if (normalized.startsWith('fe80:') || normalized.startsWith('fc') || normalized.startsWith('fd')) return true
-  }
-  return false
+  return isLocalServiceUiHost(window.location.hostname)
 })
-
-const toPortNumber = (value) => {
-  if (value == null || value === '') return null
-  const parsed = Number(value)
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : null
-}
-
-const pickFirstPort = (candidates) => {
-  for (const candidate of candidates) {
-    const port = toPortNumber(candidate)
-    if (port != null) return port
-  }
-  return null
-}
 
 const uiDirectUrl = computed(() => {
   if (!import.meta.client) return null
-  const match = uiServiceMatch.value
-  if (!match) return null
-  const host = window.location.hostname
-  const port = pickFirstPort([
-    match?.port,
-    match?.ui_port,
-    match?.web_port,
-    match?.http_port,
-    match?.https_port,
-    match?.external_port,
-    match?.local_port,
-    Array.isArray(match?.ports) ? match.ports[0] : null,
-    service.value?.port,
-    service.value?.ui_port,
-    service.value?.web_port,
-    Array.isArray(service.value?.ports) ? service.value.ports[0] : null,
-    Array.isArray(service.value?.ports_config) ? service.value.ports_config[0] : null,
-  ])
-  if (!host || !port) return null
-  const protocol = match?.protocol
-    || match?.scheme
-    || (window.location.protocol === 'https:' ? 'https' : 'http')
-  const base = `${protocol}://${host}${port ? `:${port}` : ''}`
-  if (isInfiniDyskV2.value) return base
-  const normalizedName = normalizeName(match?.name || match?.process_name || '')
-  if (normalizedName.includes('dumbapi')) {
-    return `${base.replace(/\/+$/, '')}/scalar`
-  }
-  const name = encodeURIComponent(match?.name || '')
-  const proxyPrefix = name ? `/ui/${name}` : null
-  if (proxyPrefix && uiEmbedSrc.value?.startsWith(proxyPrefix)) {
-    const suffix = uiEmbedSrc.value.slice(proxyPrefix.length) || '/'
-    return `${base.replace(/\/+$/, '')}${suffix}`
-  }
-  const rawPath = match?.path || match?.ui_path || match?.base_path || ''
-  if (rawPath) {
-    const normalizedPath = rawPath.startsWith('/') ? rawPath : `/${rawPath}`
-    return `${base.replace(/\/+$/, '')}${normalizedPath}`
-  }
-  return base
+  return serviceUiDirectUrl({
+    match: uiServiceMatch.value,
+    service: service.value,
+    location: window.location,
+    embedSrc: uiEmbedSrc.value,
+    nativeV2: isInfiniDyskV2.value,
+  })
 })
 
 const safePublicHttpsUrl = (value) => {
@@ -5780,6 +5709,23 @@ const serviceToolGroups = computed(() => [
     label: 'Data',
     items: [
       {
+        id: 'cleanuparr-native-signin',
+        icon: 'key',
+        label: 'Native Cleanuparr sign-in',
+        description: 'Open the original bootstrap sign-in helper without revealing credentials or resetting the account.',
+        visible: currentServiceConfigKey.value === 'cleanuparr' && backendCapabilities.value?.cleanuparr_native_credentials === true,
+        onSelect: () => { void nextTick(() => cleanuparrNativeCredentials.value?.open()) },
+      },
+      {
+        id: 'cleanuparr-migration',
+        icon: 'swap_horiz',
+        label: 'Migration to Cleanuparr',
+        description: 'Review the optional replacement or open its saved migration and recovery controls.',
+        visible: currentServiceConfigKey.value === 'neutarr' && cleanuparrTransitionSupported(backendCapabilities.value),
+        status: cleanuparrTransitionPanel.value?.status || '',
+        onSelect: () => { void nextTick(() => cleanuparrTransitionPanel.value?.open()) },
+      },
+      {
         id: 'database-migration',
         icon: 'database',
         label: 'Database Migration',
@@ -5913,6 +5859,7 @@ watch(
     serviceToolGroups.value, showRcloneOptimizer.value],
   ([utility, processName, currentName, isLoading]) => {
     if (isLoading || !processName || processName !== currentName) return
+    if (utility === 'cleanuparr-migration' && !backendCapabilities.value) return
     const key = `${processName}:${typeof utility === 'string' ? utility : ''}`
     if (key === openedUtilityQuery) return
     const groups = [...serviceToolGroups.value, { items: [{ id: 'rclone-optimizer', visible: showRcloneOptimizer.value, onSelect: openRcloneOptimizer }] }]
@@ -5929,7 +5876,7 @@ watch(
 )
 
 const serviceToolsNeedAttention = computed(() => (
-  updateOperationBusy.value || hasActivePostgresMigration.value || Boolean(postgresMigrationRecovery.value)
+  cleanuparrTransitionPanel.value?.needsAttention || updateOperationBusy.value || hasActivePostgresMigration.value || Boolean(postgresMigrationRecovery.value)
   || (isNzbDavService.value && (infinidyskV2NeedsAttention(infinidyskV2State.value.majorJob) || infinidyskV2NoticeVisible(infinidyskV2State.value.postgresJob)))
 ))
 
@@ -6440,6 +6387,7 @@ onMounted(async () => {
 
     <div v-else class="h-full flex flex-col">
       <SetupStatusPanel :service-key="currentServiceConfigKey" :process-name="currentServiceName" />
+      <CleanuparrNativeCredentials ref="cleanuparrNativeCredentials" v-if="currentServiceConfigKey === 'cleanuparr' && backendCapabilities?.cleanuparr_native_credentials === true" :key="currentServiceName" :instance-name="service?.instance_name || service?.config?.instance_name || ''" :notice-subject="service?.native_signin_notice_subject || ''" :capabilities="backendCapabilities" />
       <p v-if="utilityNavigationNotice" role="status" class="mx-4 my-2 rounded border border-amber-500/40 p-3 text-sm" data-testid="service-utility-notice">{{ utilityNavigationNotice }}</p>
       <ArrPostgresMigrationPanel
         :open="arrPostgresMigrationPanelOpen"
@@ -6654,6 +6602,8 @@ onMounted(async () => {
           :current-tab="selectedTab"
         />
       </div>
+
+      <CleanuparrTransitionPanel ref="cleanuparrTransitionPanel" v-if="currentServiceConfigKey === 'neutarr' && cleanuparrTransitionSupported(backendCapabilities)" :key="currentServiceName" :source-instance="service?.instance_name || service?.config?.instance_name || ''" :process-name="currentServiceName" :capabilities="backendCapabilities" />
 
       <div
         v-if="isMediaStormService && mediaStormInitialAdminPasswordSupported && (mediaStormInitialAdminPasswordAvailable || mediaStormInitialAdminPasswordError)"

@@ -6,11 +6,11 @@ import InfiniDyskV2StorageWork from '~/components/InfiniDyskV2StorageWork.vue'
 import { infinidyskV2SourceQueue } from '~/helper/infinidyskV2Queue.js'
 import { formatInfiniDyskV2Bytes as bytes, infinidyskV2Capacity, infinidyskV2InventoryRows, infinidyskCompatibilityAuthRequired, safeInfiniDyskV2Text as text } from '~/helper/infinidyskV2.js'
 import { infinidyskV2ReviewNotes, infinidyskV2SummaryLabel, infinidyskV2SummaryValue, infinidyskV2CheckText as checkText } from '~/helper/infinidyskV2Presentation.js'
-const props = defineProps({ preview: { type: Object, default: null }, prepared: { type: Boolean, default: false } })
+const props = defineProps({ preview: { type: Object, default: null }, prepared: { type: Boolean, default: false }, mode: { type: String, default: '' } })
 const sourceQueue = computed(() => infinidyskV2SourceQueue(props.preview?.source_queue))
 const inventory = computed(() => infinidyskV2InventoryRows(props.preview?.inventory))
 const capacity = computed(() => infinidyskV2Capacity(props.preview?.capacity))
-const notices = computed(() => infinidyskV2ReviewNotes(props.preview, { prepared: props.prepared }))
+const notices = computed(() => infinidyskV2ReviewNotes(props.preview, { prepared: props.prepared, mode: props.mode }))
 const capacityStatus = { sufficient: 'Enough estimated space', insufficient: 'Insufficient space', unavailable: 'Unavailable' }
 const summaryFields = ['runtime_generation', 'mount_backend', 'mount_path', 'database_provider', 'provider', 'import_strategy']
 const technicalFields = ['host', 'port', 'database', 'user', 'runtime_dir', 'data_dir']
@@ -19,10 +19,10 @@ const hasTechnicalFields = side => technicalFields.some(field => props.preview?.
 
 <template>
   <div v-if="preview" class="space-y-3" data-testid="v2-review">
-    <h3 class="font-semibold">Review the migration</h3>
+    <h3 class="font-semibold">{{ mode === 'fresh' ? 'Review the installation' : 'Review the migration' }}</h3>
     <div class="grid gap-3 md:grid-cols-2">
       <div v-for="side in ['current', 'target']" :key="side" class="rounded border border-slate-600 p-3">
-        <p class="mb-2 font-semibold">{{ side === 'current' ? 'Current installation' : 'After migration' }}</p>
+        <p class="mb-2 font-semibold">{{ side === 'current' ? 'Current installation' : mode === 'fresh' ? 'After installation' : 'After migration' }}</p>
         <dl v-for="field in summaryFields" :key="field" class="text-sm">
           <template v-if="preview[side]?.[field] != null">
             <dt class="v2-muted">{{ infinidyskV2SummaryLabel(field) }}</dt>

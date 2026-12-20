@@ -2,13 +2,13 @@
 import { computed, onMounted, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { useSetupArrangementsStore } from '~/stores/setupArrangements.js'
 import { useSetupChecklistVisibilityStore } from '~/stores/setupChecklistVisibility.js'
-import { setupChecklistDismissed, setupChecklistRunId } from '~/helper/setupChecklistVisibility.js'
+import { setupChecklistRunId } from '~/helper/setupChecklistVisibility.js'
 import { initialInstallationBackupActivity } from '~/helper/installationBackupActivity.js'
 import SetupChecklist from '~/components/SetupChecklist.vue'
 import SetupActionForm from '~/components/SetupActionForm.vue'
 import { setupActionDraftValues } from '~/helper/setupActionConsent.js'
 import SetupWalkthrough from '~/components/SetupWalkthrough.vue'
-import { readSetupWalkthroughPreference, writeSetupWalkthroughPreference, setupWalkthroughActions, setupDraftAfterApply, setupRunVerificationLabel } from '~/helper/setupWalkthrough.js'
+import { setupWalkthroughActions, setupDraftAfterApply, setupRunVerificationLabel } from '~/helper/setupWalkthrough.js'
 import { setupChecklistSummary } from '~/helper/setupChecklistPresentation.js'
 import { editableSetupChoices, setupRunErrorMessages, setupActionFields, setupLookupRefreshDelay, setupInstallationHoldReason, setupInstallationHoldText } from '~/helper/setupArrangements.js'
 import { setupReviewServiceGroups, setupReviewServiceName } from '~/helper/setupReviewPresentation.js'
@@ -23,9 +23,10 @@ const installationHoldMessage = computed(() => setupInstallationHoldText(knownIn
 const explicitEntry = computed(() => props.always || props.guidedEntry || props.startGuided || props.checklistInitially)
 const runErrors = computed(() => setupRunErrorMessages(setup.run))
 const selectedServices = computed(() => setupReviewServiceGroups(Array.isArray(setup.run?.services) ? setup.run.services : []).chosen)
-const protectedStatus = computed(() => setup.running || Boolean(setup.actionBusy) || installationPaused.value || Boolean(setup.error) || runErrors.value.length > 0 || setup.lookupState === 'unavailable')
-const dismissed = computed(() => !explicitEntry.value && !protectedStatus.value && setupChecklistDismissed(visibility.preference, setup.run))
-const canDismiss = computed(() => !explicitEntry.value && !protectedStatus.value && !setup.loading && Boolean(setupChecklistRunId(setup.run)))
+const protectedStatus = computed(() => setup.running || Boolean(setup.actionBusy) || installationPaused.value || Boolean(setup.error) || runErrors.value.length > 0 || setup.lookupState === 'unavailable' || Boolean(visibility.error || visibility.syncError || visibility.positionError))
+const preferenceResolved = computed(() => visibility.ready || protectedStatus.value || explicitEntry.value)
+const dismissed = computed(() => !explicitEntry.value && !protectedStatus.value && visibility.hidden(setup.run))
+const canDismiss = computed(() => visibility.ready && !explicitEntry.value && !protectedStatus.value && !setup.loading && Boolean(setupChecklistRunId(setup.run)))
 const resource = computed(() => props.processName ? (setup.run?.services || []).find(service => service.process_name === props.processName) : null)
 const resolvedServiceKey = computed(() => resource.value?.service_key || props.serviceKey)
 const resolvedInstanceKey = computed(() => resource.value?.instance_key || props.instanceKey)
@@ -37,6 +38,9 @@ const walkthroughOpen = ref(false)
 const fullChecklistOpen = ref(props.checklistInitially)
 const walkthroughStarted = ref(false)
 const autoGuideStarted = ref(false)
+const walkthroughPositionReady = ref(false)
+let mounted = false
+let disposed = false
 const scopedActions = computed(() => setupWalkthroughActions(setup.run || {}, { serviceKey: resolvedServiceKey.value, instanceKey: resolvedInstanceKey.value, includeOptionalChecks: true }))
 const summary = computed(() => setupChecklistSummary(scopedActions.value))
 watch(() => [props.guidedEntry, props.startGuided, props.checklistInitially], () => {
@@ -44,11 +48,23 @@ watch(() => [props.guidedEntry, props.startGuided, props.checklistInitially], ()
   if (props.checklistInitially) { walkthroughOpen.value = false; fullChecklistOpen.value = true }
   if (props.startGuided) autoGuideStarted.value = false
 })
-watch(() => setup.run?.run_id, () => {
+watch([() => setup.run?.run_id, () => visibility.contextVersion], () => {
   walkthroughOpen.value = false
   fullChecklistOpen.value = props.checklistInitially
-  try { walkthroughStarted.value = Boolean(readSetupWalkthroughPreference(window.localStorage, setup.run || {}).activeActionId) } catch { walkthroughStarted.value = false }
+  walkthroughStarted.value = false
+  walkthroughPositionReady.value = false
+  if (mounted) void loadWalkthroughState()
 }, { immediate: true })
+async function loadWalkthroughState() {
+  const run = setup.run
+  const id = run?.run_id
+  const context = visibility.contextVersion
+  if (!id) return
+  await visibility.load(run)
+  if (disposed || setup.run?.run_id !== id || context !== visibility.contextVersion) return
+  walkthroughStarted.value = Boolean(visibility.walkthroughPosition(run).activeActionId)
+  walkthroughPositionReady.value = true
+}
 function startWalkthrough() {
   if (setup.running || installationPaused.value || setup.actionBusy || runErrors.value.length || !setup.run) return
   if (props.walkthroughHandoff) { emit('walkthrough', 'guided'); return }
@@ -58,17 +74,16 @@ function startWalkthrough() {
 }
 function openFullChecklist() {
   if (props.walkthroughHandoff) { emit('walkthrough', 'checklist'); return }
-  try { writeSetupWalkthroughPreference(window.localStorage, setup.run || {}, { ...readSetupWalkthroughPreference(window.localStorage, setup.run || {}), paused: true }) } catch { /* The checklist still opens without browser storage. */ }
+  if (visibility.ready) void visibility.saveWalkthrough(setup.run || {}, { ...visibility.walkthroughPosition(setup.run || {}), paused: true })
   walkthroughOpen.value = false
   panelOpen.value = true
   fullChecklistOpen.value = true
 }
-watch(() => [setup.run?.run_id, setup.running, setup.actionBusy, installationPaused.value, props.startGuided, runErrors.value.length], () => {
+watch(() => [setup.run?.run_id, setup.running, setup.actionBusy, installationPaused.value, props.startGuided, runErrors.value.length, walkthroughPositionReady.value], () => {
   if (runErrors.value.length) { walkthroughOpen.value = false; return }
-  if (props.startGuided && !autoGuideStarted.value && setup.run && !setup.running && !setup.actionBusy && !installationPaused.value) {
+  if (props.startGuided && walkthroughPositionReady.value && !autoGuideStarted.value && setup.run && !setup.running && !setup.actionBusy && !installationPaused.value) {
     autoGuideStarted.value = true
-    let paused = false
-    try { paused = readSetupWalkthroughPreference(window.localStorage, setup.run).paused } catch { /* The guide remains usable without browser storage. */ }
+    const paused = visibility.walkthroughPosition(setup.run).paused
     if (!paused) startWalkthrough()
   }
 }, { immediate: true })
@@ -79,8 +94,6 @@ async function refreshWalkthrough(action) {
 }
 watch(() => setup.run?.run_id, () => { draft.value = editableSetupChoices(setup.run?.values || {}) }, { immediate: true })
 let timer
-let disposed = false
-let mounted = false
 let stopVisibilityListener
 function scheduleRefresh() {
   clearTimeout(timer)
@@ -98,7 +111,7 @@ async function refresh(latest = false) {
   await setup.refresh({ latest: latest === true })
   scheduleRefresh()
 }
-onMounted(() => { mounted = true; visibility.load(); stopVisibilityListener = visibility.listen(); refresh() })
+onMounted(() => { mounted = true; void visibility.load(setup.run).then(loadWalkthroughState); stopVisibilityListener = visibility.listen(); refresh() })
 watch(knownInstallationHold, (current, previous) => {
   if (!mounted || disposed) return
   clearTimeout(timer)
@@ -120,7 +133,7 @@ async function operate({ action, operation, values: suppliedValues }) {
 </script>
 
 <template>
-  <section v-if="!dismissed && setup.supported !== false && (setup.run || setup.error || installationPaused || always)" class="rounded-xl border border-cyan-700 bg-gray-800 p-5 text-white space-y-4" data-setup-status>
+  <section v-if="preferenceResolved && !dismissed && setup.supported !== false && (setup.run || setup.error || installationPaused || always)" class="rounded-xl border border-cyan-700 bg-gray-800 p-5 text-white space-y-4" data-setup-status>
     <div class="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
       <h2 class="w-full min-w-0 text-xl font-semibold sm:w-auto sm:flex-1">
         <button type="button" class="flex w-full items-center justify-start gap-3 rounded text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300" :aria-expanded="panelOpen" :aria-controls="panelBodyId" data-setup-toggle @click="panelOpen = !panelOpen">
@@ -130,9 +143,13 @@ async function operate({ action, operation, values: suppliedValues }) {
         </button>
       </h2>
       <span v-if="setup.run" class="text-sm text-gray-200" role="status">{{ setupRunVerificationLabel(setup.run) }}</span>
-      <button v-if="canDismiss" type="button" class="shrink-0 rounded border border-slate-500 px-3 py-2 text-sm" title="Hide this saved checklist in this browser. Reopen it in Settings → Onboarding." data-setup-dismiss @click="visibility.dismiss(setup.run)">Don't show again on this browser</button>
+      <button v-if="canDismiss && visibility.mode === 'server'" type="button" class="shrink-0 rounded border border-slate-500 px-3 py-2 text-sm disabled:opacity-50" :disabled="visibility.saving" data-setup-snooze @click="visibility.snooze(setup.run)">Remind me tomorrow</button>
+      <button v-if="canDismiss" type="button" class="shrink-0 rounded border border-slate-500 px-3 py-2 text-sm disabled:opacity-50" :disabled="visibility.saving" :title="visibility.mode === 'server' ? `Hide this saved checklist for ${visibility.scopeLabel}. Reopen it in Settings → Onboarding.` : 'Hide this saved checklist in this browser. Reopen it in Settings → Onboarding.'" data-setup-dismiss @click="visibility.dismiss(setup.run)">{{ visibility.mode === 'server' ? "Don't show this checklist again" : "Don't show again on this browser" }}</button>
     </div>
     <p v-if="visibility.error" role="alert" class="text-sm text-amber-200">{{ visibility.error }}</p>
+    <p v-else-if="visibility.syncError" role="alert" class="text-sm text-amber-200">Checklist preferences could not be synchronized. {{ visibility.syncError }} The checklist remains available.</p>
+    <p v-if="visibility.positionError" role="alert" class="text-sm text-amber-200">{{ visibility.positionError }}</p>
+    <button v-if="visibility.syncError" type="button" class="text-sm text-cyan-200 underline disabled:opacity-50" :disabled="visibility.saving" @click="visibility.load(setup.run, { force: true })">Retry checklist preferences</button>
     <p v-if="setup.run" class="flex flex-wrap gap-x-3 gap-y-1 text-sm text-gray-200" data-setup-summary>
       <span>
       <template v-if="runErrors.length">The saved setup needs attention before it can finish.</template>
@@ -143,12 +160,12 @@ async function operate({ action, operation, values: suppliedValues }) {
       <span v-if="summary.verified">{{ summary.verified }} checked.</span>
       <span v-if="summary.manual">{{ summary.manual }} confirmed by you.</span>
     </p>
-    <p v-if="canDismiss" class="text-xs text-gray-300">Reopen this checklist in Settings → Onboarding.</p>
+    <p v-if="canDismiss" class="text-xs text-gray-300">Reopen this checklist in Settings → Onboarding. {{ visibility.mode === 'server' ? `Visibility choices are saved for ${visibility.scopeLabel}.` : 'This backend does not synchronize these choices; they apply only in this browser.' }}</p>
     <div v-if="installationPaused" class="space-y-2 rounded-lg border border-cyan-700 bg-gray-900 p-3" role="status" data-setup-installation-hold>
       <p>{{ installationHoldMessage }}</p>
       <NuxtLink to="/settings#backups" class="text-cyan-200 underline">Open Backup and restore for status</NuxtLink>
     </div>
-    <p v-if="setup.error && !installationPaused" role="alert" class="text-amber-200">{{ setup.error }}</p>
+    <p v-if="setup.error && !installationPaused" role="alert" class="text-amber-200" data-setup-error>{{ setup.error }}</p>
     <div v-if="runErrors.length && !installationPaused" role="alert" class="space-y-3 rounded-lg border border-amber-500 bg-amber-950/30 p-4 text-amber-100" data-setup-run-error>
       <p class="font-semibold">Setup could not finish</p>
       <p v-for="message in runErrors" :key="message">{{ message }}</p>

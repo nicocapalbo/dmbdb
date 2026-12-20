@@ -56,6 +56,13 @@ export const createInfiniDyskV2Controller = ({ state, repository, storage = null
       }))
     } catch { /* Storage denial must not interrupt a backend job. */ }
   }
+  const retainUnconfirmedJob = (kind, jobId) => {
+    const field = kind + 'Job'
+    if (!state.value[field] && jobId) update({ [field]: {
+      job_id: jobId, status: 'unconfirmed', recovery_required: true,
+      message: 'Saved job identity retained. Its backend state has not been confirmed; keep recovery evidence and refresh status.',
+    } })
+  }
   const observeMutation = (kind, job) => {
     const field = kind + 'Mutation', request = state.value[field]
     if (infinidyskV2MutationObserved(request, job)) update({ [field]: { ...request, status: 'confirmed', job_id: job.job_id, error: '' } })
@@ -68,10 +75,6 @@ export const createInfiniDyskV2Controller = ({ state, repository, storage = null
     const currentGeneration = generation
     const prior = remembered()
     if (!state.value.postgresMutation && prior.postgresRequest) update({ postgresMutation: prior.postgresRequest })
-    if (!state.value.postgresJob && prior.postgres) update({ postgresJob: {
-      job_id: prior.postgres, status: 'unconfirmed', recovery_required: true,
-      message: 'Saved job identity retained. Its backend state has not been confirmed; keep recovery evidence and refresh status.',
-    } })
     let pending
     pending = (async () => {
       try {
@@ -79,6 +82,7 @@ export const createInfiniDyskV2Controller = ({ state, repository, storage = null
         if (currentGeneration !== generation) return state.value
         if (response?.protocol !== 1) throw infinidyskV2ClientError('Unsupported database status protocol.')
         const job = normalizeInfiniDyskV2Job(response.job)
+        if (!job && response.job !== null) retainUnconfirmedJob('postgres', prior.postgres)
         observations.postgres++
         const oldError = state.value.postgresError
         update({ postgres: response, postgresJob: job || state.value.postgresJob, postgresStatusConfirmed: true, postgresObservedAt: Date.now(), postgresError: '',
@@ -87,7 +91,10 @@ export const createInfiniDyskV2Controller = ({ state, repository, storage = null
         observeMutation('postgres', job)
         remember()
       } catch (error) {
-        if (currentGeneration === generation) update({ postgresStatusConfirmed: false, postgresError: infinidyskV2ErrorText(error) })
+        if (currentGeneration === generation) {
+          retainUnconfirmedJob('postgres', prior.postgres)
+          update({ postgresStatusConfirmed: false, postgresError: infinidyskV2ErrorText(error) })
+        }
       }
       return state.value
     })().finally(() => { if (postgresRefreshing === pending) postgresRefreshing = null })
@@ -109,13 +116,9 @@ export const createInfiniDyskV2Controller = ({ state, repository, storage = null
       const prior = remembered()
       const restored = {}
       if (!state.value.postgresMutation && prior.postgresRequest) restored.postgresMutation = prior.postgresRequest
-      for (const kind of ['major', 'postgres']) {
-        const field = kind + 'Job'
-        if (!state.value[field] && prior[kind]) restored[field] = {
-          job_id: prior[kind], status: 'unconfirmed', recovery_required: true,
-          message: 'Saved job identity retained. Its backend state has not been confirmed; keep recovery evidence and refresh status.',
-        }
-      }
+      // A remembered identity is not evidence of active work or required
+      // recovery. Let the initial read classify it before showing a warning;
+      // failed reads retain the identity below instead of hiding recovery.
       if (Object.keys(restored).length) update(restored)
       const errors = []
       let postgresError = ''
@@ -137,6 +140,7 @@ export const createInfiniDyskV2Controller = ({ state, repository, storage = null
           }
         } catch (error) {
           if (currentGeneration !== generation) return state.value
+          retainUnconfirmedJob('major', prior.major)
           update({ majorStatusConfirmed: false }); errors.push(infinidyskV2ErrorText(error))
         }
       }

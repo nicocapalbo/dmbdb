@@ -13,27 +13,37 @@ import { INFINIDYSK_V2_COMPLETION_STORAGE_KEY, infinidyskV2CompletionDismissed, 
 import { infinidyskV2PreviewBlocked, infinidyskV2PreviewTaskActive } from '~/helper/infinidyskV2Preview.js'
 import InfiniDyskV2Panel from '~/components/InfiniDyskV2Panel.vue'
 import InfiniDyskV2PostgresPanel from '~/components/InfiniDyskV2PostgresPanel.vue'
+import { useNoticePreferencesStore } from '~/stores/noticePreferences.js'
 
 const auth = useAuthStore()
 const processes = useProcessesStore()
 const serviceStatus = useStatusStore()
 const route = useRoute()
+const preferences = useNoticePreferencesStore()
 const onboarding = computed(() => /^\/(?:onboarding|setup-connections)(?:\/|$)/.test(route.path))
 const { state, refresh, update, reset } = useInfiniDyskV2State()
 const allowed = computed(() => !['/login', '/setup'].includes(route.path) && (!auth.isAuthEnabled || auth.isAuthenticated))
 const support = computed(() => infinidyskV2Support(state.value.capabilities))
-const invitationPreference = useLocalStorage(INFINIDYSK_V2_INVITATION_STORAGE_KEY, normalizeInfiniDyskV2InvitationPreference(null), { mergeDefaults: true })
-const completionPreference = useLocalStorage(INFINIDYSK_V2_COMPLETION_STORAGE_KEY, normalizeInfiniDyskV2CompletionPreference(null), { mergeDefaults: true })
+const invitationPreference = useLocalStorage(INFINIDYSK_V2_INVITATION_STORAGE_KEY, normalizeInfiniDyskV2InvitationPreference(null), { mergeDefaults: true, writeDefaults: false })
+const completionPreference = useLocalStorage(INFINIDYSK_V2_COMPLETION_STORAGE_KEY, normalizeInfiniDyskV2CompletionPreference(null), { mergeDefaults: true, writeDefaults: false })
 const completionOptions = kind => ({
   job: state.value[kind + 'Job'], confirmed: state.value[kind + 'StatusConfirmed'],
   busy: state.value.busy, mutation: state.value[kind + 'Mutation'],
 })
 const majorDismissible = computed(() => infinidyskV2CompletionDismissible(completionOptions('major')))
 const postgresDismissible = computed(() => infinidyskV2CompletionDismissible(completionOptions('postgres')))
-const completionDismissed = kind => infinidyskV2CompletionDismissed({ ...completionOptions(kind), kind, preference: completionPreference.value })
-const dismissCompletion = kind => {
+const completionKind = kind => kind === 'major' ? 'infinidysk_major_completion' : 'infinidysk_postgres_completion'
+const completionDismissed = kind => {
+  if (!infinidyskV2CompletionDismissible(completionOptions(kind))) return false
+  return preferences.mode === 'browser'
+    ? infinidyskV2CompletionDismissed({ ...completionOptions(kind), kind, preference: completionPreference.value })
+    : preferences.ready && preferences.isHidden(completionKind(kind), completionOptions(kind).job.job_id)
+}
+const dismissCompletion = async kind => {
   const options = completionOptions(kind)
-  if (infinidyskV2CompletionDismissible(options)) completionPreference.value = {
+  if (!preferences.ready || !infinidyskV2CompletionDismissible(options)) return
+  if (preferences.mode === 'server') return preferences.change(completionKind(kind), options.job.job_id, 'dismiss')
+  completionPreference.value = {
     ...normalizeInfiniDyskV2CompletionPreference(completionPreference.value), [kind]: options.job.job_id,
   }
 }
@@ -46,14 +56,18 @@ const previewAttention = computed(() => state.value.major?.runtime_generation !=
   || ['failed', 'interrupted'].includes(state.value.majorPreviewTask?.status)))
 const consumerRecovery = computed(() => infinidyskV2ConsumerRecovery(state.value.majorJob))
 const postgresAttention = computed(() => infinidyskV2NoticeVisible(state.value.postgresJob))
-const majorNoticeVisible = computed(() => majorAttention.value && !completionDismissed('major'))
-const postgresNoticeVisible = computed(() => postgresAttention.value && !completionDismissed('postgres'))
+const majorNoticeVisible = computed(() => majorAttention.value && (!majorDismissible.value || (preferences.ready && !completionDismissed('major'))))
+const postgresNoticeVisible = computed(() => postgresAttention.value && (!postgresDismissible.value || (preferences.ready && !completionDismissed('postgres'))))
 const upgradeInvitationVisible = computed(() => !onboarding.value && !processes.needsOnboarding
   && support.value.migration && state.value.majorStatusConfirmed === true
   && !majorAttention.value && !previewAttention.value && !postgresAttention.value
   && infinidyskV2UpgradeInvitationAvailable(state.value.major, processes.enabledProcesses)
-  && infinidyskV2InvitationDue(invitationPreference.value, now.value / 1000))
-const deferInvitation = duration => {
+  && preferences.ready && (preferences.mode === 'browser'
+    ? infinidyskV2InvitationDue(invitationPreference.value, now.value / 1000)
+    : !preferences.isHidden('infinidysk_invitation', 'infinidysk-v2')))
+const deferInvitation = async duration => {
+  if (!preferences.ready) return
+  if (preferences.mode === 'server') return preferences.change('infinidysk_invitation', 'infinidysk-v2', duration === 'permanent' ? 'dismiss' : 'snooze', duration === 'permanent' ? {} : { duration_seconds: duration })
   invitationPreference.value = deferInfiniDyskV2Invitation(invitationPreference.value, duration, now.value / 1000)
 }
 const majorPresentation = computed(() => infinidyskV2JobPresentation(state.value.majorJob))
@@ -66,6 +80,7 @@ const majorNoticeTitle = computed(() => {
 useInfiniDyskV2Polling(allowed)
 watch(allowed, enabled => {
   if (!enabled) { serviceStatus.resetMigrationServices(); reset() }
+  else void preferences.ensureLoaded()
 }, { immediate: true })
 watch([() => state.value.majorObservedAt, () => state.value.majorStatusConfirmed, () => state.value.majorJob?.job_id, () => state.value.majorJob?.status, () => state.value.majorJob?.stage], () => {
   if (allowed.value) serviceStatus.observeMigrationServices(state.value.majorJob, { confirmed: state.value.majorStatusConfirmed })
@@ -81,16 +96,16 @@ onBeforeUnmount(() => serviceStatus.resetMigrationServices())
         <p class="text-sm">Review the migration plan when you are ready. Nothing starts automatically.</p>
         <div class="flex flex-wrap gap-2">
           <button class="button-small border border-blue-400" data-testid="v2-review-upgrade" @click="update({ majorOpen: true, postgresOpen: false })">Review upgrade</button>
-          <button class="button-small border border-slate-500" data-testid="v2-remind-tomorrow" @click="deferInvitation(86400)">Remind me tomorrow</button>
-          <button class="button-small border border-slate-500" data-testid="v2-remind-week" @click="deferInvitation(604800)">Remind me in a week</button>
-          <button class="button-small border border-slate-500" data-testid="v2-dismiss-upgrade" @click="deferInvitation('permanent')">Don't show again</button>
+          <button class="button-small border border-slate-500" :disabled="preferences.saving" data-testid="v2-remind-tomorrow" @click="deferInvitation(86400)">Remind me tomorrow</button>
+          <button class="button-small border border-slate-500" :disabled="preferences.saving" data-testid="v2-remind-week" @click="deferInvitation(604800)">Remind me in a week</button>
+          <button class="button-small border border-slate-500" :disabled="preferences.saving" data-testid="v2-dismiss-upgrade" @click="deferInvitation('permanent')">Don't show again</button>
         </div>
-        <p class="text-xs">These choices are saved in this browser. You can always open the wizard from InfiniDysk service tools.</p>
+        <p class="text-xs">{{ preferences.mode === 'browser' ? 'These choices are saved only in this browser; this backend does not support synced preferences.' : preferences.snapshot?.principal_scope === 'shared' ? 'These choices sync through the shared operator profile on this DUMB installation.' : 'These choices sync through your DUMB account across browsers.' }} You can always open the wizard from InfiniDysk service tools.</p>
       </div>
       <div v-if="majorNoticeVisible" class="flex flex-wrap items-center justify-between gap-2 rounded border border-amber-500 bg-slate-900 p-3 text-amber-100">
         <p>{{ majorNoticeTitle }}</p>
         <button class="button-small border border-amber-500" data-testid="v2-open-major" @click="update({ majorOpen: true, postgresOpen: false })">{{ majorPresentation?.state === 'prepared' ? 'Review and activate' : majorDismissible ? 'View migration details' : 'Open progress / recovery' }}</button>
-        <button v-if="majorDismissible" class="button-small border border-slate-500" data-testid="v2-dismiss-major-completed" aria-label="Dismiss completed InfiniDysk 2 migration notice" @click="dismissCompletion('major')">Dismiss</button>
+        <button v-if="majorDismissible" :disabled="preferences.saving || !preferences.ready" class="button-small border border-slate-500" data-testid="v2-dismiss-major-completed" aria-label="Dismiss completed InfiniDysk 2 migration notice" @click="dismissCompletion('major')">Dismiss</button>
       </div>
       <div v-if="previewAttention && !majorNoticeVisible && !postgresNoticeVisible" class="flex flex-wrap items-center justify-between gap-2 rounded border border-blue-400 bg-slate-900 p-3">
         <div><p>{{ state.majorPreviewUncertain ? 'Migration preview status needs confirmation' : infinidyskV2PreviewTaskActive(state.majorPreviewTask) || state.majorPreviewPending ? 'Preparing migration preview' : state.majorPreviewTask?.preview_available ? 'Migration preview ready for review' : 'Migration preview needs attention' }}</p>
@@ -101,8 +116,9 @@ onBeforeUnmount(() => serviceStatus.resetMigrationServices())
         <p>InfiniDysk 2 database conversion · {{ text(state.postgresJob.status) }}</p>
         <p v-if="state.postgresJob.cleanup_required" class="text-sm">Native cleanup needs review; SQLite remains active.</p>
         <button class="button-small border border-amber-500" data-testid="v2-open-postgres" @click="update({ postgresOpen: true, majorOpen: false })">{{ state.postgresJob.cleanup_required ? 'Open cleanup review' : postgresDismissible ? 'View conversion details' : 'Open progress / recovery' }}</button>
-        <button v-if="postgresDismissible" class="button-small border border-slate-500" data-testid="v2-dismiss-postgres-completed" aria-label="Dismiss completed InfiniDysk 2 database conversion notice" @click="dismissCompletion('postgres')">Dismiss</button>
+        <button v-if="postgresDismissible" :disabled="preferences.saving || !preferences.ready" class="button-small border border-slate-500" data-testid="v2-dismiss-postgres-completed" aria-label="Dismiss completed InfiniDysk 2 database conversion notice" @click="dismissCompletion('postgres')">Dismiss</button>
       </div>
+      <p v-if="preferences.ready && ((majorNoticeVisible && majorDismissible) || (postgresNoticeVisible && postgresDismissible))" class="rounded bg-slate-900 p-2 text-xs text-slate-300">{{ preferences.mode === 'browser' ? 'Completed-notice dismissals are saved only in this browser on this older backend.' : preferences.snapshot?.principal_scope === 'shared' ? 'Completed-notice dismissals sync through this installation’s shared operator profile.' : 'Completed-notice dismissals sync through your DUMB account.' }} Required recovery information cannot be hidden.</p>
       <p v-if="state.error" class="rounded bg-slate-900 p-2 text-sm text-rose-200">{{ state.error }}</p>
     </div>
     <InfiniDyskV2Panel :open="state.majorOpen" @close="update({ majorOpen: false })" />

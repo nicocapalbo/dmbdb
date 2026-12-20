@@ -11,6 +11,7 @@ import { formatTimestamp } from '~/helper/formatTimestamp.js'
 import AboutServiceVersion from '~/components/AboutServiceVersion.vue'
 import InstallationBackupPanel from '~/components/InstallationBackupPanel.vue'
 import SettingsUtilitiesPanel from '~/components/SettingsUtilitiesPanel.vue'
+import ServicePoliciesPanel from '~/components/ServicePoliciesPanel.vue'
 import SetupChecklistPreferences from '~/components/SetupChecklistPreferences.vue'
 import MediaProtectionPanel from '~/components/MediaProtectionPanel.vue'
 import { settingsUtilityHref } from '~/helper/settingsUtilities.js'
@@ -847,6 +848,10 @@ onMounted(() => {
           <span v-else-if="logTimestampError" class="text-xs text-amber-300">{{ logTimestampError }}</span>
         </div>
       </div>
+    </SettingsSection>
+
+    <SettingsSection section-id="service-policies" title="Service Policies" description="Manage update, restart and logging policies without starting or stopping services." lazy v-slot="{ open }">
+      <ServicePoliciesPanel :active="open" :processes="processesStore.getProcessesList" />
     </SettingsSection>
 
     <SettingsSection section-id="advanced" title="Advanced" description="Service utilities and optional diagnostic information.">

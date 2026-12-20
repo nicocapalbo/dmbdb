@@ -11,6 +11,23 @@ const withMigrationCompatibilityFallback = async (request, legacyRequest) => {
 }
 
 export const processRepository = () => ({
+  async getCleanuparrNativeCredentials(instance) {
+    const { data } = await axios.get('/api/process/cleanuparr-native-credentials', { params: { instance }, headers: { 'Cache-Control': 'no-store' }, timeout: 15000 })
+    return data
+  },
+  async getCleanuparrTransitionOptions(sourceInstance = null, sourceProcessName = null) {
+    const { data } = await axios.get('/api/process/cleanuparr-transition/options', { params: { ...(sourceInstance ? { source_instance: sourceInstance } : {}), ...(sourceProcessName ? { source_process_name: sourceProcessName } : {}) }, timeout: 15000 })
+    return data
+  },
+  async cleanuparrTransition(operation, payload) {
+    if (!['preview', 'prepare', 'cutover', 'rollback'].includes(operation)) throw new Error('Unknown Cleanuparr transition operation')
+    const { data } = await axios.post('/api/process/cleanuparr-transition/' + operation, payload, { timeout: 180000 })
+    return data
+  },
+  async getCleanuparrTransition(preparedId, sourceInstance = null) {
+    const { data } = await axios.get('/api/process/cleanuparr-transition/status', { params: preparedId ? { prepared_id: preparedId } : { source_instance: sourceInstance }, timeout: 15000 })
+    return data
+  },
   async fetchProcessStatusDetails(processName, options = {}) {
     const params = { process_name: processName }
     if (options.includeHealth) {

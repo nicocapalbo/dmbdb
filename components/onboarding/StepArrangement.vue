@@ -4,6 +4,7 @@ import { useOnboardingStore } from '~/stores/onboarding.js'
 import { useSetupArrangementsStore } from '~/stores/setupArrangements.js'
 import SetupFields from '~/components/SetupFields.vue'
 import SetupNativeTransition from '~/components/SetupNativeTransition.vue'
+import InfiniDyskVersionInfo from '~/components/InfiniDyskVersionInfo.vue'
 import { setupRuntimeFields, isSetupInfiniDyskRuntimeField } from '~/helper/setupInfiniDysk.js'
 import { setupErrorText } from '~/helper/setupArrangements.js'
 import { setupGuidanceGroups } from '~/helper/setupGuidance.js'
@@ -11,6 +12,7 @@ const onboarding = useOnboardingStore()
 const setup = useSetupArrangementsStore()
 const fields = computed(() => setupRuntimeFields(setup.plan?.arrangement_schema?.fields, onboarding._capabilities))
 const installationFields = computed(() => fields.value.filter(isSetupInfiniDyskRuntimeField))
+const nativeInstalled = computed(() => installationFields.value.some(field => field.readonly === true && field.key.endsWith('::runtime_generation') && field.default === '2'))
 const groups = computed(() => setupGuidanceGroups(setup.plan || {}, fields.value))
 const nativeActions = computed(() => (setup.plan?.actions || []).filter(action => action.kind === 'native_transition'))
 const showConnections = computed({
@@ -40,6 +42,7 @@ onBeforeUnmount(() => clearTimeout(refreshTimer))
     <p>Choose anything DUMB needs before installing your apps. After startup, you can use an optional walkthrough to add accounts, choose libraries and connect the apps.</p>
     <p v-if="setup.loading" role="status">Preparing your installation choices…</p>
     <p v-if="setup.error" role="alert" class="text-amber-200">{{ setup.error }}</p>
+    <InfiniDyskVersionInfo v-if="installationFields.length" :mode="nativeActions[0]?.native_transition?.mode" :installed="nativeInstalled" />
     <template v-if="!showConnections">
       <div v-if="installationFields.length" class="rounded-lg border border-gray-600 p-5">
         <SetupFields v-model="onboarding.arrangementValues" :fields="installationFields" :context-fields="fields" :actions="setup.plan?.actions || []" :services="setup.plan?.services || []" guided :disabled="setup.loading" />

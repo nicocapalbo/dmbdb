@@ -142,6 +142,35 @@ async function assertAlphabetical(page, catalog) {
 }
 
 for (const [name, browserType] of [['chromium', chromium], ['firefox', firefox]]) {
+  test(name + ': Chaptarr selection is backend-advertised and explains its manual acquisition connections', { timeout: 90000 }, async () => {
+    for (const advertised of [true, false]) {
+      const { browser, page, errors } = await openFixture(browserType, {
+        step: 'optional', coreCatalog: [],
+        optionalCatalog: advertised ? [metadata('chaptarr', 'Chaptarr')] : [metadata('audiobookshelf', 'Audiobookshelf')],
+        optionalServices: [], config: {},
+      })
+      try {
+        await page.getByRole('button', { name: 'Expand all', exact: true }).click()
+        if (advertised) {
+          const books = category(page, 'library-automation')
+          assert.equal(await books.getByRole('checkbox', { name: 'Chaptarr', exact: true }).count(), 1)
+          assert.equal(await page.getByText('Chaptarr needs manual connections', { exact: true }).count(), 0)
+          await checkbox(page, 'Chaptarr').check()
+          assert.equal(await page.getByText('Chaptarr needs manual connections', { exact: true }).count(), 1)
+          assert.match(await page.locator('section').textContent(), /does not change existing streaming connections or libraries/)
+          assert.deepEqual((await snapshot(page)).reviewPayload.optional_services, ['chaptarr'])
+          await checkbox(page, 'Chaptarr').uncheck()
+          assert.equal(await page.getByText('Chaptarr needs manual connections', { exact: true }).count(), 0)
+        } else {
+          assert.equal(await checkbox(page, 'Chaptarr').count(), 0)
+          assert.equal(await page.getByText('Chaptarr needs manual connections', { exact: true }).count(), 0)
+          assert.deepEqual((await snapshot(page)).reviewPayload.optional_services, [])
+        }
+        assert.deepEqual(errors, [])
+      } finally { await browser.close() }
+    }
+  })
+
   test(`${name}: actual optional-service categories keep selection, enabled entries and keyboard controls`, { timeout: 90000 }, async () => {
     const { browser, page, errors } = await openFixture(browserType, {
       step: 'optional',

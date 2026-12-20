@@ -18,7 +18,7 @@ test('real-app fixture dispatch only accepts registered literal services and pre
 
 test('fixture iframe pages are static and unknown or markup-bearing identities are rejected', () => {
   for (const service of ['infinidysk', 'seerr']) assert.equal(realAppParentHtml('/parent/' + service), '<iframe src="/ui/' + service + '/"></iframe>')
-  for (const service of ['radarr', 'decypharr', 'radarr_second']) assert.ok(embeddedParentHtml('/services/' + service).includes('src="/ui/' + service + '/"'))
+  for (const service of ['radarr', 'decypharr', 'radarr_second', 'chaptarr', 'book_manager']) assert.ok(embeddedParentHtml('/services/' + service).includes('src="/ui/' + service + '/"'))
   for (const service of ['__proto__', 'constructor', 'unknown', 'radarr"onload="example', 'radarr%22']) {
     assert.equal(realAppParentHtml('/parent/' + service), null)
     assert.equal(embeddedParentHtml('/services/' + service), null)

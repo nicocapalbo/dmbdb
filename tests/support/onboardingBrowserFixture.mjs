@@ -14,6 +14,7 @@ export default () => ({
     async getConfig() { return structuredClone(input.config || {}) },
   },
   processService: {
+    async getCapabilities() { return structuredClone(input.capabilities || {}) },
     async getCoreServices() {
       globalThis.__onboardingFixtureRequests.push({ kind: 'core' })
       return { core_services: input.coreCatalog || [] }

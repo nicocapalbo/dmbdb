@@ -30,6 +30,8 @@ export const resolvePostgresMigrationServiceKeys = (capabilities) => {
 export const postgresMigrationSupported = (capabilities, serviceKey) => {
   const normalizedKey = normalizeServiceKey(serviceKey)
   if (!resolvePostgresMigrationServiceKeys(capabilities).has(normalizedKey)) return false
+  if (normalizedKey === 'cleanuparr' && !capabilityEnabled(capabilities, 'cleanuparr_postgres_migration_scope_review')) return false
+  if (normalizedKey === 'chaptarr' && !capabilityEnabled(capabilities, 'chaptarr_postgres_migration_scope_review')) return false
   if (capabilityEnabled(capabilities, 'postgres_migration')) return true
   return capabilityEnabled(capabilities, 'arr_postgres_migration')
     && ['sonarr', 'radarr'].includes(normalizedKey)

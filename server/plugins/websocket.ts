@@ -10,6 +10,10 @@ import { contextualizeEmbeddedRequest } from '../utils/embeddedRequestContext.js
 import { prepareInfiniDyskV2Request } from '../utils/infinidyskV2Embedded.js';
 import { isSiloService, lookupSiloServiceType, prepareSiloRequest } from '../utils/siloEmbedded.js';
 import { prepareSabnzbdRequest } from '../utils/sabnzbdEmbedded.js';
+import { prepareChaptarrRequest } from '../utils/chaptarrEmbedded.js';
+import { prepareCleanuparrRequest, lookupCleanuparrServiceType } from '../utils/cleanuparrEmbedded.js';
+
+const redactWebSocketUrl = (value: string): string => value.replace(/([?&](?:token|apikey|api_key|access_token)=)[^&#]*/gi, '$1[REDACTED]');
 
 // Helper to extract cookie value
 const getCookieValue = (req: any, cookieName: string): string | null => {
@@ -33,7 +37,7 @@ export default defineNitroPlugin(async (nitroApp) => {
 
   const UI_SERVICE_COOKIE = 'dumb_ui_service';
   const WEB_UI_SERVICES = new Set(['emby', 'jellyfin']);
-  const ARR_API_SERVICES = new Set(['radarr', 'sonarr', 'lidarr', 'whisparr', 'prowlarr']);
+  const ARR_API_SERVICES = new Set(['radarr', 'sonarr', 'lidarr', 'whisparr', 'prowlarr', 'chaptarr']);
 
   // Load service name to config_key mapping
   // Note: This runs at server startup before any auth context is available
@@ -73,6 +77,7 @@ export default defineNitroPlugin(async (nitroApp) => {
       return serviceTypeMap[serviceName];
     }
     if (['silo', 'silo_server'].includes(normalized || '')) return 'silo';
+    if (/^cleanuparr(?:_|$)/.test(normalized || '')) return 'cleanuparr';
     // Fallback: check if the service name itself is a known type
     if (
       normalized &&
@@ -126,15 +131,13 @@ export default defineNitroPlugin(async (nitroApp) => {
         if (context) req.url = context.path;
         const url = req.url || '';
         // If url has token, anonymize it in the log output
-        let logUrl = url;
-        if (url.includes('token=')) {
-          logUrl = url.replace(/(token=)[^&]*/g, '$1[REDACTED]');
-        }        
+        const logUrl = redactWebSocketUrl(url);
         console.log('[WebSocket Upgrade] URL:', logUrl);
 
         // Handle DUMB's registered WebSocket endpoints first without claiming
         // InfiniDysk's root /ws endpoint.
         if (isDumbWebSocketPath(url)) {
+          prepareChaptarrRequest(req);
           prepareSiloRequest(req);
           console.log('[DUMB WebSocket] Routing to DUMB API:', logUrl);
           (dumbWsProxy as any).upgrade(req, socket, head);
@@ -147,8 +150,11 @@ export default defineNitroPlugin(async (nitroApp) => {
           if (serviceFromUrl && !getServiceType(serviceFromUrl)) {
             try {
               if (await lookupSiloServiceType(apiUrl, serviceFromUrl, fetch) === 'silo') serviceTypeMap[serviceFromUrl] = 'silo';
+              else if (await lookupCleanuparrServiceType(apiUrl, serviceFromUrl, fetch) === 'cleanuparr') serviceTypeMap[serviceFromUrl] = 'cleanuparr';
             } catch { socket.destroy(); return; }
           }
+          prepareChaptarrRequest(req, getServiceType(serviceFromUrl) === 'chaptarr' ? serviceFromUrl : null);
+          prepareCleanuparrRequest(req, getServiceType(serviceFromUrl) === 'cleanuparr' ? serviceFromUrl : null);
           stripUiProxyCookies(req, serviceFromUrl, getServiceType(serviceFromUrl));
           prepareSiloRequest(req, isSiloService(serviceFromUrl, getServiceType(serviceFromUrl)) ? serviceFromUrl : null);
           console.log('[UI WebSocket] Routing to Traefik:', logUrl);
@@ -192,7 +198,8 @@ export default defineNitroPlugin(async (nitroApp) => {
           if (shouldRoute) {
             // Rewrite the URL to include /ui/{service} prefix
             req.url = `/ui/${cookieService}${url}`;
-            console.log('[Service WebSocket] Rewriting:', url, '->', req.url, 'Service:', cookieService, 'Type:', cookieServiceType);
+            console.log('[Service WebSocket] Rewriting:', logUrl, '->', redactWebSocketUrl(req.url), 'Service:', cookieService, 'Type:', cookieServiceType);
+            prepareChaptarrRequest(req, cookieServiceType === 'chaptarr' ? cookieService : null);
             stripUiProxyCookies(req, cookieService, cookieServiceType);
             (uiWsProxy as any).upgrade(req, socket, head);
             return;
