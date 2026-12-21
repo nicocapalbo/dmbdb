@@ -1,7 +1,6 @@
 <script setup>
 import { provide } from 'vue'
 import { useProcessesStore } from "~/stores/processes.js";
-import { useLogsStore } from "~/stores/logs.js";
 import { useMetricsStore } from "~/stores/metrics.js";
 import { useStatusStore } from "~/stores/status.js";
 import { useAuthStore } from "~/stores/auth.js";
@@ -20,7 +19,6 @@ import { useNoticePreferencesStore } from '~/stores/noticePreferences.js'
 import NoticePreferencesStatus from '~/components/NoticePreferencesStatus.vue'
 
 const processesStore = useProcessesStore()
-const logsStore = useLogsStore()
 const metricsStore = useMetricsStore()
 const statusStore = useStatusStore()
 const authStore = useAuthStore()
@@ -33,7 +31,8 @@ const backupActivity = useState('installationBackupActivity', initialInstallatio
 const backupPanel = useState('installationBackupState', initialInstallationBackupState)
 watch(() => [backupActivity.value, backupPanel.value.job, authStore.isAuthenticated, authStore.isAuthEnabled, route.path], () => {
   const allowed = !['/login', '/setup'].includes(route.path) && (!authStore.isAuthEnabled || authStore.isAuthenticated) && !backupActivity.value.authorizationRejected
-  if (!allowed && statusStore.status !== 'disconnected') statusStore.disconnect?.()
+  // Hidden tabs have no open socket but may still have a resume listener.
+  if (!allowed) statusStore.disconnect?.()
   statusStore.setInstallationActivity?.(allowed ? installationActivityJob(backupActivity.value, backupPanel.value) : null, { resume: allowed })
 }, { immediate: true })
 const metricsPollMs = 15000
@@ -71,7 +70,7 @@ const startupBannerVisible = computed(() => shouldShowStartupBanner(startupStatu
 }))
 const changeStartupHistory = async action => {
   const subject = currentHistorySubject.value
-  if (!subject || !canPollStartupStatus() || !startupHistoryPreferences.ready || startupStatusLoading.value || startupStatus.value?.recheck?.state === 'running') return
+  if (!subject || !canPollDashboard() || !startupHistoryPreferences.ready || startupStatusLoading.value || startupStatus.value?.recheck?.state === 'running') return
   await startupHistoryPreferences.change('startup_history', subject, action)
 }
 const rcloneOptimizerSupported = ref(false)
@@ -82,12 +81,12 @@ const logRequestFailure = (message, error, endpoint) => {
   console.warn(message + ' (' + result + ' · ' + endpoint + ')')
 }
 
-const canPollStartupStatus = () => startupStatusMounted && import.meta.client
+const canPollDashboard = () => startupStatusMounted && import.meta.client
   && document.visibilityState !== 'hidden' && !['/login', '/setup'].includes(route.path)
   && (!authStore.isAuthEnabled || authStore.isAuthenticated)
 
 const syncStartupPolling = () => {
-  const enabled = canPollStartupStatus() && startupLifecycleSupported.value !== false
+  const enabled = canPollDashboard() && startupLifecycleSupported.value !== false
     && shouldPollStartupStatus(startupStatus.value)
   if (!enabled && startupRefreshTimer) {
     clearInterval(startupRefreshTimer)
@@ -99,15 +98,15 @@ const syncStartupPolling = () => {
 
 const handleStartupVisibilityChange = () => {
   syncStartupPolling()
-  if (canPollStartupStatus()) {
+  if (canPollDashboard()) {
     void noticePreferences.ensureLoaded({ force: true })
     if (startupHistorySupported.value) void startupHistoryPreferences.ensureLoaded({ force: true })
   }
-  if (canPollStartupStatus() && shouldPollStartupStatus(startupStatus.value)) void refreshStartupStatus()
+  if (canPollDashboard() && shouldPollStartupStatus(startupStatus.value)) void refreshStartupStatus()
 }
 
 const refreshRcloneOptimizerJobs = async () => {
-  if (!rcloneOptimizerSupported.value || !import.meta.client) return
+  if (!rcloneOptimizerSupported.value || !canPollDashboard()) return
   try {
     const { data } = await axios.get('/api/process/rclone-optimizer/jobs', { params: { limit: 20 } })
     const jobs = Array.isArray(data?.jobs) ? data.jobs : []
@@ -146,7 +145,7 @@ const refreshRcloneOptimizerJobs = async () => {
 const loadStartupStatus = async ({ recheck = false } = {}) => {
   const requestAllowed = () => recheck
     ? startupStatusMounted && import.meta.client && !!startupContext()
-    : canPollStartupStatus()
+    : canPollDashboard()
   if (!requestAllowed() || startupLifecycleSupported.value === false || startupStatusLoading.value) return
   if (recheck && !startupRecheckAllowed.value) return
   const generation = startupEpoch, origin = startupContext()
@@ -196,7 +195,7 @@ const refreshStartupStatus = () => startupRechecking.value
   ? startupRecheckTask?.promise : loadStartupStatus()
 const requestStartupReadiness = () => {
   if (startupRecheckTask) return startupRecheckTask.promise
-  if (!canPollStartupStatus() || !startupRecheckAllowed.value || startupStatus.value?.recheck?.state === 'running') return
+  if (!canPollDashboard() || !startupRecheckAllowed.value || startupStatus.value?.recheck?.state === 'running') return
   const task = { generation: startupEpoch, origin: startupContext(), startupId: startupStatus.value.startup_id }
   const pendingRead = startupRequestFinished
   const current = () => startupStatusMounted && startupRecheckTask === task
@@ -249,28 +248,48 @@ watch(startupContext, () => {
   startupRechecking.value = false
   if (!startupStatusMounted) return
   syncStartupPolling()
-  if (canPollStartupStatus()) void refreshStartupStatus()
+  if (canPollDashboard()) void refreshStartupStatus()
 }, { flush: 'sync' })
 watch(() => route.path, () => {
   if (!startupStatusMounted) return
   syncStartupPolling()
-  if (canPollStartupStatus() && shouldPollStartupStatus(startupStatus.value)) void refreshStartupStatus()
+  if (canPollDashboard() && shouldPollStartupStatus(startupStatus.value)) void refreshStartupStatus()
 })
 
+// Let the Metrics page resume its live socket before deciding on a REST fallback.
+const resumeMetricsPolling = () => queueMicrotask(refreshMetricsSnapshot)
+let metricsPending = false
+const metricsAllowed = computed(() => !['/login', '/setup'].includes(route.path)
+  && (!authStore.isAuthEnabled || authStore.isAuthenticated) && !backupActivity.value.authorizationRejected)
+const needsMetricsPoll = () => startupStatusMounted && metricsAllowed.value && document.visibilityState !== 'hidden'
+  && metricsStore.status !== 'connected' && metricsStore.status !== 'connecting'
+
 const refreshMetricsSnapshot = async () => {
+  if (metricsPending || !needsMetricsPoll()) return
+  metricsPending = true
+  const previous = metricsStore.latestSnapshot
   try {
-    const response = await axios.get('/api/metrics')
-    if (response?.data) {
+    const response = await axios.get('/api/metrics', { timeout: metricsPollMs })
+    if (response?.data && needsMetricsPoll() && metricsStore.latestSnapshot === previous) {
       metricsStore.latestSnapshot = response.data
     }
   } catch (err) {
     logRequestFailure('Could not load metrics.', err, '/api/metrics')
+  } finally {
+    metricsPending = false
   }
 }
 
 
+watch(metricsAllowed, allowed => {
+  if (allowed && startupStatusMounted) resumeMetricsPolling()
+})
+
 onMounted(async () => {
   startupStatusMounted = true
+  document.addEventListener('visibilitychange', resumeMetricsPolling)
+  metricsRefreshTimer = setInterval(refreshMetricsSnapshot, metricsPollMs)
+  resumeMetricsPolling()
   startupFreshnessTimer = setInterval(() => { startupProofNow.value = Date.now() }, 1000)
   document.addEventListener('visibilitychange', handleStartupVisibilityChange)
   initAppearance()
@@ -318,21 +337,6 @@ onMounted(async () => {
   }
 
   syncStartupPolling()
-
-  try {
-    await logsStore.getAllLogs()
-  } catch (err) {
-    logRequestFailure('Could not load logs.', err, '/api/logs')
-  }
-
-  // Keep app-level alert context without a global metrics websocket.
-  await refreshMetricsSnapshot()
-  if (!metricsRefreshTimer) {
-    metricsRefreshTimer = setInterval(() => {
-      refreshMetricsSnapshot()
-    }, metricsPollMs)
-  }
-
 });
 
 onBeforeUnmount(() => {
@@ -346,6 +350,7 @@ onBeforeUnmount(() => {
   startupRequest?.abort()
   startupRequest = null
   document.removeEventListener('visibilitychange', handleStartupVisibilityChange)
+  document.removeEventListener('visibilitychange', resumeMetricsPolling)
   if (metricsRefreshTimer) {
     clearInterval(metricsRefreshTimer)
     metricsRefreshTimer = null

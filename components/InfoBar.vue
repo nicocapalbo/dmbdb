@@ -1,7 +1,6 @@
 <script setup>
 import { useLocalStorage } from '@vueuse/core'
 import { useMetricsStore } from "~/stores/metrics.js"
-import axios from 'axios'
 
 const router = useRouter()
 const route = useRoute()
@@ -14,9 +13,7 @@ const databaseHealthAlertsEnabled = useLocalStorage('metrics.databaseHealthAlert
 const databaseHealthAlertLevel = useLocalStorage('metrics.databaseHealthAlertLevel', 'high')
 const databasePressureRank = { moderate: 1, high: 2, critical: 3 }
 
-let metricsAvailabilityPromise = null
-let metricsAvailabilityValue = null
-const metricsAvailable = ref(false)
+const metricsAvailable = computed(() => Boolean(metricsStore.latestSnapshot))
 
 const toggleSettingsPage = () => {
   if (route.path === "/settings") {
@@ -32,21 +29,6 @@ const toggleMetricsPage = () => {
   } else {
     router.push({ name: 'metrics' })
   }
-}
-
-const checkMetricsAvailability = async () => {
-  if (metricsAvailabilityPromise) return metricsAvailabilityPromise
-  metricsAvailabilityPromise = axios
-    .get('/api/metrics')
-    .then((response) => {
-      metricsAvailabilityValue = response.status === 200
-      return metricsAvailabilityValue
-    })
-    .catch(() => {
-      metricsAvailabilityValue = false
-      return false
-    })
-  return metricsAvailabilityPromise
 }
 
 const alerts = computed(() => {
@@ -80,13 +62,6 @@ const alerts = computed(() => {
   return list
 })
 
-onMounted(async () => {
-  if (metricsAvailabilityValue !== null) {
-    metricsAvailable.value = metricsAvailabilityValue
-    return
-  }
-  metricsAvailable.value = await checkMetricsAvailability()
-})
 </script>
 
 <template>

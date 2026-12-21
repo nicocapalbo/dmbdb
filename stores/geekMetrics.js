@@ -5,6 +5,7 @@ export const useGeekMetricsStore = defineStore('geekMetrics', {
   state: () => ({
     snapshot: null,
     polling: false,
+    pending: false,
     error: '',
     _timer: null,
   }),
@@ -33,13 +34,17 @@ export const useGeekMetricsStore = defineStore('geekMetrics', {
   },
   actions: {
     async fetchOnce() {
-      const repo = processRepository()
+      if (this.pending || document.visibilityState === 'hidden') return
+      this.pending = true
       try {
+        const repo = processRepository()
         this.snapshot = await repo.fetchMetricsSnapshot()
         this.error = ''
       } catch (err) {
         this.error = err?.message || 'Failed to fetch metrics'
         console.warn('geekMetrics: fetch failed', err)
+      } finally {
+        this.pending = false
       }
     },
     startPolling(intervalMs = 5000) {

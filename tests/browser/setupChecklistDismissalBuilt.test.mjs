@@ -351,6 +351,74 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
     } finally { await browser?.close(); await app.close() }
   })
 
+  test(`${name}: metrics polling pauses in hidden tabs and the socket belongs to the visible Metrics page`, builtOnly, async () => {
+    const app = await fixture({ supported: false })
+    let browser
+    try {
+      const opened = await openBrowser(type, app.origin)
+      browser = opened.browser
+      const { page, errors } = opened
+      await page.addInitScript(() => {
+        let visible = true
+        Object.defineProperty(document, 'visibilityState', { get: () => visible ? 'visible' : 'hidden' })
+        window.setVisible = value => {
+          visible = value
+          document.dispatchEvent(new Event('visibilitychange'))
+        }
+        const interval = window.setInterval.bind(window)
+        window.setInterval = (fn, ms, ...args) => {
+          if (ms === 15000) window.pollMetrics = fn
+          return interval(fn, ms, ...args)
+        }
+      })
+      let polls = 0
+      let connections = 0
+      let closed = 0
+      let historyReads = 0
+      await page.route('**/api/metrics/history_series?**', route => {
+        historyReads++
+        return route.fulfill({ json: { items: [{ timestamp: 1 }], timestamps: [1], series: { cpu: [0] } } })
+      })
+      await page.route('**/api/metrics', route => {
+        polls++
+        return route.fulfill({ json: { timestamp: Date.now() / 1000, system: {} } })
+      })
+      await page.routeWebSocket('**/ws/metrics**', socket => {
+        assert.equal(new URL(socket.url()).searchParams.get('bootstrap'), 'false')
+        connections++
+        socket.onClose(() => { closed++ })
+        socket.send(JSON.stringify({ type: 'bootstrap', snapshot: { timestamp: Date.now() / 1000, system: {} }, items: [] }))
+      })
+      const waitUntil = async predicate => {
+        for (let count = 0; count < 120 && !predicate(); count++) await delay(50)
+        assert.ok(predicate(), JSON.stringify({ polls, connections, closed }))
+      }
+      await page.goto(app.origin + '/')
+      await waitUntil(() => polls === 1)
+      await page.waitForFunction(() => !!window.pollMetrics)
+      assert.equal(app.state.calls.filter(call => call.path.startsWith('/api/logs')).length, 0)
+      await page.evaluate(() => { window.setVisible(false); window.pollMetrics() })
+      await delay(200)
+      assert.equal(polls, 1)
+      await page.evaluate(() => { window.setVisible(true); window.pollMetrics() })
+      await waitUntil(() => polls === 2)
+      const navigate = path => page.evaluate(path => document.querySelector('#__nuxt').__vue_app__.config.globalProperties.$router.push(path), path)
+      await navigate('/metrics')
+      await waitUntil(() => connections === 1)
+      await page.evaluate(() => window.pollMetrics())
+      await delay(200)
+      assert.equal(polls, 2)
+      await page.evaluate(() => window.setVisible(false))
+      await waitUntil(() => closed === 1)
+      await page.evaluate(() => window.setVisible(true))
+      await waitUntil(() => connections === 2)
+      await navigate('/')
+      await waitUntil(() => closed === 2)
+      assert.equal(historyReads, 1)
+      assert.deepEqual(errors, [])
+    } finally { await browser?.close(); await app.close() }
+  })
+
   test(`${name}: dashboard retries failed inventory and uses live status before per-card requests`, builtOnly, async () => {
     const app = await fixture({ supported: false })
     let browser

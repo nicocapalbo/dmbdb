@@ -1,4 +1,5 @@
 <script setup>
+import { shallowRef, triggerRef, toRaw } from 'vue'
 import { useLocalStorage, useSessionStorage } from '@vueuse/core'
 import { configRepository } from '~/services/config.js'
 import axios from 'axios'
@@ -12,7 +13,7 @@ import {
 } from '~/helper/databaseHealthSort.js'
 const metricsStore = useMetricsStore()
 const metrics = ref(null)
-const history = ref([])
+const history = shallowRef([])
 const historyTruncated = ref(false)
 import { useStatusStore } from '~/stores/status.js'
 const liveServices = useStatusStore()
@@ -20,7 +21,6 @@ const managedStatus = name => liveServices.statusForService({ process_name: name
 const connectionStatus = ref('disconnected')
 const errorMessage = ref(null)
 const lastUpdated = ref(null)
-const reconnectAttempts = ref(0)
 const intervalSeconds = 2
 const historyEnabled = useLocalStorage('metrics.historyEnabled', true)
 const historyHours = useLocalStorage('metrics.historyHours', 6)
@@ -128,13 +128,12 @@ const selectedProcessKind = ref('managed')
 const cpuMode = useLocalStorage('metrics.cpuMode', 'total')
 const historyPresets = [1, 6, 12, 24, 72]
 const historyPreset = useLocalStorage('metrics.historyPreset', '6')
-const historySeriesOverride = ref(null)
-const historyTimestampsOverride = ref([])
+const historySeriesOverride = shallowRef(null)
+const historyTimestampsOverride = shallowRef([])
 const historyStatsOverride = ref(null)
 const historyBucketEffective = ref(null)
 const effectiveBucketSeconds = computed(() => (
   historyBucketEffective.value
-  || metricsStore.historyBucketSeconds
   || historyBucketSeconds.value
 ))
 const headerTooltip = ref(null)
@@ -173,7 +172,7 @@ const visibleRowCount = 12
 const overscanRows = 5
 
 let isUnmounted = false
-let pendingHistoryRefresh = false
+let historyRequest = 0
 let headerPressTimer = null
 let headerTooltipTimer = null
 let suppressHeaderClickOnce = false
@@ -673,7 +672,9 @@ const rangeLabel = computed(() => {
   return `${formatTooltipTime(start)} → ${formatTooltipTime(end)}`
 })
 
+let metricsPageActive = false
 const connect = () => {
+  if (!metricsPageActive || document.visibilityState === 'hidden') return
   connectionStatus.value = metricsStore.status
   errorMessage.value = metricsStore.error
   metricsStore.resume()
@@ -730,32 +731,19 @@ const applyHistoryPayload = (payload, source) => {
     : history.value.map((item) => item.timestamp)
   historyStatsOverride.value = normalizeStatsPayload(payload.stats)
   historyBucketEffective.value = payload.bucket_seconds ?? null
-  if (history.value.length) {
-    metrics.value = history.value[history.value.length - 1]
+  if (history.value.length && (!metrics.value || history.value.at(-1)?.timestamp > metrics.value.timestamp)) {
+    metrics.value = history.value.at(-1)
     lastUpdated.value = metrics.value?.timestamp ? metrics.value.timestamp * 1000 : Date.now()
   }
 }
 
 const manualReconnect = () => {
-  pendingHistoryRefresh = false
-  reconnectAttempts.value = 0
-  metricsStore.resume()
-}
-
-const loadSnapshot = async () => {
-  try {
-    const response = await axios.get('/api/metrics')
-    const payload = response.data
-    if (payload) {
-      metrics.value = payload
-      lastUpdated.value = payload?.timestamp ? payload.timestamp * 1000 : Date.now()
-    }
-  } catch (error) {
-    return
-  }
+  disconnect()
+  connect()
 }
 
 const loadHistory = async (force = false) => {
+  const request = ++historyRequest
   if (!historyEnabled.value) {
     history.value = []
     historyTruncated.value = false
@@ -765,27 +753,13 @@ const loadHistory = async (force = false) => {
     historyBucketEffective.value = null
     return
   }
-  if (!force && metricsStore.historyItems?.length) {
-    applyHistoryPayload(
-      {
-        items: metricsStore.historyItems,
-        series: metricsStore.historySeries,
-        timestamps: metricsStore.historyTimestamps,
-        truncated: metricsStore.historyTruncated,
-        stats: metricsStore.historyStats,
-        bucket_seconds: metricsStore.historyBucketSeconds,
-      },
-      'bootstrap'
-    )
-    return
-  }
   const params = new URLSearchParams()
   const since = Date.now() / 1000 - historyHours.value * 60 * 60
   params.set('since', `${since}`)
   params.set('limit', `${historyLimit.value}`)
   params.set('max_points', `${historyMaxPoints.value}`)
   params.set('bucket_seconds', `${historyBucketSeconds.value}`)
-  const cacheIsValid = historyCache.value
+  const cacheIsValid = !force && historyCache.value
     && historyCache.value.hours === historyHours.value
     && historyCache.value.limit === historyLimit.value
     && historyCache.value.bucket_seconds === historyBucketSeconds.value
@@ -810,6 +784,7 @@ const loadHistory = async (force = false) => {
   }
   try {
     const response = await axios.get(`/api/metrics/history_series?${params.toString()}`)
+    if (isUnmounted || request !== historyRequest) return
     const payload = response.data
     applyHistoryPayload(payload, 'server')
     try {
@@ -837,7 +812,7 @@ const loadHistory = async (force = false) => {
       }
     }
   } catch (error) {
-    errorMessage.value = 'Failed to load history.'
+    if (request === historyRequest) errorMessage.value = 'Failed to load history.'
   }
 }
 
@@ -1197,13 +1172,7 @@ const databaseHealthAriaSort = (key) => {
   return databaseHealthSortDir.value === 'asc' ? 'ascending' : 'descending'
 }
 
-const applyHistorySettings = () => {
-  if (connectionStatus.value === 'connecting') {
-    pendingHistoryRefresh = true
-    return
-  }
-  loadHistory(true)
-}
+const applyHistorySettings = () => loadHistory(true)
 
 const handleTableScroll = (kind, event) => {
   const value = event.target.scrollTop || 0
@@ -1382,19 +1351,6 @@ const compactHistoryItems = (items, limit = 600) => {
         }))
       : [],
   }))
-}
-
-const scheduleHistoryReload = () => {
-  if (historyReloadTimer) clearTimeout(historyReloadTimer)
-  historyReloadTimer = setTimeout(() => {
-    historyReloadTimer = null
-    if (isUnmounted) return
-    if (connectionStatus.value === 'connecting') {
-      pendingHistoryRefresh = true
-      return
-    }
-    manualReconnect()
-  }, 800)
 }
 
 const updateSelectedProcess = (name) => {
@@ -1889,29 +1845,51 @@ const padSeriesPairToRange = (seriesA, seriesB, timestamps, start, end, fillValu
   }
 }
 
+const syncMetricsVisibility = () => {
+  if (document.visibilityState === 'hidden') disconnect()
+  else {
+    connect()
+    if (!history.value.length) loadHistory()
+  }
+}
+
+const activateMetrics = () => {
+  if (metricsPageActive) return
+  metricsPageActive = true
+  document.addEventListener('visibilitychange', syncMetricsVisibility)
+  connect()
+}
+
+const deactivateMetrics = () => {
+  if (!metricsPageActive) return
+  metricsPageActive = false
+  document.removeEventListener('visibilitychange', syncMetricsVisibility)
+  disconnect()
+}
+
 onMounted(() => {
   if (!metrics.value && metricsStore.latestSnapshot) {
     metrics.value = metricsStore.latestSnapshot
-  } else if (!metrics.value) {
-    loadSnapshot()
   }
-  connect()
-  loadHistory()
+  activateMetrics()
+  if (document.visibilityState !== 'hidden') loadHistory()
   loadMetricsConfig()
   detectMetricsStorageSupport()
 })
 
-onActivated(() => {
-  connect()
-})
-
+onActivated(activateMetrics)
+onDeactivated(deactivateMetrics)
 onBeforeUnmount(() => {
   isUnmounted = true
+  deactivateMetrics()
 })
 
-onDeactivated(() => {
-  // Keep metrics websocket alive across page navigation.
-})
+// History rows are immutable. Avoid proxying every process and copying all
+// chart arrays twice per tick; notify shallow refs once per complete sample.
+const appendSample = (rows, value, limit) => {
+  rows.push(value)
+  if (limit > 0 && rows.length > limit) rows.splice(0, rows.length - limit)
+}
 
 watch(
   () => metricsStore.latestSnapshot,
@@ -1919,27 +1897,20 @@ watch(
     if (snapshot) {
       metrics.value = snapshot
       lastUpdated.value = snapshot?.timestamp ? snapshot.timestamp * 1000 : Date.now()
-      if (historyEnabled.value) {
-        history.value = [...history.value, snapshot].slice(-historyLimit.value)
+      if (historyEnabled.value && snapshot.timestamp > (history.value.at(-1)?.timestamp ?? 0)) {
+        const limit = historyLimit.value || 5000
+        appendSample(history.value, toRaw(snapshot), limit)
+        triggerRef(history)
         if (historySeriesOverride.value && historyTimestampsOverride.value) {
-          const limit = historyLimit.value || 0
           const prev = history.value.length > 1 ? history.value[history.value.length - 2] : null
           const ts = snapshot?.timestamp ?? null
-          historyTimestampsOverride.value = [...historyTimestampsOverride.value, ts]
-          if (limit > 0) {
-            historyTimestampsOverride.value = historyTimestampsOverride.value.slice(-limit)
-          }
+          appendSample(historyTimestampsOverride.value, ts, limit)
+          triggerRef(historyTimestampsOverride)
           const series = historySeriesOverride.value
-          series.cpu = [...(series.cpu || []), snapshot?.system?.cpu_percent ?? null]
-          series.mem = [...(series.mem || []), snapshot?.system?.mem?.percent ?? null]
-          series.disk = [...(series.disk || []), snapshot?.system?.disk?.percent ?? null]
-          series.inode = [...(series.inode || []), snapshot?.system?.inode?.percent ?? null]
-          if (limit > 0) {
-            series.cpu = series.cpu.slice(-limit)
-            series.mem = series.mem.slice(-limit)
-            series.disk = series.disk.slice(-limit)
-            series.inode = series.inode.slice(-limit)
-          }
+          appendSample(series.cpu, snapshot?.system?.cpu_percent ?? null, limit)
+          appendSample(series.mem, snapshot?.system?.mem?.percent ?? null, limit)
+          appendSample(series.disk, snapshot?.system?.disk?.percent ?? null, limit)
+          appendSample(series.inode, snapshot?.system?.inode?.percent ?? null, limit)
           const prevTs = prev?.timestamp ?? null
           const diskReadPrev = prev?.system?.disk_io?.read_bytes ?? null
           const diskWritePrev = prev?.system?.disk_io?.write_bytes ?? null
@@ -1956,17 +1927,11 @@ watch(
             if (dt <= 0 || delta < 0) return null
             return delta / dt
           }
-          series.diskReadRate = [...(series.diskReadRate || []), rateFor(diskRead, diskReadPrev)]
-          series.diskWriteRate = [...(series.diskWriteRate || []), rateFor(diskWrite, diskWritePrev)]
-          series.netSentRate = [...(series.netSentRate || []), rateFor(netSent, netSentPrev)]
-          series.netRecvRate = [...(series.netRecvRate || []), rateFor(netRecv, netRecvPrev)]
-          if (limit > 0) {
-            series.diskReadRate = series.diskReadRate.slice(-limit)
-            series.diskWriteRate = series.diskWriteRate.slice(-limit)
-            series.netSentRate = series.netSentRate.slice(-limit)
-            series.netRecvRate = series.netRecvRate.slice(-limit)
-          }
-          historySeriesOverride.value = { ...series }
+          appendSample(series.diskReadRate, rateFor(diskRead, diskReadPrev), limit)
+          appendSample(series.diskWriteRate, rateFor(diskWrite, diskWritePrev), limit)
+          appendSample(series.netSentRate, rateFor(netSent, netSentPrev), limit)
+          appendSample(series.netRecvRate, rateFor(netRecv, netRecvPrev), limit)
+          triggerRef(historySeriesOverride)
         }
       }
     }

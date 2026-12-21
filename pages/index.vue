@@ -815,7 +815,8 @@ onMounted(() => {
   initializeDashboardUpdates()
   dashboardUpdateRefreshTimer = setInterval(() => {
     if (
-      dashboardUpdatesSupported.value
+      document.visibilityState !== 'hidden'
+      && dashboardUpdatesSupported.value
       && !dashboardUpdateBusy.value
       && !updateInventoryLoading.value
     ) {
