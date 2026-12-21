@@ -321,6 +321,14 @@ const loadGraph = async (processName, { force = false, preserveCache = false } =
     ])
     if (requestId !== graphRequestId) return
 
+    if (failed && cached && preserveCache) {
+      graph.value = cached
+      startupStatus.value = cached.startupStatus || null
+      graphProgress.value = { completed: targets.length, total: targets.length, failed }
+      graphError.value = `Some relationship requests were unavailable (${failed}/${targets.length}). The last complete graph remains visible.`
+      return
+    }
+
     const nodeById = new Map()
     const edgeByPair = new Map()
     const strengthRank = { soft_linkage: 0, hard_configured: 1, hard_runtime: 2 }

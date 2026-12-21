@@ -7,6 +7,7 @@ import { buildVueComponentHarness } from '../support/vueComponentHarness.mjs'
 
 const source = await readFile(new URL('../../pages/process-map.vue', import.meta.url), 'utf8')
 const styles = parse(source).descriptor.styles.map(style => style.content).join('\n')
+const targetNames = ['Seerr Main', 'Plex Media Server', 'Archive']
 const bundle = await buildVueComponentHarness(`
   import { createApp, ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
   import ProcessMap from '~/pages/process-map.vue'
@@ -24,12 +25,13 @@ const bundle = await buildVueComponentHarness(`
     ],
   })`,
   '~/stores/status.js': `export const useStatusStore = () => ({
-    status: 'connected', statusForService: service => ({ status: service.enabled ? 'running' : 'stopped' }),
+    status: 'connected', statusByName: new Map(), statusForService: service => ({ status: service.enabled ? 'running' : 'stopped' }),
   })`,
   '~/services/useService.js': `export default () => ({ processService: {
     getDependencyGraph: name => new Promise((resolve, reject) => {
       globalThis.requests.push({ name, resolve, reject })
     }),
+    getStartupStatus: async () => ({ services: {} }),
   } })`,
 } })
 
@@ -50,12 +52,21 @@ async function respond(page, index, expectedName, graph) {
   }, { index, graph })
 }
 
+async function respondBatch(page, start, graphFor = () => ({ nodes: [], edges: [] })) {
+  for (let offset = 0; offset < targetNames.length; offset += 1) {
+    await respond(page, start + offset, targetNames[offset], graphFor(targetNames[offset]))
+  }
+}
+
 async function openMap(t, mobile = false) {
   const browser = await chromium.launch({ headless: true })
   t.after(() => browser.close())
   const page = await browser.newPage({
     viewport: { width: mobile ? 375 : 1440, height: 900 }, hasTouch: mobile, reducedMotion: 'reduce',
   })
+  const pageErrors = []
+  page.on('pageerror', error => pageErrors.push(error.message))
+  page.on('console', message => { if (message.type() === 'error') pageErrors.push(message.text()) })
   page.setDefaultTimeout(5000)
   await page.route('**/*', route => route.fulfill({
     contentType: 'text/html', body: '<!doctype html><style>*{box-sizing:border-box}body{margin:0}</style><div id="app"></div>',
@@ -63,8 +74,10 @@ async function openMap(t, mobile = false) {
   await page.goto('http://fixture.invalid/process-map')
   await page.addStyleTag({ content: styles })
   await page.addScriptTag({ content: bundle, type: 'module' })
-  await page.waitForFunction(() => window.requests?.length === 1)
-  await respond(page, 0, 'Seerr Main', seerrGraph)
+  await page.waitForFunction(() => window.requests?.length === 3).catch(error => {
+    throw new Error(`${error.message}; page errors: ${pageErrors.join(' | ') || 'none'}`)
+  })
+  await respondBatch(page, 0, name => name === 'Seerr Main' ? seerrGraph : { nodes: [], edges: [] })
   await page.locator('.dependency-edge').waitFor({ state: 'attached' })
   return page
 }
@@ -84,60 +97,44 @@ test('the whole map page can scroll on desktop and mobile', async t => {
   }
 })
 
-test('switching services clears old relationships during loading and failure, and retry replaces them', async t => {
+test('switching the inspected service keeps the complete shared relationship graph', async t => {
   const page = await openMap(t)
   const plex = page.getByRole('button', { name: /^Plex Media Server/ })
   const edges = page.locator('.dependency-edge')
   const extra = page.getByRole('button', { name: /^Remote provider/ })
   const links = page.getByRole('list', { name: 'Visible relationships' })
   await extra.waitFor()
-  assert.match(await links.textContent(), /Seerr Main\s*→\s*uses\s*Plex Media Server/)
+  assert.match(await links.textContent(), /Seerr Main\s*→\s*provides to\s*Plex Media Server/)
   await plex.press('Enter')
-  await page.getByText(/Resolving relationships for Plex/).waitFor()
   assert.equal(await plex.getAttribute('aria-pressed'), 'true')
-  assert.equal(await links.count(), 0)
-  assert.equal(await edges.count(), 0)
-  assert.equal(await extra.count(), 0)
-  await respond(page, 1, 'Plex Media Server', null)
-  const retry = page.getByRole('button', { name: 'Retry' })
-  await retry.waitFor()
-  assert.equal(await links.count(), 0)
-  assert.equal(await edges.count(), 0)
-  assert.equal(await extra.count(), 0)
-  await retry.click()
-  await respond(page, 2, 'Plex Media Server', {
-    nodes: [{ id: 'Plex Media Server' }, { id: 'Media storage' }],
-    edges: [{ source: 'Plex Media Server', target: 'Media storage' }],
-  })
-  await page.getByRole('button', { name: /^Media storage/ }).waitFor()
-  assert.match(await links.textContent(), /Plex Media Server\s*→\s*uses\s*Media storage/)
+  assert.match(await links.textContent(), /Seerr Main\s*→\s*provides to\s*Plex Media Server/)
   assert.equal(await edges.count(), 1)
-  assert.equal(await extra.count(), 0)
+  assert.equal(await extra.count(), 1)
+  assert.equal(await page.evaluate(() => window.requests.length), 3)
 })
 
-test('a late response cannot overwrite a selection restored from the cache with Space', async t => {
+test('keyboard selection can return to a service without losing the shared graph', async t => {
   const page = await openMap(t)
   await page.getByRole('button', { name: /^Plex Media Server/ }).click()
-  await page.getByText(/Resolving relationships for Plex/).waitFor()
   const seerr = page.getByRole('button', { name: /^Seerr Main/ })
   await seerr.press('Space')
   await page.locator('.dependency-edge').waitFor({ state: 'attached' })
-  await respond(page, 1, 'Plex Media Server', { nodes: [], edges: [] })
   assert.equal(await seerr.getAttribute('aria-pressed'), 'true')
   assert.equal(await page.locator('.dependency-edge').count(), 1)
   assert.equal(await page.locator('.inspector-title h2').innerText(), 'Seerr Main')
+  assert.equal(await page.evaluate(() => window.requests.length), 3)
 })
 
 test('refreshes stale relationships when the page regains focus and keeps the last graph visible', async t => {
   const page = await openMap(t)
   const links = page.getByRole('list', { name: 'Visible relationships' })
-  assert.match(await links.textContent(), /Seerr Main\s*→\s*uses\s*Plex Media Server/)
+  assert.match(await links.textContent(), /Seerr Main\s*→\s*provides to\s*Plex Media Server/)
   await page.getByText(/^Links checked at /).waitFor()
 
   assert.equal(await page.evaluate(() => {
     window.dispatchEvent(new Event('focus'))
     return window.requests.length
-  }), 1)
+  }), 3)
 
   const baseTime = await page.evaluate(() => Date.now())
   await page.evaluate(now => {
@@ -145,16 +142,16 @@ test('refreshes stale relationships when the page regains focus and keeps the la
     window.dispatchEvent(new Event('focus'))
   }, baseTime)
 
-  await page.waitForFunction(() => window.requests.length === 2)
-  await page.getByText(/Refreshing relationships for Seerr Main/).waitFor()
-  assert.match(await links.textContent(), /Seerr Main\s*→\s*uses\s*Plex Media Server/)
-  await respond(page, 1, 'Seerr Main', {
+  await page.waitForFunction(() => window.requests.length === 6)
+  await page.getByText(/Refreshing real links/).waitFor()
+  assert.match(await links.textContent(), /Seerr Main\s*→\s*provides to\s*Plex Media Server/)
+  await respondBatch(page, 3, name => name === 'Seerr Main' ? {
     nodes: [{ id: 'Seerr Main' }, { id: 'Archive' }],
     edges: [{ source: 'Seerr Main', target: 'Archive', strength: 'soft_linkage' }],
     updated_at: '2026-12-20T08:00:00Z',
-  })
+  } : { nodes: [], edges: [] })
 
-  await page.getByText(/Seerr Main\s*→\s*uses\s*Archive/).waitFor()
+  await page.getByText(/Seerr Main\s*→\s*provides to\s*Archive/).waitFor()
   assert.doesNotMatch(await links.textContent(), /Plex Media Server/)
   await page.getByText(/^Links checked at /).waitFor()
 })
@@ -168,27 +165,30 @@ test('retries a failed stale relationship refresh when the page regains focus ag
     window.dispatchEvent(new Event('focus'))
   }, baseTime)
 
-  await page.waitForFunction(() => window.requests.length === 2)
-  await respond(page, 1, 'Seerr Main', null)
-  await page.getByText(/Could not refresh links/).waitFor()
-  assert.match(await links.textContent(), /Seerr Main\s*→\s*uses\s*Plex Media Server/)
+  await page.waitForFunction(() => window.requests.length === 6)
+  await respond(page, 3, 'Seerr Main', null)
+  await respond(page, 4, 'Plex Media Server', { nodes: [], edges: [] })
+  await respond(page, 5, 'Archive', { nodes: [], edges: [] })
+  await page.getByText(/last complete graph remains visible/).waitFor()
+  assert.match(await links.textContent(), /Seerr Main\s*→\s*provides to\s*Plex Media Server/)
 
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-  await page.waitForFunction(() => window.requests.length === 3)
-  await respond(page, 2, 'Seerr Main', {
+  await page.waitForFunction(() => window.requests.length === 9)
+  await respondBatch(page, 6, name => name === 'Seerr Main' ? {
     nodes: [{ id: 'Seerr Main' }, { id: 'Archive' }],
     edges: [{ source: 'Seerr Main', target: 'Archive', strength: 'soft_linkage' }],
     updated_at: '2026-12-20T08:00:00Z',
-  })
-  await page.getByText(/Seerr Main\s*→\s*uses\s*Archive/).waitFor()
+  } : { nodes: [], edges: [] })
+  await page.getByText(/Seerr Main\s*→\s*provides to\s*Archive/).waitFor()
 })
 
 test('mobile list supports filtering, empty results and touch selection', async t => {
   const page = await openMap(t, true)
-  assert.equal(await page.locator('.process-map-svg').isVisible(), false)
   const list = page.locator('.mobile-service-list')
-  await list.waitFor()
-  await page.getByRole('button', { name: 'Relationship map' }).click()
+  await page.getByRole('button', { name: 'Service list' }).click()
+  assert.equal(await page.locator('.process-map-svg').isVisible(), false)
+  assert.equal(await list.isVisible(), true)
+  await page.getByRole('button', { name: 'Family map' }).click()
   assert.equal(await page.locator('.process-map-svg').isVisible(), true)
   assert.equal(await list.isVisible(), false)
   await page.getByRole('button', { name: 'Service list' }).click()
@@ -206,7 +206,7 @@ test('mobile list supports filtering, empty results and touch selection', async 
   assert.equal(await list.locator('button').count(), 3)
   assert.equal(await page.locator('.dependency-edge').count(), 1)
   await list.getByRole('button', { name: /^Plex Media Server/ }).tap()
-  await respond(page, 1, 'Plex Media Server', { nodes: [], edges: [] })
   assert.equal(await page.locator('.inspector-title h2').innerText(), 'Plex Media Server')
   assert.equal(await list.locator('[aria-pressed=true] strong').innerText(), 'Plex Media Server')
+  assert.equal(await page.evaluate(() => window.requests.length), 3)
 })

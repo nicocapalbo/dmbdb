@@ -92,7 +92,7 @@ const modules = {
  '~/components/SetupStatusPanel.vue':"export default{render:()=>null}",
 }
 export const createDashboardUpdatesFixture = async ({ css = '', assets = {} } = {}) => {
- const bundle=await buildVueComponentHarness(entry,{modules,defines:{'import.meta.client':'true'}})
+ const bundle=await buildVueComponentHarness(entry,{modules,defines:{'import.meta.client':'true'},eagerComponents:['MediaProtectionDecisionModal']})
  const server=http.createServer((request,response)=>{
   if(Object.hasOwn(assets,request.url)){response.setHeader('content-type','font/woff2');response.end(assets[request.url]);return}
   if(request.url==='/fixture.js'){response.setHeader('content-type','text/javascript');response.end(bundle);return}
