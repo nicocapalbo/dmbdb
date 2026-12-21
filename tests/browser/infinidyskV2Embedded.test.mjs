@@ -214,13 +214,16 @@ for (const [name, browserType] of [['chromium', chromium], ['firefox', firefox]]
     } finally { await browser?.close(); await app.close() }
   })
 
-  test(`${name}: unconfirmed runtime metadata blocks embedding and native SSO redirects stay external`, { timeout: 60000 }, async () => {
+  test(`${name}: unconfirmed runtime metadata blocks embedding and native SSO redirects stay external`, { timeout: 60000 }, async t => {
     let browser
     const unavailable = await startInfiniDyskV2ProxyFixture()
+    t.after(() => unavailable.close())
     unavailable.state.inventoryAvailable = false
     const incompatible = await startInfiniDyskV2ProxyFixture()
+    t.after(() => incompatible.close())
     incompatible.state.protocol = 2
     const app = await startInfiniDyskV2ProxyFixture()
+    t.after(() => app.close())
     try {
       browser = await browserType.launch({ headless: true })
       for (const [fixture, message] of [[unavailable, 'routing cannot be confirmed'], [incompatible, 'does not have a compatible embedded UI adapter']]) {
@@ -241,7 +244,7 @@ for (const [name, browserType] of [['chromium', chromium], ['firefox', firefox]]
       assert.equal(flow.secure, true)
       assert.equal(flow.sameSite, 'Lax')
       assert.equal(app.requests[0].headers.cookie, undefined)
-    } finally { await browser?.close(); await unavailable.close(); await incompatible.close(); await app.close() }
+    } finally { await browser?.close() }
   })
 
   test(`${name}: opt-in native SSO verifies PKCE and signed tokens through an explicitly registered embedded callback`, { timeout: 90000,

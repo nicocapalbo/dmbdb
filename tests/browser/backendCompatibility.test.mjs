@@ -45,6 +45,7 @@ addEventListener('pagehide',()=>app.unmount(),{once:true});
 
 async function createGuardsFixture() {
   const bundle = await buildVueComponentHarness(guardEntry, { modules: {
+    '~/stores/auth.js': 'export const useAuthStore = () => ({ authSupported: false })',
     '~/services/useService.js': `export default()=>({processService:{getCapabilities:async()=>{const response=await fetch('/api/process/capabilities');return response.json()}}})`,
   } })
   const calls = []

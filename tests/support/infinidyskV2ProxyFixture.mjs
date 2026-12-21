@@ -112,18 +112,25 @@ export async function startInfiniDyskV2ProxyFixture({ nativeUrl, directRoot = fa
       if (req.url === '/parent') { res.setHeader('content-type', 'text/html'); res.end('<!doctype html><title>DUMB fixture</title><iframe style="width:100%;height:95vh" src="/ui/infinidysk/" referrerpolicy="same-origin"></iframe>'); return }
       harness.handler(event).then(() => { if (!res.writableEnded && !res.headersSent) res.end('dashboard') }).catch(error => { errors.push(error.message); res.writeHead(500); res.end('Fixture failed') })
     })
-    let frontendUrl = await listen(frontend)
+    let frontendUrl
     if (process.env.DUMB_TEST_BUILT === '1') {
-      await close(frontend); frontend = null
-      built = spawn(process.execPath, ['.output/server/index.mjs'], { env: { PATH: process.env.PATH, NODE_ENV: 'production', NITRO_HOST: '127.0.0.1', NITRO_PORT: new URL(frontendUrl).port, DUMB_API_URL: upstreamUrl, DMB_API_URL: upstreamUrl, DUMB_TRAEFIK_URL: upstreamUrl }, stdio: ['ignore', 'pipe', 'pipe'] })
+      // Let Nitro bind an ephemeral port itself. Releasing a probe port
+      // before spawning the server races other parallel browser fixtures.
+      frontend = null
+      built = spawn(process.execPath, ['.output/server/index.mjs'], { env: { PATH: process.env.PATH, NODE_ENV: 'production', NITRO_HOST: '127.0.0.1', NITRO_PORT: '0', DUMB_API_URL: upstreamUrl, DMB_API_URL: upstreamUrl, DUMB_TRAEFIK_URL: upstreamUrl }, stdio: ['ignore', 'pipe', 'pipe'] })
       for (const stream of [built.stdout, built.stderr]) stream.on('data', chunk => { builtOutput = (builtOutput + chunk).slice(-12000) })
       let ready = false
       for (let attempt = 0; attempt < 100; attempt++) {
         if (built.exitCode !== null) throw new Error('Built frontend exited: ' + builtOutput)
-        try { if ((await fetch(frontendUrl + '/api/health')).ok) { ready = true; break } } catch {}
+        frontendUrl = builtOutput.match(/Listening on (http:\/\/127\.0\.0\.1:\d+)(?=\/|\s)/)?.[1]
+        if (frontendUrl) {
+          try { if ((await fetch(frontendUrl + '/api/health')).ok) { ready = true; break } } catch {}
+        }
         await delay(100)
       }
       if (!ready) throw new Error('Built frontend did not start: ' + builtOutput)
+    } else {
+      frontendUrl = await listen(frontend)
     }
     const reverseProxy = createProxyMiddleware({ target: frontendUrl, changeOrigin: false, on: { proxyReq(proxyReq, req) { proxyReq.setHeader('X-Forwarded-Proto', 'https'); proxyReq.setHeader('X-Forwarded-Host', req.headers.host) } } })
     const directProxy = directRoot && nativeUrl && createProxyMiddleware({ target: nativeUrl, changeOrigin: false, on: {
