@@ -137,3 +137,26 @@ for (const [name,type] of [['Chromium',chromium],['Firefox',firefox]]) {
     } finally { await browser.close() }
   })
 }
+
+test('contributors load only on demand and reuse a successful response', async () => {
+  const { browser, page, errors } = await open(chromium)
+  try {
+    const requests = []
+    await page.route('**/contributors', route => {
+      requests.push(route.request().url())
+      return route.fulfill({json: [{id: 1, login: 'example'}]})
+    })
+    await page.reload()
+    await page.waitForFunction(() => globalThis.settingsFixture?.ready)
+    assert.equal(requests.length, 0)
+    await page.getByRole('button',{name:'About & support'}).click()
+    const panel = section(page, 'contributors')
+    const toggle = panel.getByRole('button').first()
+    await toggle.click()
+    await panel.locator('img').waitFor({timeout: 5000})
+    await toggle.click()
+    await toggle.click()
+    assert.equal(requests.length, 2)
+    assert.deepEqual(errors, [])
+  } finally { await browser.close() }
+})

@@ -277,7 +277,12 @@ const saveTokens = async () => {
   }
 }
 
+const contributorsLoading = ref(false)
+const contributorsFailed = ref(false)
 const getContributors = async () => {
+  if (contributorsLoading.value || contributorsList.value !== null) return
+  contributorsLoading.value = true
+  contributorsFailed.value = false
   try {
     const repoUrl = githubRepo.value.replace('https://github.com/', '')
     const [repo1, repo2] = await Promise.all([
@@ -288,8 +293,10 @@ const getContributors = async () => {
     contributorsList.value = Array.from(
       new Map(merged.map(c => [c.id, c])).values()
     ).filter(c => c.id !== 41898282)
-  } catch (e) {
-    throw new Error(e)
+  } catch {
+    contributorsFailed.value = true
+  } finally {
+    contributorsLoading.value = false
   }
 }
 
@@ -508,7 +515,6 @@ const handleDisableAuth = async () => {
   }
 }
 
-getContributors()
 onMounted(() => {
   initAppearance()
   loadAuthCapabilities()
@@ -1119,7 +1125,9 @@ onMounted(() => {
       </div>
     </SettingsSection>
 
-    <SettingsSection section-id="contributors" title="Contributors">
+    <SettingsSection section-id="contributors" title="Contributors" lazy @opened="getContributors">
+      <p v-if="contributorsLoading" role="status">Loading contributors…</p>
+      <button v-else-if="contributorsFailed" class="underline" @click="getContributors">Could not load contributors. Retry</button>
       <div class="px-2 flex flex-wrap gap-2 items-center">
         <button v-for="contributor in contributorsList" :key="contributor.id"
           class="rounded-full h-16 w-16 bg-slate-800 border border-slate-500"
