@@ -354,7 +354,7 @@ onMounted(() => {
   mounted = true
   queueInitialStatus(() => {
     if (!mounted || statusStore.installationPaused || loading.value) return
-    if (statusStore.status === 'connected') return
+    if (statusStore.status === 'connected' && liveStatusEntry.value?.status) return
     return updateStatus()
   })
   resolveAutoRestartAllowed();
