@@ -64,7 +64,7 @@ for(const [name,type] of [['chromium',chromium],['firefox',firefox]]) {
         built=spawn(process.execPath,['.output/server/index.mjs'],{env:{PATH:process.env.PATH,NODE_ENV:'production',NITRO_HOST:'127.0.0.1',NITRO_PORT:new URL(origin).port,DUMB_API_URL:upstreamUrl,DMB_API_URL:upstreamUrl,DUMB_TRAEFIK_URL:upstreamUrl},stdio:['ignore','pipe','pipe']})
         for(const stream of [built.stdout,built.stderr])stream.on('data',chunk=>{output=(output+chunk).slice(-8000)})
         let ready=false
-        for(let attempt=0;attempt<100;attempt++){if(built.exitCode!==null)throw new Error(output);try{if((await fetch(origin+'/api/health')).ok){ready=true;break}}catch{}await delay(100)}
+        for(let attempt=0;attempt<100;attempt++){if(built.exitCode!==null||built.signalCode!==null)throw new Error(output);try{if((await fetch(origin+'/api/health')).ok){ready=true;break}}catch{}await delay(100)}
         assert.equal(ready,true,output)
       }
       browser=await type.launch({headless:true});const context=await browser.newContext()
@@ -97,7 +97,7 @@ for(const [name,type] of [['chromium',chromium],['firefox',firefox]]) {
       await context.close()
     } finally {
       await browser?.close()
-      if(built){built.kill('SIGTERM');await Promise.race([once(built,'exit'),delay(5000)]);if(built.exitCode===null){built.kill('SIGKILL');await once(built,'exit')}}
+      if(built&&built.exitCode===null&&built.signalCode===null){built.kill('SIGTERM');await Promise.race([once(built,'exit'),delay(5000)]);if(built.exitCode===null&&built.signalCode===null){built.kill('SIGKILL');await once(built,'exit')}}
       if(server)await close(server)
       for(const client of ws.clients)client.terminate()
       ws.close();await close(upstream)

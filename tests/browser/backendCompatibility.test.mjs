@@ -108,7 +108,7 @@ for (const [browserName, browserType] of [['chromium', chromium], ['firefox', fi
         await page.getByRole('heading', { name: 'Preflight Checks' }).waitFor()
         await next(page)
         await page.getByRole('heading', { name: /Configure .* Debrid Service/ }).waitFor()
-        assert.equal(await page.getByText('Configure providers in Clyde', { exact: true }).count(), 0)
+        assert.equal(await page.getByText('Configure providers in CLI Debrid', { exact: true }).count(), 0)
         const provider = cli.debrid_providers[0]
         await page.getByRole('radio', { name: provider, exact: true }).check()
         await page.getByPlaceholder('Enter API key').fill('fixture-provider-credential')
@@ -121,7 +121,7 @@ for (const [browserName, browserType] of [['chromium', chromium], ['firefox', fi
         await page.getByRole('checkbox', { name: input.optionalCatalog.find(service => service.key === 'tautulli').name, exact: true }).check()
         await next(page)
         await page.waitForFunction(() => window.setupWizard.snapshot().step.component === 'options')
-        assert.equal(await page.getByText('Configure providers in Clyde', { exact: true }).count(), 0)
+        assert.equal(await page.getByText('Configure providers in CLI Debrid', { exact: true }).count(), 0)
         const cliDescription = cli.service_option_descriptions.cli_debrid
         const descriptions = await page.locator('dt').allTextContents()
         for (const key of ['release_version', 'release_version_enabled', 'branch', 'branch_enabled']) {

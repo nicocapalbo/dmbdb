@@ -103,6 +103,7 @@ const { state: infinidyskV2State, update: updateInfiniDyskV2State } = useInfiniD
 const projectName = computed(() => processesStore.projectName)
 
 const loading = ref(true)
+const serviceLoadError = ref('')
 const process_name_param = ref(null)
 const service = ref(null)
 const Config = ref(null)
@@ -374,7 +375,7 @@ let symlinkJobCenterTimer = null
 const SYMLINK_JOB_HISTORY_LIMIT = 40
 const SYMLINK_JOB_HISTORY_GLOBAL_KEY = 'dumb:symlink-job-history:global'
 const SYMLINK_JOB_HISTORY_PREFIX = 'dumb:symlink-job-history:'
-const SYMLINK_SERVICE_KEYS = new Set(['decypharr', 'infinidysk', 'nzbdav', 'clidebrid', 'clyde', 'rivenbackend'])
+const SYMLINK_SERVICE_KEYS = new Set(['decypharr', 'infinidysk', 'nzbdav', 'clidebrid', 'rivenbackend'])
 const symlinkLastPayloadByOperation = reactive({
   symlink_repair: null,
   symlink_manifest_backup: null,
@@ -429,9 +430,9 @@ const symlinkPrefixPathOptions = [
 const symlinkRepairPlaybookOptions = [
   { value: PLAYBOOK_DECYPHARR_PRESET, label: 'Decypharr beta consolidated (preset rewrite)' },
   { value: PLAYBOOK_MOVE_INDIVIDUAL_TO_COMBINED, label: 'Move individual root -> combined root' },
-  { value: PLAYBOOK_COPY_CLID_TO_DECYPHARR, label: 'Copy Clyde -> Decypharr tree' },
-  { value: PLAYBOOK_MOVE_CLID_TO_DECYPHARR, label: 'Move Clyde -> Decypharr tree' },
-  { value: PLAYBOOK_RETARGET_CLID_MOUNT_TO_DECYPHARR, label: 'Retarget Clyde mount targets -> Decypharr mount' },
+  { value: PLAYBOOK_COPY_CLID_TO_DECYPHARR, label: 'Copy CLI Debrid -> Decypharr tree' },
+  { value: PLAYBOOK_MOVE_CLID_TO_DECYPHARR, label: 'Move CLI Debrid -> Decypharr tree' },
+  { value: PLAYBOOK_RETARGET_CLID_MOUNT_TO_DECYPHARR, label: 'Retarget CLI Debrid mount targets -> Decypharr mount' },
   { value: PLAYBOOK_CUSTOM_ROOT_MIGRATION, label: 'Custom root migration' },
   { value: PLAYBOOK_CUSTOM_PREFIX, label: 'Custom prefix rewrite' },
 ]
@@ -450,7 +451,6 @@ const serviceDocsUrlByKey = {
   dumbfrontend: 'https://dumbarr.com/services/dumb/dumb-frontend/',
   dmbdb: 'https://dumbarr.com/services/dumb/dumb-frontend/',
   clidebrid: 'https://dumbarr.com/services/core/cli-debrid/',
-  clyde: 'https://dumbarr.com/services/core/cli-debrid/',
   decypharr: 'https://dumbarr.com/services/core/decypharr/',
   infinidysk: 'https://dumbarr.com/services/core/infinidysk/',
   nzbdav: 'https://dumbarr.com/services/core/infinidysk/',
@@ -480,6 +480,7 @@ const serviceDocsUrlByKey = {
   mediastorm: 'https://dumbarr.com/services/optional/mediastorm/',
   aiostreams: 'https://dumbarr.com/services/optional/aiostreams/',
   audiobookshelf: 'https://dumbarr.com/services/optional/audiobookshelf/',
+  kavita: 'https://dumbarr.com/services/optional/kavita/',
   chaptarr: 'https://dumbarr.com/dev/services/optional/chaptarr/',
   traefikproxyadmin: 'https://dumbarr.com/services/optional/traefik-proxy-admin/',
   authelia: 'https://dumbarr.com/services/optional/authelia/',
@@ -1558,7 +1559,7 @@ const currentSymlinkRootDefaults = computed(() => {
   if (key === 'decypharr') return ['/mnt/debrid/decypharr_symlinks']
   if (key === 'infinidysk') return ['/mnt/debrid/infinidysk-symlinks']
   if (key === 'nzbdav') return ['/mnt/debrid/nzbdav-symlinks']
-  if (['clidebrid', 'clyde'].includes(key)) return ['/mnt/debrid/clid_symlinks']
+  if (key === 'clidebrid') return ['/mnt/debrid/clid_symlinks']
   if (key === 'rivenbackend') {
     const configured = String(service.value?.config?.symlink_library_path || '').trim()
     return configured ? [configured] : ['/mnt/debrid/riven_symlinks']
@@ -1628,7 +1629,7 @@ const currentServiceSnapshotSlug = computed(() => {
   if (key === 'decypharr') return 'decypharr'
   if (key === 'infinidysk') return 'infinidysk'
   if (key === 'nzbdav') return 'nzbdav'
-  if (['clidebrid', 'clyde'].includes(key)) return 'clid'
+  if (key === 'clidebrid') return 'clid'
   if (key === 'rivenbackend') return 'riven'
   return 'latest'
 })
@@ -1779,6 +1780,11 @@ const uiEmbedSrc = computed(() => {
   const match = uiServiceMatch.value
   const defaultSrc = serviceUiDefaultEmbedSrc(match)
   if (!defaultSrc) return null
+  // Kavita derives API and SignalR hub URLs from the document <base>.
+  // Keep the embedded document under its configured /kavita/ prefix.
+  if (normalizeName(match.name) === 'kavita') {
+    return `/ui/${encodeURIComponent(normalizeUiServiceCookieValue(match.name))}/kavita/`
+  }
   if (uiPathOptions.value.length) {
     const selection = uiPathSelection.value || '/'
     if (selection !== '/') return `/ui/${encodeURIComponent(match.name)}${selection}`
@@ -2285,8 +2291,11 @@ const getServiceStatus = async (processName, options = {}) => {
 }
 
 const getConfig = async (processName) => {
+  loading.value = true
+  serviceLoadError.value = ''
   try {
     service.value = await processService.fetchProcess(processName)
+    if (!service.value) throw new Error('The service was not returned by the API.')
     // If backend returns a raw string, keep it for the editor, but we'll parse on change/save
     Config.value = service.value?.config_raw ?? service.value?.config ?? {}
     const retainedUpdateOperation = serviceUpdateOperationFor(
@@ -2338,6 +2347,7 @@ const getConfig = async (processName) => {
     updateServiceLogsAvailability()
   } catch (error) {
     console.error(`Failed to load ${projectName.value} config:`, error)
+    serviceLoadError.value = error?.response?.data?.detail || error?.response?.data?.message || error?.message || 'The service details could not be loaded.'
   } finally { loading.value = false }
 }
 
@@ -4385,7 +4395,6 @@ const isSymlinkCapableProcess = (processEntry = {}) => {
     || processName.includes('riven')
     || processName.includes('clid')
     || processName.includes('clidebrid')
-    || processName === 'clyde'
 }
 
 const discoverGlobalSymlinkActiveJobs = async () => {
@@ -6250,7 +6259,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="h-full">
+  <div class="dumb-page h-full">
     <LazyServiceResetModal
       v-if="serviceResetPanelOpen"
       :process-name="currentServiceName"
@@ -6262,6 +6271,19 @@ onMounted(async () => {
       <span class="text-center text-xl text-gray-400">Loading configuration...</span>
     </div>
 
+    <section v-else-if="serviceLoadError" class="mx-auto mt-12 w-full max-w-2xl rounded-2xl border border-rose-400/30 bg-rose-950/25 p-6" role="alert" aria-live="assertive">
+      <div class="flex items-start gap-3">
+        <span class="material-symbols-rounded text-rose-300" aria-hidden="true">error</span>
+        <div class="min-w-0 flex-1">
+          <h1 class="text-lg font-semibold text-slate-100">Could not open {{ process_name_param }}</h1>
+          <p class="mt-2 break-words text-sm text-rose-100/80">{{ serviceLoadError }}</p>
+          <div class="mt-5 flex flex-wrap gap-3">
+            <button type="button" class="button-primary" @click="getConfig(process_name_param)">Try again</button>
+            <NuxtLink to="/" class="button-secondary">Back to dashboard</NuxtLink>
+          </div>
+        </div>
+      </div>
+    </section>
     <div v-else class="h-full flex flex-col">
       <SetupStatusPanel :service-key="currentServiceConfigKey" :process-name="currentServiceName" />
       <CleanuparrNativeCredentials ref="cleanuparrNativeCredentials" v-if="currentServiceConfigKey === 'cleanuparr' && backendCapabilities?.cleanuparr_native_credentials === true" :key="currentServiceName" :instance-name="service?.instance_name || service?.config?.instance_name || ''" :notice-subject="service?.native_signin_notice_subject || ''" :capabilities="backendCapabilities" />
@@ -6276,33 +6298,33 @@ onMounted(async () => {
         @completed="handleArrPostgresMigrationCompleted"
         @job-status="handlePostgresMigrationJobStatus"
       />
-      <div class="flex flex-wrap items-center justify-between gap-2 w-full px-4 py-2">
-        <div class="flex flex-col gap-1">
+      <header class="dumb-page-head mx-4 mt-2">
+        <div class="dumb-page-head__copy flex flex-col gap-1">
           <div class="flex items-center gap-3">
-            <p class="text-xl font-bold">{{ service?.process_name }}</p>
+            <h1 class="dumb-page-title min-w-0 break-words">{{ service?.process_name }}</h1>
             <div :class="serviceStatusDotClass" :title="serviceStatusTitle" class="w-3 h-3 rounded-full" />
             <span
               v-if="serviceHealthDisplayStatus"
-              class="text-xs px-2 py-0.5 rounded-full border"
+              class="dumb-badge"
               :class="serviceHealthBadgeClass(serviceHealthDisplayStatus)"
               :title="serviceStatusTitle"
             >
               {{ serviceHealthLabel(serviceHealthDisplayStatus) }}
             </span>
-            <span v-if="geekModeEnabled && service?.config_key" class="text-[10px] font-mono text-slate-400/80">
+            <span v-if="geekModeEnabled && service?.config_key" class="dumb-badge font-mono !text-[10px]">
               {{ service.config_key }}:{{ service.process_name }}
             </span>
           </div>
-          <div v-if="restartEnabledDisplay === true" class="flex flex-wrap items-center gap-2 text-xs text-slate-300">
+          <div v-if="restartEnabledDisplay === true" class="dumb-page-description flex flex-wrap items-center gap-2 text-xs">
             <span
               v-if="restartTotal !== null"
-              class="px-2 py-0.5 rounded-full border border-slate-600/60 bg-slate-800/60 text-slate-200"
+              class="dumb-badge"
             >
               Restarts: {{ restartTotal }}
             </span>
             <span
               v-if="restartWindow !== null"
-              class="px-2 py-0.5 rounded-full border border-slate-600/60 bg-slate-800/60 text-slate-200"
+              class="dumb-badge"
             >
               Window: {{ restartWindow }}
             </span>
@@ -6317,12 +6339,12 @@ onMounted(async () => {
             </span>
           </div>
         </div>
-        <div class="flex shrink-0 flex-wrap items-center justify-end gap-2">
+        <div class="dumb-page-actions">
           <a
             :href="serviceDocsUrl"
             target="_blank"
             rel="noopener noreferrer"
-            class="button-small border border-slate-50/20 hover:apply shrink-0"
+            class="dumb-button shrink-0"
             title="Open service documentation"
           >
             <span class="material-symbols-rounded !text-[18px]">help</span>
@@ -6331,7 +6353,7 @@ onMounted(async () => {
           <a
             v-if="localUiDirectUrl"
             :href="localUiDirectUrl"
-            class="button-small border border-slate-50/20 hover:apply shrink-0"
+            class="dumb-button shrink-0"
             target="_blank"
             rel="noopener noreferrer"
             title="Open the service directly at its local address"
@@ -6342,7 +6364,7 @@ onMounted(async () => {
           <a
             v-if="servicePublicPortalUrl"
             :href="servicePublicPortalUrl"
-            class="button-small border border-slate-50/20 hover:apply shrink-0"
+            class="dumb-button shrink-0"
             target="_blank"
             rel="noopener noreferrer"
           >
@@ -6350,7 +6372,7 @@ onMounted(async () => {
             <span>{{ uiOpenLabel }}</span>
           </a>
         </div>
-      </div>
+      </header>
 
       <RcloneOptimizerJobBanner
         v-if="showRcloneOptimizer"
@@ -6359,16 +6381,16 @@ onMounted(async () => {
       />
 
       <div v-if="mediaProtectionStatus?.active?.length" class="px-4 pb-2">
-        <div class="flex flex-wrap items-center justify-between gap-3 rounded border border-amber-500/50 bg-amber-950/35 px-3 py-2 text-amber-100">
+        <div class="dumb-panel dumb-panel--quiet flex flex-wrap items-center justify-between gap-3 !border-[var(--app-warning)] px-3 py-2">
           <span class="flex min-w-0 items-center gap-2">
-            <span class="material-symbols-rounded text-amber-300">shield</span>
+            <span class="material-symbols-rounded text-[var(--app-warning)]">shield</span>
             <span>
-              <span class="block font-semibold">Media Library Protection is active</span>
-              <span class="block text-xs text-amber-200/80">{{ mediaProtectionStatus.active[0].target_process }} · {{ mediaProtectionStatus.active[0].status }}. Recovery waits for stable storage before restoring scans and DUMB-stopped servers.</span>
+              <span class="block font-semibold text-[var(--app-warning)]">Media Library Protection is active</span>
+              <span class="block text-xs text-[var(--app-text-muted)]">{{ mediaProtectionStatus.active[0].target_process }} · {{ mediaProtectionStatus.active[0].status }}. Recovery waits for stable storage before restoring scans and DUMB-stopped servers.</span>
             </span>
           </span>
-          <button v-if="showMediaProtection" class="button-small border border-amber-400/40 !px-3 !py-1.5" @click="mediaProtectionPanelOpen = true">Open protection</button>
-          <a v-else href="https://dumbarr.com/features/media-library-protection/" target="_blank" rel="noopener noreferrer" class="text-xs text-sky-300 hover:text-sky-200">Recovery guide ↗</a>
+          <button v-if="showMediaProtection" class="dumb-button !min-h-8 !px-3 !py-1.5" @click="mediaProtectionPanelOpen = true">Open protection</button>
+          <a v-else href="https://dumbarr.com/features/media-library-protection/" target="_blank" rel="noopener noreferrer" class="text-xs text-[var(--app-accent)] hover:underline">Recovery guide ↗</a>
         </div>
       </div>
       <RcloneOptimizerJobBanner
@@ -6568,15 +6590,15 @@ onMounted(async () => {
           <div v-if="selectedTab === 0 || selectedTab === 1">
             <div class="flex flex-wrap items-center justify-between gap-2 py-2 px-4">
               <div v-if="showServiceControls" class="flex items-center">
-                <button @click="handleServiceAction(SERVICE_ACTIONS.START, PROCESS_STATUS.RUNNING)" :disabled="isProcessing || serviceStatus === PROCESS_STATUS.RUNNING" class="button-small border border-slate-50/20 hover:start !py-2 !pr-4 !gap-0.5 rounded-r-none">
+                <button @click="handleServiceAction(SERVICE_ACTIONS.START, PROCESS_STATUS.RUNNING)" :disabled="isProcessing || serviceStatus === PROCESS_STATUS.RUNNING" class="dumb-button dumb-button--primary !rounded-r-none !py-2 !pr-4 !gap-1">
                   <span class="material-symbols-rounded !text-[20px] font-fill">play_arrow</span>
                   Start
                 </button>
-                <button @click="handleServiceAction(SERVICE_ACTIONS.STOP, PROCESS_STATUS.STOPPED)" :disabled="isProcessing || serviceStatus === PROCESS_STATUS.STOPPED" class="button-small border-t border-b border-slate-50/20 hover:stop !py-2 !px-4 !gap-0.5 rounded-none">
+                <button @click="handleServiceAction(SERVICE_ACTIONS.STOP, PROCESS_STATUS.STOPPED)" :disabled="isProcessing || serviceStatus === PROCESS_STATUS.STOPPED" class="dumb-button dumb-button--danger !rounded-none !px-4 !py-2 !gap-1">
                   <span class="material-symbols-rounded !text-[20px] font-fill">stop</span>
                   Stop
                 </button>
-                <button @click="handleServiceAction(SERVICE_ACTIONS.RESTART, null)" :disabled="isProcessing" class="button-small border border-slate-50/20 hover:restart !py-2 !gap-0.5 !pl-4 rounded-l-none">
+                <button @click="handleServiceAction(SERVICE_ACTIONS.RESTART, null)" :disabled="isProcessing" class="dumb-button !rounded-l-none !py-2 !pl-4 !gap-1">
                   <span class="material-symbols-rounded !text-[20px] font-fill">refresh</span>
                   Restart
                 </button>
@@ -6850,7 +6872,7 @@ onMounted(async () => {
                         Flow
                       </button>
                     </div>
-                    <div v-if="dependencyGraphError" class="text-amber-200">{{ dependencyGraphError }}</div>
+                    <div v-if="dependencyGraphError" class="workflow-inline-issue" role="alert" aria-live="polite"><span class="material-symbols-rounded" aria-hidden="true">error</span><span>Dependency workflow failed for {{ currentServiceName }}: {{ dependencyGraphError }}</span></div>
                     <div v-else-if="dependencyGraphLoading" class="text-slate-400">Loading dependency relationships...</div>
                     <div
                       v-else-if="!dependencyGraphContext && !dependencyGraphOutgoingRows.length && !dependencyGraphIncomingRows.length"
@@ -7057,7 +7079,7 @@ onMounted(async () => {
                       <div class="rounded border border-slate-700/60 bg-slate-900/20 p-2 space-y-2">
                         <div class="font-semibold text-slate-200">Mermaid flow</div>
                         <div v-if="dependencyGraphMermaidRendering" class="text-slate-400">Rendering flow graph...</div>
-                        <div v-else-if="dependencyGraphMermaidError" class="text-amber-200">{{ dependencyGraphMermaidError }}</div>
+                        <div v-else-if="dependencyGraphMermaidError" class="workflow-inline-issue" role="alert" aria-live="polite"><span class="material-symbols-rounded" aria-hidden="true">error</span><span>Dependency flow visualization failed: {{ dependencyGraphMermaidError }}</span></div>
                         <div
                           v-else-if="dependencyGraphMermaidSvg"
                           class="overflow-auto rounded border border-slate-700/60 bg-slate-950/40 p-2"
@@ -7494,7 +7516,7 @@ onMounted(async () => {
                         </a>
                       </div>
                       <div title="Repair, snapshot, and schedule symlink operations.">Manage repair, snapshot backup/restore, and backup scheduling for service symlink roots.</div>
-                      <div title="Used when roots override is empty." class="text-slate-400">Defaults include Decypharr, InfiniDysk, Clyde (formerly CLI Debrid), and Riven roots.</div>
+                      <div title="Used when roots override is empty." class="text-slate-400">Defaults include Decypharr, InfiniDysk, CLI Debrid, and Riven roots.</div>
                     </div>
                 </div>
                 <div
@@ -8871,7 +8893,7 @@ onMounted(async () => {
                 </button>
               </div>
 
-              <div v-if="aiError" class="rounded border border-red-500/30 bg-red-950/30 p-2 text-xs text-red-200">{{ aiError }}</div>
+              <div v-if="aiError" class="workflow-inline-issue" role="alert" aria-live="polite"><span class="material-symbols-rounded" aria-hidden="true">error</span><span>AI workflow for {{ currentServiceName }} failed: {{ aiError }}</span></div>
               <div v-if="aiTestResult" class="rounded border border-emerald-500/30 bg-emerald-950/20 p-2 text-xs text-emerald-100">
                 <div class="font-semibold">Provider test passed</div>
                 <div class="text-emerald-100/80">{{ aiTestResult.response || 'Provider responded.' }}</div>
@@ -8908,24 +8930,24 @@ onMounted(async () => {
 
           <!-- LOGS TAB -->
           <div v-if="selectedTab === serviceLogsTabId" class="grow flex flex-col overflow-hidden">
-            <div class="flex flex-col gap-2 py-2 px-4 w-full border-b border-slate-700">
+            <div class="flex flex-col gap-2 py-2 px-4 w-full border-b border-[var(--app-border-soft)]">
               <div class="flex flex-wrap items-center gap-2">
-                <Input v-model="filterText" :placeholder="'Enter text to filter logs'" class="w-full sm:w-64" />
-                <Input v-model="maxLength" min="1" :placeholder="'Max Logs'" type="number" class="w-24" />
-                <SelectComponent v-model="selectedFilter" :items="items" class="min-w-[140px]" />
+                <Input v-model="filterText" :placeholder="'Enter text to filter logs'" class="dumb-control w-full px-3 py-2 sm:w-64" />
+                <Input v-model="maxLength" min="1" :placeholder="'Max Logs'" type="number" class="dumb-control w-24 px-3 py-2" />
+                <SelectComponent v-model="selectedFilter" :items="items" class="dumb-control min-w-[140px] px-3 py-2" />
 
-                <div v-if="logSizeBytes !== null" class="text-xs text-gray-300 whitespace-nowrap shrink-0">
+                <div v-if="logSizeBytes !== null" class="text-xs text-[var(--app-text-muted)] whitespace-nowrap shrink-0">
                   Log size: {{ formatBytes(logSizeBytes) }}
                 </div>
 
                 <!-- Follow tail -->
-                <label class="flex items-center gap-1 text-xs text-gray-300 select-none whitespace-nowrap shrink-0">
+                <label class="flex items-center gap-1 text-xs text-[var(--app-text-muted)] select-none whitespace-nowrap shrink-0">
                   <input type="checkbox" v-model="followTail" class="accent-slate-400" />
                   Follow tail
                 </label>
 
                 <!-- Auto-refresh interval -->
-                <SelectComponent v-model="autoRefreshMs" :items="refreshOptions" class="min-w-[140px]" />
+                <SelectComponent v-model="autoRefreshMs" :items="refreshOptions" class="dumb-control min-w-[140px] px-3 py-2" />
 
                 <!-- Custom interval input (shown only when 'Custom' is chosen) -->
                 <Input
@@ -8934,24 +8956,24 @@ onMounted(async () => {
                   type="number"
                   min="100"
                   :placeholder="'Custom ms'"
-                  class="w-28"
+                  class="dumb-control w-28 px-3 py-2"
                 />
 
                 <!-- Manual refresh -->
-                <button @click="refreshNow" class="button-small border border-slate-50/20 hover:apply !py-2 !px-3 !gap-1 w-full sm:w-auto">
+                <button @click="refreshNow" class="dumb-button w-full !px-3 !py-2 !gap-1 sm:w-auto">
                   <span class="material-symbols-rounded !text-[18px]">refresh</span>
                   <span class="hidden md:inline">Refresh now</span>
                 </button>
 
                 <!-- Download -->
-                <button @click="downloadLogs" class="button-small download w-full sm:w-auto">
+                <button @click="downloadLogs" class="dumb-button w-full sm:w-auto">
                   <span class="material-symbols-rounded !text-[18px]">download</span>
                   <span class="hidden md:inline">Download Logs</span>
                 </button>
               </div>
             </div>
 
-            <div class="relative overflow-auto grow" ref="logContainer">
+            <div class="dumb-panel--inset relative grow overflow-auto" ref="logContainer">
               <div v-if="logsLoading && !filteredLogs.length" class="absolute inset-0 flex items-center justify-center bg-slate-950/40">
                 <span class="animate-spin material-symbols-rounded text-gray-300 mr-2">progress_activity</span>
                 <span class="text-sm text-gray-300">Loading logs...</span>
@@ -8959,8 +8981,8 @@ onMounted(async () => {
               <div v-else-if="serviceLogsKnown && !hasLogs" class="absolute inset-0 flex items-center justify-center bg-slate-950/40">
                 <span class="text-sm text-gray-300">No logs available yet.</span>
               </div>
-              <table class="w-full text-sm text-left rtl:text-right text-gray-500 dark:text-gray-400 relative">
-                <thead class="text-xs text-gray-700 uppercase bg-gray-50 dark:bg-gray-800 dark:text-gray-300 sticky top-0">
+              <table class="relative w-full text-left text-sm text-[var(--app-text-muted)] rtl:text-right">
+                <thead class="sticky top-0 bg-[var(--app-surface-muted)] text-xs font-semibold text-[var(--app-text)]">
                   <tr>
                     <th scope="col" class="px-2 py-2">Timestamp</th>
                     <th scope="col" class="px-2 py-2">Level</th>
@@ -8970,7 +8992,7 @@ onMounted(async () => {
                 </thead>
                 <tbody>
                   <tr v-for="(log, index) in filteredLogs" :key="index" :class="getLogLevelClass(log.level)"
-                    class="whitespace-nowrap odd:bg-gray-900 even:bg-gray-800">
+                    class="whitespace-nowrap odd:bg-[var(--app-bg-soft)] even:bg-[var(--app-surface)]">
                     <td class="text-xs px-2 py-0.1">{{ formatLogTimestamp(log.timestamp) }}</td>
                     <td class="text-xs px-2 py-0.1">{{ log.level }}</td>
                     <td class="text-xs px-2 py-0.1">{{ log.process }}</td>
@@ -8981,7 +9003,7 @@ onMounted(async () => {
             </div>
 
             <button
-              class="fixed bottom-4 right-4 rounded-full bg-slate-700 hover:bg-slate-500 flex items-center justify-center w-8 h-8"
+              class="dumb-button fixed bottom-4 right-4 !h-9 !min-h-9 !w-9 !rounded-full !p-0"
               @click="scrollToBottom">
               <span class="material-symbols-rounded !text-[26px]">keyboard_arrow_down</span>
             </button>
@@ -8989,22 +9011,22 @@ onMounted(async () => {
 
           <!-- TRAEFIK ACCESS LOGS TAB -->
           <div v-if="selectedTab === traefikAccessLogsTabId" class="grow flex flex-col overflow-hidden">
-        <div class="flex flex-col gap-2 py-2 px-4 w-full border-b border-slate-700">
+        <div class="flex flex-col gap-2 py-2 px-4 w-full border-b border-[var(--app-border-soft)]">
           <div class="flex flex-wrap items-center gap-2">
-            <Input v-model="filterText" :placeholder="'Enter text to filter logs'" class="w-full sm:w-64" />
-            <Input v-model="maxLength" min="1" :placeholder="'Max Logs'" type="number" class="w-24" />
-            <SelectComponent v-model="selectedFilter" :items="items" class="min-w-[140px]" />
+            <Input v-model="filterText" :placeholder="'Enter text to filter logs'" class="dumb-control w-full px-3 py-2 sm:w-64" />
+            <Input v-model="maxLength" min="1" :placeholder="'Max Logs'" type="number" class="dumb-control w-24 px-3 py-2" />
+            <SelectComponent v-model="selectedFilter" :items="items" class="dumb-control min-w-[140px] px-3 py-2" />
 
-            <div v-if="traefikAccessLogSizeBytes !== null" class="text-xs text-gray-300 whitespace-nowrap shrink-0">
+            <div v-if="traefikAccessLogSizeBytes !== null" class="text-xs text-[var(--app-text-muted)] whitespace-nowrap shrink-0">
               Log size: {{ formatBytes(traefikAccessLogSizeBytes) }}
             </div>
 
-            <label class="flex items-center gap-1 text-xs text-gray-300 select-none whitespace-nowrap shrink-0">
+            <label class="flex items-center gap-1 text-xs text-[var(--app-text-muted)] select-none whitespace-nowrap shrink-0">
               <input type="checkbox" v-model="followTail" class="accent-slate-400" />
               Follow tail
             </label>
 
-            <SelectComponent v-model="autoRefreshMs" :items="refreshOptions" class="min-w-[140px]" />
+            <SelectComponent v-model="autoRefreshMs" :items="refreshOptions" class="dumb-control min-w-[140px] px-3 py-2" />
 
             <Input
               v-if="autoRefreshMs === -1"
@@ -9012,24 +9034,24 @@ onMounted(async () => {
               type="number"
               min="100"
               :placeholder="'Custom ms'"
-              class="w-28"
+              class="dumb-control w-28 px-3 py-2"
             />
 
-            <button @click="refreshNow" class="button-small border border-slate-50/20 hover:apply !py-2 !px-3 !gap-1 w-full sm:w-auto">
+            <button @click="refreshNow" class="dumb-button w-full !px-3 !py-2 !gap-1 sm:w-auto">
               <span class="material-symbols-rounded !text-[18px]">refresh</span>
               <span class="hidden md:inline">Refresh now</span>
             </button>
 
-            <button @click="downloadTraefikAccessLogs" class="button-small download w-full sm:w-auto">
+            <button @click="downloadTraefikAccessLogs" class="dumb-button w-full sm:w-auto">
               <span class="material-symbols-rounded !text-[18px]">download</span>
               <span class="hidden md:inline">Download Logs</span>
             </button>
           </div>
         </div>
 
-        <div class="relative overflow-auto grow" ref="traefikAccessLogContainer">
-          <table class="w-full text-sm text-left rtl:text-right text-gray-500 dark:text-gray-400 relative">
-            <thead class="text-xs text-gray-700 uppercase bg-gray-50 dark:bg-gray-800 dark:text-gray-300 sticky top-0">
+        <div class="dumb-panel--inset relative grow overflow-auto" ref="traefikAccessLogContainer">
+          <table class="relative w-full text-left text-sm text-[var(--app-text-muted)] rtl:text-right">
+            <thead class="sticky top-0 bg-[var(--app-surface-muted)] text-xs font-semibold text-[var(--app-text)]">
               <tr>
                 <th scope="col" class="px-2 py-2">Timestamp</th>
                 <th scope="col" class="px-2 py-2">Level</th>
@@ -9039,7 +9061,7 @@ onMounted(async () => {
             </thead>
             <tbody>
               <tr v-for="(log, index) in filteredTraefikAccessLogs" :key="index" :class="getLogLevelClass(log.level)"
-                class="whitespace-nowrap odd:bg-gray-900 even:bg-gray-800">
+                class="whitespace-nowrap odd:bg-[var(--app-bg-soft)] even:bg-[var(--app-surface)]">
                 <td class="text-xs px-2 py-0.1">{{ formatLogTimestamp(log.timestamp) }}</td>
                 <td class="text-xs px-2 py-0.1">{{ log.level }}</td>
                 <td class="text-xs px-2 py-0.1">{{ log.process }}</td>
@@ -9050,7 +9072,7 @@ onMounted(async () => {
         </div>
 
         <button
-          class="fixed bottom-4 right-4 rounded-full bg-slate-700 hover:bg-slate-500 flex items-center justify-center w-8 h-8"
+          class="dumb-button fixed bottom-4 right-4 !h-9 !min-h-9 !w-9 !rounded-full !p-0"
           @click="scrollToBottom(traefikAccessLogContainer)">
           <span class="material-symbols-rounded !text-[26px]">keyboard_arrow_down</span>
         </button>
@@ -9058,22 +9080,22 @@ onMounted(async () => {
 
           <!-- DBREPAIR LOGS TAB -->
           <div v-if="selectedTab === dbrepairLogsTabId" class="grow flex flex-col overflow-hidden">
-        <div class="flex flex-col gap-2 py-2 px-4 w-full border-b border-slate-700">
+        <div class="flex flex-col gap-2 py-2 px-4 w-full border-b border-[var(--app-border-soft)]">
           <div class="flex flex-wrap items-center gap-2">
-            <Input v-model="filterText" :placeholder="'Enter text to filter logs'" class="w-full sm:w-64" />
-            <Input v-model="maxLength" min="1" :placeholder="'Max Logs'" type="number" class="w-24" />
-            <SelectComponent v-model="selectedFilter" :items="items" class="min-w-[140px]" />
+            <Input v-model="filterText" :placeholder="'Enter text to filter logs'" class="dumb-control w-full px-3 py-2 sm:w-64" />
+            <Input v-model="maxLength" min="1" :placeholder="'Max Logs'" type="number" class="dumb-control w-24 px-3 py-2" />
+            <SelectComponent v-model="selectedFilter" :items="items" class="dumb-control min-w-[140px] px-3 py-2" />
 
-            <div v-if="dbrepairLogSizeBytes !== null" class="text-xs text-gray-300 whitespace-nowrap shrink-0">
+            <div v-if="dbrepairLogSizeBytes !== null" class="text-xs text-[var(--app-text-muted)] whitespace-nowrap shrink-0">
               Log size: {{ formatBytes(dbrepairLogSizeBytes) }}
             </div>
 
-            <label class="flex items-center gap-1 text-xs text-gray-300 select-none whitespace-nowrap shrink-0">
+            <label class="flex items-center gap-1 text-xs text-[var(--app-text-muted)] select-none whitespace-nowrap shrink-0">
               <input type="checkbox" v-model="followTail" class="accent-slate-400" />
               Follow tail
             </label>
 
-            <SelectComponent v-model="autoRefreshMs" :items="refreshOptions" class="min-w-[140px]" />
+            <SelectComponent v-model="autoRefreshMs" :items="refreshOptions" class="dumb-control min-w-[140px] px-3 py-2" />
 
             <Input
               v-if="autoRefreshMs === -1"
@@ -9081,24 +9103,24 @@ onMounted(async () => {
               type="number"
               min="100"
               :placeholder="'Custom ms'"
-              class="w-28"
+              class="dumb-control w-28 px-3 py-2"
             />
 
-            <button @click="refreshNow" class="button-small border border-slate-50/20 hover:apply !py-2 !px-3 !gap-1 w-full sm:w-auto">
+            <button @click="refreshNow" class="dumb-button w-full !px-3 !py-2 !gap-1 sm:w-auto">
               <span class="material-symbols-rounded !text-[18px]">refresh</span>
               <span class="hidden md:inline">Refresh now</span>
             </button>
 
-            <button @click="downloadDbrepairLogs" class="button-small download w-full sm:w-auto">
+            <button @click="downloadDbrepairLogs" class="dumb-button w-full sm:w-auto">
               <span class="material-symbols-rounded !text-[18px]">download</span>
               <span class="hidden md:inline">Download Logs</span>
             </button>
           </div>
         </div>
 
-        <div class="relative overflow-auto grow" ref="dbrepairLogContainer">
-          <table class="w-full text-sm text-left rtl:text-right text-gray-500 dark:text-gray-400 relative">
-            <thead class="text-xs text-gray-700 uppercase bg-gray-50 dark:bg-gray-800 dark:text-gray-300 sticky top-0">
+        <div class="dumb-panel--inset relative grow overflow-auto" ref="dbrepairLogContainer">
+          <table class="relative w-full text-left text-sm text-[var(--app-text-muted)] rtl:text-right">
+            <thead class="sticky top-0 bg-[var(--app-surface-muted)] text-xs font-semibold text-[var(--app-text)]">
               <tr>
                 <th scope="col" class="px-2 py-2">Timestamp</th>
                 <th scope="col" class="px-2 py-2">Level</th>
@@ -9108,7 +9130,7 @@ onMounted(async () => {
             </thead>
             <tbody>
               <tr v-for="(log, index) in filteredDbrepairLogs" :key="index" :class="getLogLevelClass(log.level)"
-                class="whitespace-nowrap odd:bg-gray-900 even:bg-gray-800">
+                class="whitespace-nowrap odd:bg-[var(--app-bg-soft)] even:bg-[var(--app-surface)]">
                 <td class="text-xs px-2 py-0.1">{{ formatLogTimestamp(log.timestamp) }}</td>
                 <td class="text-xs px-2 py-0.1">{{ log.level }}</td>
                 <td class="text-xs px-2 py-0.1">{{ log.process }}</td>
@@ -9119,7 +9141,7 @@ onMounted(async () => {
         </div>
 
         <button
-          class="fixed bottom-4 right-4 rounded-full bg-slate-700 hover:bg-slate-500 flex items-center justify-center w-8 h-8"
+          class="dumb-button fixed bottom-4 right-4 !h-9 !min-h-9 !w-9 !rounded-full !p-0"
           @click="scrollToBottom(dbrepairLogContainer)">
           <span class="material-symbols-rounded !text-[26px]">keyboard_arrow_down</span>
         </button>
@@ -9258,7 +9280,7 @@ onMounted(async () => {
         <div class="flex flex-col gap-2 px-4 py-3 border-t border-slate-700 text-xs text-slate-300 sm:flex-row sm:items-center sm:justify-between">
           <span v-if="autoRestartLoading">Saving...</span>
           <span v-else-if="autoRestartSaved" class="text-emerald-300">Saved</span>
-          <span v-else-if="autoRestartError" class="text-rose-300">{{ autoRestartError }}</span>
+          <span v-else-if="autoRestartError" class="workflow-inline-issue" role="alert" aria-live="polite"><span class="material-symbols-rounded" aria-hidden="true">error</span><span>Auto-restart settings workflow for {{ currentServiceName }}: {{ autoRestartError }}</span></span>
           <span v-else class="text-slate-400">Apply in memory (temporary), or apply + save to file (persisted).</span>
           <div class="flex flex-wrap items-center gap-2">
             <button

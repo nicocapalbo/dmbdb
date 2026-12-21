@@ -410,54 +410,55 @@ onMounted(loadSettings)
 </script>
 
 <template>
-  <div class="min-h-full space-y-4 bg-gray-900 px-4 py-4 text-white md:px-8">
+  <main class="dumb-page min-h-full space-y-4 px-4 py-4 md:px-8">
     <InfoBar />
 
-    <header class="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
-      <div>
-        <h1 class="text-3xl font-bold">Stack AI Assist</h1>
-        <p class="mt-1 text-xs text-slate-400">Compare real service evidence over time, inspect what was included, and continue the investigation without rebuilding context.</p>
+    <header class="dumb-page-head">
+      <div class="dumb-page-head__copy">
+        <h1 class="dumb-page-title">Stack AI Assist</h1>
+        <p class="dumb-page-description">Compare real service evidence over time, inspect what was included, and continue the investigation without rebuilding context.</p>
       </div>
-      <div class="flex flex-wrap gap-2">
-        <button class="button-small border border-slate-50/20 !px-3 !py-2" :disabled="loading || supported === false" title="Build evidence without contacting the provider" @click="runStackDiagnosis(true)">
+      <div class="dumb-page-actions">
+        <button class="dumb-button" :disabled="loading || supported === false" title="Build evidence without contacting the provider" @click="runStackDiagnosis(true)">
           <span class="material-symbols-rounded !text-[18px]">visibility</span><span>Preview evidence</span>
         </button>
-        <button class="button-small border border-slate-50/20 !px-3 !py-2" :disabled="loading || !aiSettings.enabled || unavailableModelSelected || supported === false" :title="unavailableModelSelected ? 'Choose a supported text model before analyzing.' : 'Analyze with the configured provider'" @click="runStackDiagnosis(false)">
+        <button class="dumb-button dumb-button--primary" :disabled="loading || !aiSettings.enabled || unavailableModelSelected || supported === false" :title="unavailableModelSelected ? 'Choose a supported text model before analyzing.' : 'Analyze with the configured provider'" @click="runStackDiagnosis(false)">
           <span v-if="loading" class="animate-spin material-symbols-rounded !text-[18px]">progress_activity</span>
           <span v-else class="material-symbols-rounded !text-[18px]">psychology</span><span>Analyze stack</span>
         </button>
       </div>
     </header>
 
-    <div v-if="supported === false" class="border border-amber-500/30 bg-amber-950/30 p-3 text-sm text-amber-100">This backend does not expose AI diagnostics.</div>
-    <div v-if="error" class="border border-red-500/30 bg-red-950/30 p-3 text-sm text-red-200">{{ error }}</div>
+    <div v-if="supported === false" class="dumb-panel dumb-panel--quiet p-4 text-sm" role="status">This backend does not expose AI diagnostics.</div>
+    <div v-if="error" class="dumb-panel dumb-panel--quiet dumb-badge--danger p-4 text-sm" role="alert">{{ error }}</div>
 
-    <section class="border border-slate-700/70 bg-slate-900/30">
-      <div class="border-b border-slate-700/60 px-3 py-3">
-        <div class="text-sm font-semibold text-slate-100">Choose a focus</div>
-        <div class="mt-2 flex flex-wrap gap-1" role="group" aria-label="Diagnostic presets">
+    <section class="dumb-panel overflow-hidden">
+      <div class="dumb-panel-heading border-b border-[color:var(--app-border-soft)] px-4 py-3">
+        <div class="text-sm font-semibold">Choose a focus</div>
+        <div class="dumb-tablist mt-2" role="group" aria-label="Diagnostic presets">
           <button
             v-for="preset in presets"
             :key="preset.id"
             type="button"
-            class="border px-3 py-1.5 text-xs"
+            class="dumb-tab text-xs"
             :class="selectedPreset === preset.id ? 'border-sky-400 bg-sky-950/60 text-sky-100' : 'border-slate-700 bg-slate-950/50 text-slate-300 hover:border-slate-500'"
+            :data-selected="selectedPreset === preset.id"
             @click="applyPreset(preset)"
           >{{ preset.label }}</button>
         </div>
       </div>
-      <div class="grid gap-3 px-3 py-3 lg:grid-cols-[180px_250px_minmax(300px,1fr)]">
+      <div class="grid gap-3 p-4 lg:grid-cols-[180px_250px_minmax(300px,1fr)]">
         <label class="space-y-1">
           <span class="text-xs text-slate-400">Current window</span>
-          <SelectComponent v-model="aiSettings.diagnostic_window_hours" :items="windowOptions" class="w-full" />
+          <SelectComponent v-model="aiSettings.diagnostic_window_hours" :items="windowOptions" class="w-full dumb-control" />
         </label>
         <label class="space-y-1">
           <span class="text-xs text-slate-400">Compare with</span>
-          <SelectComponent v-model="aiSettings.comparison_mode" :items="comparisonOptions" class="w-full" />
+          <SelectComponent v-model="aiSettings.comparison_mode" :items="comparisonOptions" class="w-full dumb-control" />
         </label>
         <label class="space-y-1">
           <span class="text-xs text-slate-400">Question or focus</span>
-          <textarea v-model="question" rows="2" class="w-full border border-slate-700 bg-slate-950/70 px-3 py-2 text-sm outline-none focus:border-sky-500" placeholder="How has the stack been running? Any changes or useful optimizations?"></textarea>
+          <textarea v-model="question" rows="2" class="dumb-control w-full px-3 py-2 text-sm" placeholder="How has the stack been running? Any changes or useful optimizations?"></textarea>
         </label>
       </div>
     </section>
@@ -473,16 +474,16 @@ onMounted(loadSettings)
       @follow-up="askFollowUp"
     />
 
-    <details class="border border-slate-700/70 bg-slate-900/30">
-      <summary class="cursor-pointer px-3 py-3 text-sm font-semibold text-slate-100">Provider settings</summary>
-      <div class="space-y-4 border-t border-slate-700/60 p-3">
+    <details class="dumb-panel overflow-hidden">
+      <summary class="dumb-panel-heading cursor-pointer px-4 py-3 text-sm font-semibold">Provider settings</summary>
+      <div class="space-y-4 border-t border-[color:var(--app-border-soft)] p-4">
         <div v-if="providerProfilesSupported" class="grid gap-3 border-b border-slate-700/60 pb-4 md:grid-cols-[minmax(220px,1fr)_minmax(220px,1fr)_auto]">
           <label class="block space-y-1">
             <span class="block text-xs text-slate-400">Saved provider</span>
             <SelectComponent
               v-model="selectedProfileId"
               :items="profileOptions"
-              class="w-full"
+              class="w-full dumb-control"
               :disabled="profileBusy"
               @update:model-value="switchProviderProfile"
             />
@@ -492,23 +493,23 @@ onMounted(loadSettings)
           </label>
           <label class="block space-y-1">
             <span class="block text-xs text-slate-400">Profile name</span>
-            <Input v-model="profileName" class="w-full" maxlength="80" placeholder="Home Gemini, Local Ollama…" />
+            <Input v-model="profileName" class="w-full dumb-control" maxlength="80" placeholder="Home Gemini, Local Ollama…" />
           </label>
           <div class="flex flex-wrap items-end gap-2">
-            <button class="button-small border border-slate-50/20 !px-3 !py-2" :disabled="profileBusy" title="Start a new provider profile using the current form values." @click="startNewProfile">
+            <button class="border border-slate-50/20 !px-3 !py-2 dumb-button" :disabled="profileBusy" title="Start a new provider profile using the current form values." @click="startNewProfile">
               <span class="material-symbols-rounded !text-[18px]">add</span><span>New</span>
             </button>
-            <button class="button-small border border-slate-50/20 !px-3 !py-2" :disabled="profileBusy || !profileName.trim()" title="Save the provider, endpoint settings, model, key, timeout, and temperature under this profile name." @click="saveProviderProfile">
+            <button class="border border-slate-50/20 !px-3 !py-2 dumb-button dumb-button--primary" :disabled="profileBusy || !profileName.trim()" title="Save the provider, endpoint settings, model, key, timeout, and temperature under this profile name." @click="saveProviderProfile">
               <span class="material-symbols-rounded !text-[18px]">bookmark_add</span><span>{{ editingProfile ? 'Update profile' : 'Save profile' }}</span>
             </button>
-            <button class="button-small border border-red-500/40 !px-3 !py-2 text-red-200" :disabled="profileBusy || !selectedProfile" title="Delete the selected saved provider profile." @click="removeProviderProfile">
+            <button class="border border-red-500/40 !px-3 !py-2 text-red-200 dumb-button dumb-button--danger" :disabled="profileBusy || !selectedProfile" title="Delete the selected saved provider profile." @click="removeProviderProfile">
               <span class="material-symbols-rounded !text-[18px]">delete</span><span>Delete</span>
             </button>
           </div>
         </div>
         <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-          <label class="block space-y-1"><span class="block text-xs text-slate-400">Provider</span><SelectComponent v-model="aiSettings.provider" :items="aiProviderOptions" class="w-full" /></label>
-          <label v-if="!providerEndpointManaged" class="block space-y-1"><span class="block text-xs text-slate-400">Base URL</span><Input v-model="aiSettings.base_url" class="w-full" /></label>
+          <label class="block space-y-1"><span class="block text-xs text-slate-400">Provider</span><SelectComponent v-model="aiSettings.provider" :items="aiProviderOptions" class="w-full dumb-control" /></label>
+          <label v-if="!providerEndpointManaged" class="block space-y-1"><span class="block text-xs text-slate-400">Base URL</span><Input v-model="aiSettings.base_url" class="w-full dumb-control" /></label>
           <div v-else class="block space-y-1">
             <span class="block text-xs text-slate-400">Endpoint</span>
             <div class="flex min-h-9 items-center border border-slate-700/70 bg-slate-950/40 px-3 text-xs text-slate-300">
@@ -518,9 +519,9 @@ onMounted(loadSettings)
           <div class="space-y-1">
             <span class="block text-xs text-slate-400">Model</span>
             <div class="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-              <Input v-if="!modelOptions.length" v-model="aiSettings.model" class="w-full" placeholder="Model name" />
-              <SelectComponent v-else v-model="aiSettings.model" :items="modelOptions" class="w-full" />
-              <button class="button-small self-stretch border border-slate-50/20 !px-2 !py-0" :disabled="modelsLoading || !modelDiscoverySupported" title="Load models" @click="loadModels"><span class="material-symbols-rounded !text-[17px]" :class="{ 'animate-spin': modelsLoading }">{{ modelsLoading ? 'progress_activity' : 'refresh' }}</span></button>
+              <Input v-if="!modelOptions.length" v-model="aiSettings.model" class="w-full dumb-control" placeholder="Model name" />
+              <SelectComponent v-else v-model="aiSettings.model" :items="modelOptions" class="w-full dumb-control" />
+              <button class="self-stretch border border-slate-50/20 !px-2 !py-0 dumb-button" :disabled="modelsLoading || !modelDiscoverySupported" title="Load models" @click="loadModels"><span class="material-symbols-rounded !text-[17px]" :class="{ 'animate-spin': modelsLoading }">{{ modelsLoading ? 'progress_activity' : 'refresh' }}</span></button>
             </div>
             <div v-if="modelsStatus" class="text-[11px] text-slate-500">{{ modelsStatus }}</div>
             <div
@@ -549,7 +550,7 @@ onMounted(loadSettings)
               {{ selectedModelCompatibility.reason }}
             </div>
           </div>
-          <label class="block space-y-1"><span class="block text-xs text-slate-400">API key</span><div class="relative"><Input v-model="aiSettings.api_key" :type="apiKeyVisible ? 'text' : 'password'" class="w-full pr-10" :placeholder="aiSettings.api_key_configured ? 'Stored key configured' : (providerNeedsKey ? 'Required' : 'Optional')" /><button type="button" class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400" :title="apiKeyVisible ? 'Hide API key' : 'Show API key'" @click="apiKeyVisible = !apiKeyVisible"><span class="material-symbols-rounded !text-[18px]">{{ apiKeyVisible ? 'visibility_off' : 'visibility' }}</span></button></div></label>
+          <label class="block space-y-1"><span class="block text-xs text-slate-400">API key</span><div class="relative"><Input v-model="aiSettings.api_key" :type="apiKeyVisible ? 'text' : 'password'" class="w-full pr-10 dumb-control" :placeholder="aiSettings.api_key_configured ? 'Stored key configured' : (providerNeedsKey ? 'Required' : 'Optional')" /><button type="button" class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 dumb-button !min-h-8 !px-2 !py-1" :title="apiKeyVisible ? 'Hide API key' : 'Show API key'" @click="apiKeyVisible = !apiKeyVisible"><span class="material-symbols-rounded !text-[18px]">{{ apiKeyVisible ? 'visibility_off' : 'visibility' }}</span></button></div></label>
         </div>
         <div v-if="geminiProviderSelected" class="border border-sky-500/30 bg-sky-950/30 p-3 text-xs leading-5 text-sky-100">
           DUMB manages the official Gemini API endpoint automatically. Gemini API has a limited free tier for eligible regions and models. Create a restricted key in
@@ -561,21 +562,21 @@ onMounted(loadSettings)
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <label class="flex items-center gap-2 text-xs text-slate-300"><input v-model="aiSettings.enabled" type="checkbox" class="accent-sky-400" /> Enable provider calls</label>
-          <button class="button-small border border-slate-50/20 !px-3 !py-2" :disabled="testing || !aiSettings.model || unavailableModelSelected" :title="unavailableModelSelected ? 'Choose a supported text model before testing.' : 'Test the configured provider and model.'" @click="testProvider"><span class="material-symbols-rounded !text-[18px]" :class="{ 'animate-spin': testing }">{{ testing ? 'progress_activity' : 'network_check' }}</span><span>Test</span></button>
-          <button class="button-small border border-slate-50/20 !px-3 !py-2" :disabled="saving" @click="saveSettings"><span class="material-symbols-rounded !text-[18px]" :class="{ 'animate-spin': saving }">{{ saving ? 'progress_activity' : 'save' }}</span><span>Save</span></button>
+          <button class="border border-slate-50/20 !px-3 !py-2 dumb-button" :disabled="testing || !aiSettings.model || unavailableModelSelected" :title="unavailableModelSelected ? 'Choose a supported text model before testing.' : 'Test the configured provider and model.'" @click="testProvider"><span class="material-symbols-rounded !text-[18px]" :class="{ 'animate-spin': testing }">{{ testing ? 'progress_activity' : 'network_check' }}</span><span>Test</span></button>
+          <button class="border border-slate-50/20 !px-3 !py-2 dumb-button dumb-button--primary" :disabled="saving" @click="saveSettings"><span class="material-symbols-rounded !text-[18px]" :class="{ 'animate-spin': saving }">{{ saving ? 'progress_activity' : 'save' }}</span><span>Save</span></button>
           <span v-if="testResult" class="text-xs text-emerald-300">Provider test passed</span>
         </div>
       </div>
     </details>
 
-    <details class="border border-slate-700/70 bg-slate-900/30">
-      <summary class="cursor-pointer px-3 py-3 text-sm font-semibold text-slate-100">Evidence settings</summary>
-      <div class="space-y-3 border-t border-slate-700/60 p-3">
+    <details class="dumb-panel overflow-hidden">
+      <summary class="dumb-panel-heading cursor-pointer px-4 py-3 text-sm font-semibold">Evidence settings</summary>
+      <div class="space-y-3 border-t border-[color:var(--app-border-soft)] p-4">
         <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <label class="space-y-1"><span class="text-xs text-slate-400">Recent log characters</span><Input v-model="aiSettings.max_log_chars" type="number" min="1000" max="200000" /></label>
-          <label class="space-y-1"><span class="text-xs text-slate-400">Deep-scan budget (MiB)</span><Input v-model="aiSettings.max_log_scan_mb" type="number" min="1" max="1024" /></label>
-          <label class="space-y-1"><span class="text-xs text-slate-400">Docs characters</span><Input v-model="aiSettings.max_docs_chars" type="number" min="1000" max="60000" /></label>
-          <label class="space-y-1"><span class="text-xs text-slate-400">Provider timeout seconds</span><Input v-model="aiSettings.timeout_sec" type="number" min="5" max="300" /></label>
+          <label class="space-y-1"><span class="text-xs text-slate-400">Recent log characters</span><Input v-model="aiSettings.max_log_chars" type="number" min="1000" max="200000" class="dumb-control" /></label>
+          <label class="space-y-1"><span class="text-xs text-slate-400">Deep-scan budget (MiB)</span><Input v-model="aiSettings.max_log_scan_mb" type="number" min="1" max="1024" class="dumb-control" /></label>
+          <label class="space-y-1"><span class="text-xs text-slate-400">Docs characters</span><Input v-model="aiSettings.max_docs_chars" type="number" min="1000" max="60000" class="dumb-control" /></label>
+          <label class="space-y-1"><span class="text-xs text-slate-400">Provider timeout seconds</span><Input v-model="aiSettings.timeout_sec" type="number" min="5" max="300" class="dumb-control" /></label>
         </div>
         <div class="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
           <label v-for="option in [
@@ -596,18 +597,18 @@ onMounted(loadSettings)
       </div>
     </details>
 
-    <details v-if="bundlePreview" class="border border-slate-700/70 bg-slate-900/30">
-      <summary class="cursor-pointer px-3 py-3 text-sm font-semibold text-slate-100">Redacted diagnostic bundle</summary>
-      <div class="border-t border-slate-700/60 p-3">
+    <details v-if="bundlePreview" class="dumb-panel overflow-hidden">
+      <summary class="dumb-panel-heading cursor-pointer px-4 py-3 text-sm font-semibold">Redacted diagnostic bundle</summary>
+      <div class="border-t border-[color:var(--app-border-soft)] p-4">
         <div class="mb-2 flex items-center justify-between gap-2">
           <span class="text-xs text-slate-400">{{ dryRun ? 'Preview only' : 'Sent to provider' }}</span>
           <div class="flex gap-2">
-            <button class="button-small border border-slate-50/20 !p-2" title="Copy JSON" @click="copyBundle"><span class="material-symbols-rounded !text-[18px]">content_copy</span></button>
-            <button class="button-small border border-slate-50/20 !p-2" title="Download JSON" @click="downloadBundle"><span class="material-symbols-rounded !text-[18px]">download</span></button>
+            <button class="border border-slate-50/20 !p-2 dumb-button" title="Copy JSON" @click="copyBundle"><span class="material-symbols-rounded !text-[18px]">content_copy</span></button>
+            <button class="border border-slate-50/20 !p-2 dumb-button" title="Download JSON" @click="downloadBundle"><span class="material-symbols-rounded !text-[18px]">download</span></button>
           </div>
         </div>
         <pre class="max-h-[620px] overflow-auto border border-slate-800 bg-slate-950/80 p-3 text-xs leading-5 text-slate-200">{{ bundlePreview }}</pre>
       </div>
     </details>
-  </div>
+  </main>
 </template>

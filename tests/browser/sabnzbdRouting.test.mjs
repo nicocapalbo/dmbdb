@@ -17,7 +17,7 @@ async function close(server) {
   await new Promise(resolve => { server.close(resolve); server.closeAllConnections() })
 }
 async function stop(child) {
-  if (!child || child.exitCode !== null) return
+  if (!child || child.exitCode !== null || child.signalCode !== null) return
   const exited = once(child, 'exit')
   child.kill('SIGTERM')
   const force = setTimeout(() => child.kill('SIGKILL'), 5000)
@@ -92,7 +92,7 @@ for (const [name, browserType] of [['chromium', chromium], ['firefox', firefox]]
         for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { output = (output + chunk).slice(-8000) })
         let ready = false
         for (let attempt = 0; attempt < 100; attempt++) {
-          if (child.exitCode !== null) throw new Error('Built frontend exited: ' + output)
+          if (child.exitCode !== null || child.signalCode !== null) throw new Error('Built frontend exited: ' + output)
           try { if ((await fetch(origin + '/api/health')).ok) { ready = true; break } } catch {}
           await delay(100)
         }
@@ -145,7 +145,7 @@ for (const [name, browserType] of [['chromium', chromium], ['firefox', firefox]]
       await stop(child)
       await close(frontend)
       await close(upstream)
-      assert.ok(!child || child.exitCode !== null)
+      assert.ok(!child || child.exitCode !== null || child.signalCode !== null)
     }
   })
 }

@@ -85,11 +85,11 @@ function operate(operation) {
 </script>
 
 <template>
-  <details :open="expanded" class="pt-3 space-y-3" :aria-busy="busy || applyPending" data-setup-action-form>
-    <summary class="cursor-pointer text-cyan-200">{{ action.explicit_only ? 'Configure and run this check' : 'Configure this step' }}</summary>
-    <div v-if="guided && (visibleFields.length || transientFields.length)" class="sticky top-20 z-10 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-cyan-500 bg-gray-900 p-3 shadow-lg" data-setup-apply-jump-scope>
+  <details :open="expanded" class="dumb-page dumb-panel dumb-panel--quiet space-y-3 p-4" :aria-busy="busy || applyPending" data-setup-action-form>
+    <summary class="dumb-panel-heading cursor-pointer">{{ action.explicit_only ? 'Configure and run this check' : 'Configure this step' }}</summary>
+    <div v-if="guided && (visibleFields.length || transientFields.length)" class="dumb-panel dumb-panel--inset sticky top-20 z-10 flex flex-wrap items-center justify-between gap-2 p-3 shadow-lg" data-setup-apply-jump-scope>
       <p class="min-w-0 text-sm font-semibold">This step: {{ action.label || 'Current configuration' }}</p>
-      <button type="button" class="rounded border-2 border-cyan-300 bg-cyan-700 px-3 py-2 text-sm font-semibold disabled:opacity-50" :disabled="busy || applyPending" :aria-controls="applyAreaId" data-setup-apply-jump @click="jumpToApply">{{ action.explicit_only ? 'Go to run controls' : 'Go to Apply configuration' }}</button>
+      <button type="button" class="dumb-button" :disabled="busy || applyPending" :aria-controls="applyAreaId" data-setup-apply-jump @click="jumpToApply">{{ action.explicit_only ? 'Go to run controls' : 'Go to Apply configuration' }}</button>
     </div>
     <SetupSettingChanges :evidence="action.evidence" :required-proof="action.requires_runtime_verification === true" :required-keys="action.required_setting_keys" />
     <SetupFields :model-value="modelValue" :fields="displayFields" :context-fields="contextFields.length ? contextFields : fields" :actions="actions" :services="services" :guided="guided" :disabled="busy" @update:model-value="updateDraft" />
@@ -98,16 +98,16 @@ function operate(operation) {
     <p v-if="workflow" class="text-sm text-amber-100">This test can download data, import a selected item and refresh the selected media server. Authorize that scope, preview the proposed work, then choose Run this check.</p>
     <p v-if="cleanupOnly" class="text-sm text-amber-100">Cleanup recovery only removes artifacts owned by the recorded test. It does not start a new download or import; it may refresh the removed test entry in the media server.</p>
     <div v-if="action.previewable" class="space-y-2">
-      <button type="button" class="rounded border border-cyan-400 px-3 py-2 disabled:opacity-50" :disabled="busy" @click="operate('preview')">Preview changes</button>
+      <button type="button" class="dumb-button" :disabled="busy" @click="operate('preview')">Preview changes</button>
       <p v-if="!ready && action.evidence?.changes?.length" class="text-sm text-amber-100">Refresh the preview for your current choices before approving changes.</p>
       <label v-if="needsConsent" class="block text-sm"><input type="checkbox" :checked="accepted" :disabled="!ready" @change="accept"> I reviewed these changes and authorize updating this existing configuration.</label>
     </div>
-    <section ref="applyArea" :id="applyAreaId" tabindex="-1" class="space-y-3 rounded-lg border border-cyan-500 bg-cyan-950/30 p-4" data-setup-apply-scope>
+    <section ref="applyArea" :id="applyAreaId" tabindex="-1" class="dumb-panel dumb-panel--inset space-y-3 p-4" data-setup-apply-scope>
       <p class="font-semibold">Apply only this step: {{ action.label || 'Current configuration' }}</p>
       <p v-if="visibleFields.length" class="text-sm text-gray-200">Includes: {{ visibleFields.map(field => field.label || field.key).join(', ') }}.</p>
       <p v-if="scanRequiredLibraries" class="text-sm font-medium text-gray-200" data-setup-library-consent>For each missing library, check both “Create this library only when missing” and “Scan this new library after creation” to authorize creation. This media server starts its first scan immediately.</p>
       <p v-else class="text-sm text-gray-200">Other setup steps are applied separately. Entering values here does not apply them.</p>
-      <fieldset v-if="transientFields.length" class="space-y-3 rounded border border-gray-500 p-3" :disabled="busy || applyPending" data-setup-transient-consents>
+      <fieldset v-if="transientFields.length" class="dumb-panel dumb-panel--quiet space-y-3 p-3" :disabled="busy || applyPending" data-setup-transient-consents>
         <legend class="px-1 font-semibold">Your agreement for this request</legend>
         <p v-if="action.consent_scope" class="text-sm font-medium text-gray-200" data-setup-consent-scope>{{ action.consent_scope }}</p>
         <p class="text-sm text-gray-200">Review the current settings above. Avoid changing the same native settings elsewhere while DUMB applies this request.</p>
@@ -117,7 +117,7 @@ function operate(operation) {
         </label>
         <p class="text-xs text-gray-300">These agreements are cleared after this request. They are not saved for a retry or a later visit.</p>
       </fieldset>
-      <button type="button" class="w-full rounded-lg border-2 border-cyan-300 bg-cyan-700 px-5 py-3 text-base font-semibold shadow-sm hover:bg-cyan-600 disabled:opacity-50 sm:w-auto" :disabled="busy || applyPending || !workflowAuthorized || (action.previewable && needsConsent && !accepted)" ref="applyButton" data-setup-apply @click="operate('apply')">{{ applyPending ? 'Applying configuration…' : cleanupOnly ? 'Clean up test artifacts' : action.explicit_only ? 'Run this check' : 'Apply configuration' }}</button>
+      <button type="button" class="dumb-button dumb-button--primary w-full px-5 py-3 text-base shadow-sm sm:w-auto" :disabled="busy || applyPending || !workflowAuthorized || (action.previewable && needsConsent && !accepted)" ref="applyButton" data-setup-apply @click="operate('apply')">{{ applyPending ? 'Applying configuration…' : cleanupOnly ? 'Clean up test artifacts' : action.explicit_only ? 'Run this check' : 'Apply configuration' }}</button>
       <div v-if="applyAttempted" role="status" aria-live="polite" class="space-y-2 rounded-lg border p-3 text-sm" :class="feedback.state === 'success' ? 'border-emerald-400 bg-emerald-950/30' : feedback.state === 'pending' ? 'border-cyan-300' : 'border-amber-400 bg-amber-950/30'" :data-setup-apply-result="feedback.state">
         <p class="font-semibold">{{ feedback.title }}</p>
         <p>{{ feedback.detail }}</p>

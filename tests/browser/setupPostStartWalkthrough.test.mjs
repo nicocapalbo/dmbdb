@@ -152,7 +152,7 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       assert.match(await summary.innerText(), /1 step was confirmed by you/)
       assert.match(await summary.innerText(), /confirmed by you.*separately from automatically checked/s)
       assert.match(await summary.innerText(), /Choose a music quality profile · Left for later/)
-      assert.match(await guide.locator('[data-setup-walkthrough-count]').innerText(), /2 checked · 1 confirmed by you · 1 still need attention/)
+      assert.equal(await guide.locator('[data-setup-walkthrough-count]').getAttribute('aria-label'), '2 checked; 1 confirmed by you; 0 configured, not verified; 1 still need attention')
       await capture('resumed-summary')
       await summary.getByRole('button', { name: 'Review unfinished steps', exact: true }).click()
       await current.getByRole('heading', { name: 'Choose a music quality profile', exact: true }).waitFor()

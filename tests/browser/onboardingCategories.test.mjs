@@ -62,6 +62,7 @@ const optionalCatalog = [
   metadata('bazarr', 'Bazarr'),
   metadata('authelia', 'Authelia'),
   metadata('audiobookshelf', 'Audiobookshelf'),
+  metadata('kavita', 'Kavita'),
   metadata('aiostreams', 'AIOStreams'),
   metadata('future_amber', 'Amber utility'),
 ]
@@ -193,6 +194,7 @@ for (const [name, browserType] of [['chromium', chromium], ['firefox', firefox]]
       await page.keyboard.press('Enter')
       await page.waitForFunction(() => document.querySelector('[data-service-category="media-playback"]').open)
       assert.equal(await checkbox(page, 'Audiobookshelf').count(), 0)
+      assert.equal(await checkbox(page, 'Kavita').isVisible(), true)
       assert.equal(await playback.getByText('already enabled', { exact: false }).count() >= 1, true)
       await checkbox(page, 'AIOStreams').focus()
       await page.keyboard.press('Space')

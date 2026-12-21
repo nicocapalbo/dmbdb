@@ -136,35 +136,35 @@ const autheliaSelected = computed(() => selectedKeys.value.includes('authelia'))
 </script>
 
 <template>
-        <section class="bg-gray-900 flex justify-center py-12 px-4">
-            <div class="w-full max-w-3xl bg-gray-800 rounded-2xl shadow-lg p-8 space-y-6">
+        <section>
+            <div class="space-y-6">
             
             <!-- Header -->
-            <h2 class="text-2xl font-semibold text-white">Companion services</h2>
+            <h2 class="text-2xl font-semibold text-[var(--app-text)]">Companion services</h2>
             
             <!-- Description -->
-            <p v-if="optionalOptionsForDisplay.length" class="text-gray-300">
+            <p v-if="optionalOptionsForDisplay.length" class="text-[var(--app-text-muted)]">
                 Choose any additional services you'd like to enable to extend your selected arrangement.
             </p>
-            <div v-if="optionalOptionsForDisplay.length" class="rounded-md border border-blue-500/40 bg-blue-900/20 p-3 text-sm text-blue-100">
+            <div v-if="optionalOptionsForDisplay.length" class="dumb-panel dumb-panel--quiet rounded-md border border-[var(--app-accent)] bg-[var(--app-bg-soft)] p-3 text-sm text-[var(--app-accent)]">
                 Available choices depend on your selected services and backend support.
                 Required dependencies are configured automatically.
             </div>
 
             <!-- Tip Note -->
-            <div v-if="optionalOptionsForDisplay.length" class="block mt-2 p-3 rounded-md bg-gray-700 border-l-4 border-blue-400 text-blue-200">
+            <div v-if="optionalOptionsForDisplay.length" class="block mt-2 p-3 rounded-md bg-[var(--app-bg-soft)] border-l-4 border-[var(--app-accent)] text-[var(--app-accent)]">
                 <strong>Tip:</strong> Expand a category to browse its services, then click a service name to learn more.
             </div>
             
             <!-- Loading / Error -->
-            <div v-if="pending" class="text-gray-400 text-center py-6">
+            <div v-if="pending" role="status" class="text-[var(--app-text-faint)] text-center py-6">
                 Loading optional services…
             </div>
-            <div v-else-if="error" class="text-red-500 text-center space-y-3">
+            <div v-else-if="error" role="alert" class="text-[var(--app-danger)] text-center space-y-3">
                 <p>Failed to load optional services. {{ error.message || '' }}</p>
                 <button
                   type="button"
-                  class="px-3 py-1 rounded bg-gray-700 hover:bg-gray-600 text-white text-sm"
+                  class="dumb-button px-3 py-1 rounded bg-[var(--app-bg-soft)] hover:bg-[var(--app-surface-muted)] text-[var(--app-text)] text-sm"
                   @click="$emit('next')"
                 >
                   Skip and continue
@@ -172,7 +172,7 @@ const autheliaSelected = computed(() => selectedKeys.value.includes('authelia'))
             </div>
             <template v-else>
             <!-- Continue deliberately while reading enabled services. -->
-            <div v-if="!optionalOptionsForDisplay.length" class="text-yellow-400 text-center py-6 space-y-4">
+            <div v-if="!optionalOptionsForDisplay.length" class="text-[var(--app-warning)] text-center py-6 space-y-4">
                 <p class="font-medium">
                 No optional services available to configure.
                 <br />
@@ -183,8 +183,8 @@ const autheliaSelected = computed(() => selectedKeys.value.includes('authelia'))
             </div>
             <div v-if="serviceCategories.length" class="grid grid-cols-1 gap-4">
             <div class="flex flex-wrap justify-end gap-2">
-              <button type="button" class="rounded bg-gray-700 px-3 py-1 text-sm text-gray-200 hover:bg-gray-600" @click="setAllCategories(true)">Expand all</button>
-              <button type="button" class="rounded bg-gray-700 px-3 py-1 text-sm text-gray-200 hover:bg-gray-600" @click="setAllCategories(false)">Collapse all</button>
+              <button type="button" class="dumb-button rounded bg-[var(--app-bg-soft)] px-3 py-1 text-sm text-[var(--app-text)] hover:bg-[var(--app-surface-muted)]" @click="setAllCategories(true)">Expand all</button>
+              <button type="button" class="dumb-button rounded bg-[var(--app-bg-soft)] px-3 py-1 text-sm text-[var(--app-text)] hover:bg-[var(--app-surface-muted)]" @click="setAllCategories(false)">Collapse all</button>
             </div>
             <ServiceCategory
                 v-for="category in serviceCategories"
@@ -197,12 +197,12 @@ const autheliaSelected = computed(() => selectedKeys.value.includes('authelia'))
             <details
                 v-for="opt in category.services"
                 :key="opt.key"
-                class="group bg-gray-700 p-4 rounded-lg border hover:shadow-xl transition-shadow"
-                :class="opt.alreadyEnabled ? 'border-green-700' : 'border-gray-600'"
+                class="dumb-panel dumb-panel--quiet group bg-[var(--app-bg-soft)] p-4 rounded-lg border hover:shadow-xl transition-shadow"
+                :class="opt.alreadyEnabled ? 'border-[var(--app-success)]' : 'border-[var(--app-border)]'"
                 :open="selectedKeys.includes(opt.key) || opt.alreadyEnabled"
             >
                 <summary class="flex items-center space-x-3 cursor-pointer">
-                <span v-if="opt.alreadyEnabled" class="h-5 w-5 shrink-0 inline-block rounded-full bg-green-500" aria-hidden="true"></span>
+                <span v-if="opt.alreadyEnabled" class="h-5 w-5 shrink-0 inline-block rounded-full bg-[var(--app-success)]" aria-hidden="true"></span>
                 <input
                     v-else
                     type="checkbox"
@@ -210,13 +210,13 @@ const autheliaSelected = computed(() => selectedKeys.value.includes('authelia'))
                     v-model="selectedKeys"
                     :aria-label="opt.name"
                     :title="opt.descriptionText || opt.name"
-                    class="h-5 w-5 shrink-0 text-indigo-500 bg-gray-600 border-gray-500 rounded focus:ring-indigo-400 focus:ring-2"
+                    class="h-5 w-5 shrink-0 text-[var(--app-accent)] bg-[var(--app-surface-muted)] border-[var(--app-border)] rounded focus:ring-[var(--app-accent)] focus:ring-2 accent-[var(--app-accent)]"
                 />
-                <span class="font-semibold text-white group-open:text-indigo-300">
-                    {{ opt.name }} <span v-if="opt.alreadyEnabled" class="text-xs text-green-400">(already enabled)</span>
+                <span class="font-semibold text-[var(--app-text)] group-open:text-[var(--app-accent)]">
+                    {{ opt.name }} <span v-if="opt.alreadyEnabled" class="text-xs text-[var(--app-success)]">(already enabled)</span>
                 </span>
                 </summary>
-                <div class="mt-3 text-gray-400 prose prose-sm">
+                <div class="mt-3 text-[var(--app-text-faint)] prose prose-sm">
                 <ServiceDescription :text="opt.description" />
                 </div>
             </details>
@@ -226,13 +226,13 @@ const autheliaSelected = computed(() => selectedKeys.value.includes('authelia'))
 
             <div
                 v-if="mediaStormSelected"
-                class="rounded-md border border-amber-500/50 bg-amber-900/20 p-4 text-sm text-amber-100"
+                class="dumb-panel dumb-panel--quiet rounded-md border border-[var(--app-warning)] bg-[var(--app-bg-soft)] p-4 text-sm text-[var(--app-warning)]"
             >
-                <p class="font-semibold text-white">mediastorm first login</p>
+                <p class="font-semibold text-[var(--app-text)]">mediastorm first login</p>
                 <p class="mt-1">
                     Current mediastorm builds start with
-                    <code class="rounded bg-gray-900 px-1">admin</code> /
-                    <code class="rounded bg-gray-900 px-1">admin</code>. During that first sign-in, mediastorm requires
+                    <code class="rounded bg-[var(--app-panel-deep)] px-1">admin</code> /
+                    <code class="rounded bg-[var(--app-panel-deep)] px-1">admin</code>. During that first sign-in, mediastorm requires
                     you to choose and confirm a replacement password before it creates the admin session. DUMB keeps
                     the credential notice compatible with older, pinned, or explicitly customized builds.
                 </p>
@@ -240,22 +240,22 @@ const autheliaSelected = computed(() => selectedKeys.value.includes('authelia'))
 
             <div
                 v-if="aioStreamsSelected"
-                class="rounded-md border border-cyan-400/50 bg-cyan-900/20 p-4 text-sm text-cyan-100"
+                class="dumb-panel dumb-panel--quiet rounded-md border border-[var(--app-accent)] bg-[var(--app-bg-soft)] p-4 text-sm text-[var(--app-accent)]"
             >
-                <p class="font-semibold text-white">AIOStreams needs its public URL</p>
+                <p class="font-semibold text-[var(--app-text)]">AIOStreams needs its public URL</p>
                 <p class="mt-1">
-                    On the options page, set <code class="rounded bg-gray-900 px-1">base_url</code> to the final URL
+                    On the options page, set <code class="rounded bg-[var(--app-panel-deep)] px-1">base_url</code> to the final URL
                     that Stremio and OAuth callbacks can reach. Use HTTPS except for localhost testing; the embedded
-                    <code class="rounded bg-gray-900 px-1">/ui/aiostreams</code> path is not a public BASE_URL.
+                    <code class="rounded bg-[var(--app-panel-deep)] px-1">/ui/aiostreams</code> path is not a public BASE_URL.
                     DUMB generates and persists AIOStreams' secret key separately.
                 </p>
             </div>
 
             <div
                 v-if="audiobookshelfSelected"
-                class="rounded-md border border-sky-400/50 bg-sky-900/20 p-4 text-sm text-sky-100"
+                class="dumb-panel dumb-panel--quiet rounded-md border border-[var(--app-accent)] bg-[var(--app-bg-soft)] p-4 text-sm text-[var(--app-accent)]"
             >
-                <p class="font-semibold text-white">Audiobookshelf first setup</p>
+                <p class="font-semibold text-[var(--app-text)]">Audiobookshelf first setup</p>
                 <p class="mt-1">
                     Keep Audiobookshelf's configuration and metadata directories on persistent storage.
                     After startup, open its web UI and complete Initial Server Setup to create the root account.
@@ -265,9 +265,9 @@ const autheliaSelected = computed(() => selectedKeys.value.includes('authelia'))
 
             <div
                 v-if="chaptarrSelected"
-                class="rounded-md border border-sky-400/50 bg-sky-900/20 p-4 text-sm text-sky-100"
+                class="dumb-panel dumb-panel--quiet rounded-md border border-[var(--app-accent)] bg-[var(--app-bg-soft)] p-4 text-sm text-[var(--app-accent)]"
             >
-                <p class="font-semibold text-white">Chaptarr needs manual connections</p>
+                <p class="font-semibold text-[var(--app-text)]">Chaptarr needs manual connections</p>
                 <p class="mt-1">
                     Chaptarr finds and organizes audiobook and ebook files; Audiobookshelf serves them.
                     Configure Chaptarr's own account, indexers, download client, profiles, and persistent
@@ -278,9 +278,9 @@ const autheliaSelected = computed(() => selectedKeys.value.includes('authelia'))
 
             <div
                 v-if="sabnzbdSelected"
-                class="rounded-md border border-amber-500/50 bg-amber-900/20 p-4 text-sm text-amber-100"
+                class="dumb-panel dumb-panel--quiet rounded-md border border-[var(--app-warning)] bg-[var(--app-bg-soft)] p-4 text-sm text-[var(--app-warning)]"
             >
-                <p class="font-semibold text-white">SABnzbd needs manual setup</p>
+                <p class="font-semibold text-[var(--app-text)]">SABnzbd needs manual setup</p>
                 <p class="mt-1">
                     After startup, open SABnzbd to configure your Usenet server, access protection,
                     download folders, and categories. Connect only the intended Arr instances yourself.
@@ -291,9 +291,9 @@ const autheliaSelected = computed(() => selectedKeys.value.includes('authelia'))
 
             <div
                 v-if="autheliaSelected"
-                class="rounded-md border border-violet-400/50 bg-violet-900/20 p-4 text-sm text-violet-100"
+                class="dumb-panel dumb-panel--quiet rounded-md border border-[var(--app-accent)] bg-[var(--app-bg-soft)] p-4 text-sm text-[var(--app-text-muted)]"
             >
-                <p class="font-semibold text-white">Authelia is installed now and started later</p>
+                <p class="font-semibold text-[var(--app-text)]">Authelia is installed now and started later</p>
                 <p class="mt-1">
                     Onboarding installs Authelia and enables PostgreSQL, but intentionally does not start
                     Authelia yet. After onboarding, open the Authelia service page and complete

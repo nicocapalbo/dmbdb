@@ -10,12 +10,12 @@ const choices = computed(() => (props.data.arrangement_schema?.fields || []).fil
   })).filter(choice => choice.lines.length))
 </script>
 <template>
-  <section v-if="choices.length" class="rounded-lg border border-gray-600 p-4 space-y-3" data-setup-choices>
-    <h3 class="text-lg font-semibold text-white">Your setup choices</h3>
+  <section v-if="choices.length" class="dumb-panel dumb-panel--quiet rounded-lg border border-[var(--app-border)] p-4 space-y-3" data-setup-choices>
+    <h3 class="text-lg font-semibold text-[var(--app-text)]">Your setup choices</h3>
     <dl class="space-y-3 text-sm">
       <div v-for="choice in choices" :key="choice.key">
-        <dt class="font-semibold text-gray-100">{{ choice.service ? choice.service + ' · ' : '' }}{{ choice.label }}</dt>
-        <dd v-for="(line, index) in choice.lines" :key="index" class="text-gray-300 break-words">{{ line }}</dd>
+        <dt class="font-semibold text-[var(--app-text)]">{{ choice.service ? choice.service + ' · ' : '' }}{{ choice.label }}</dt>
+        <dd v-for="(line, index) in choice.lines" :key="index" class="text-[var(--app-text-muted)] break-words">{{ line }}</dd>
       </div>
     </dl>
   </section>

@@ -64,7 +64,7 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
       assert.equal(await toggle.getAttribute('aria-controls'), await body.getAttribute('id'))
       assert.equal(await body.isVisible(), false)
-      assert.match(await panel.locator('[data-setup-summary]').innerText(), /4 required · 1 optional tasks need attention.*1 checked.*1 confirmed by you/s)
+      assert.match(await panel.locator('[data-setup-summary]').innerText(), /3 required · 1 optional tasks need attention.*1 checked.*1 confirmed by you.*1 configured, not verified/s)
       assert.equal(await panel.locator('[data-setup-action-details]').count(), 0)
       assert.equal(await panel.locator('[data-setup-action-form]').count(), 0)
       await capture(page, name, 'dashboard-collapsed')
@@ -78,17 +78,19 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       assert.equal(await panel.getByLabel('App', { exact: true }).inputValue(), 'all')
       assert.equal(await panel.locator('[data-setup-group][open]').count(), 0)
       assert.equal(await panel.locator('[data-setup-action-details]').count(), 0)
-      assert.deepEqual(await checklistTaskIds(page), ['4k-only', 'failed-check', 'left-for-later', 'provider-input', 'saved-unchecked'])
+      assert.deepEqual(await checklistTaskIds(page), ['4k-only', 'failed-check', 'left-for-later', 'provider-input'])
 
       await panel.getByLabel('App', { exact: true }).selectOption({ label: 'Sonarr Series' })
       const group = panel.locator('[data-setup-group="sonarr.Series"]')
+      await panel.getByLabel('Task status', { exact: true }).selectOption('configured')
       await group.locator('[data-setup-action="saved-unchecked"]').waitFor()
       assert.equal(await group.evaluate(element => element.open), true)
       assert.equal(await panel.locator('[data-setup-group]').count(), 1)
       const saved = await expandSetupTask(page, 'saved-unchecked')
-      await saved.getByText('Configuration saved; connection not verified', { exact: true }).waitFor()
+      await saved.getByText('Configuration saved; not rechecked', { exact: true }).waitFor()
+      await panel.getByLabel('Task status', { exact: true }).selectOption('attention')
       const failed = await expandSetupTask(page, 'failed-check')
-      assert.equal(await saved.evaluate(element => element.open), false)
+      assert.equal(await saved.count(), 0, 'Configured but unverified tasks leave the unfinished-task filter')
       assert.equal(await failed.evaluate(element => element.open), true)
       assert.equal(await panel.locator('[data-setup-action-details]').count(), 1)
       await page.setViewportSize({ width: 430, height: 850 })
@@ -119,9 +121,9 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
     try {
       let panel = page.locator('[data-setup-status]')
       assert.equal(await panel.locator('[data-setup-toggle]').getAttribute('aria-expanded'), 'false')
-      assert.match(await panel.locator('[data-setup-summary]').innerText(), /1 required · 1 optional tasks need attention/)
+      assert.match(await panel.locator('[data-setup-summary]').innerText(), /0 required · 1 optional task needs attention.*1 configured, not verified/s)
       await expandSetupPanel(page)
-      assert.deepEqual(await checklistTaskIds(page), ['failed-check', 'saved-unchecked'])
+      assert.deepEqual(await checklistTaskIds(page), ['failed-check'])
       await page.goto(fixture.origin + '/?view=checklist#walkthrough')
       panel = page.locator('[data-setup-status]')
       await panel.locator('[data-setup-full-checklist]').waitFor()
@@ -166,10 +168,32 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
     } finally { await browser.close() }
   })
 
+  test(name + ': collapsed summary can recheck saved setup against current services', { timeout: 30000 }, async () => {
+    const values = input()
+    values.run.actions = [task('connection', 'sonarr', { automation: 'automatic', label: 'Check the saved Sonarr connection' })]
+    const { browser, page, errors } = await open(type, values)
+    try {
+      const panel = page.locator('[data-setup-status]')
+      const toggle = panel.locator('[data-setup-toggle]')
+      const recheck = panel.getByRole('button', { name: 'Recheck setup', exact: true })
+      assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
+      assert.equal(await recheck.isEnabled(), true)
+      await recheck.click()
+      await page.waitForFunction(() => setupWizard.snapshot().requests.some(request => request.method === 'recheck'))
+      assert.equal(await toggle.getAttribute('aria-expanded'), 'false', 'Rechecking keeps the dashboard summary compact')
+      assert.deepEqual(
+        (await page.evaluate(() => setupWizard.snapshot())).requests.filter(request => request.method === 'recheck').map(request => request.method),
+        ['recheck'],
+      )
+      assert.deepEqual(mutations(await page.evaluate(() => setupWizard.snapshot())).map(request => request.method), ['recheck'])
+      assert.deepEqual(errors, [])
+    } finally { await browser.close() }
+  })
+
   test(name + ': a successful recheck stays open for review and closing it restores filter focus', { timeout: 30000 }, async () => {
     const values = input()
     values.run.actions = [
-      task('resolve-me', 'sonarr', { source: 'sonarr.Series', instance_key: 'Series', label: 'Check the Series connection', automation: 'automatic', execution: 'applied' }),
+      task('resolve-me', 'sonarr', { source: 'sonarr.Series', instance_key: 'Series', label: 'Check the Series connection', automation: 'automatic', execution: 'waiting_input' }),
       task('still-needed', 'sonarr', { source: 'sonarr.Series', instance_key: 'Series', label: 'Choose the Series library folder' }),
     ]
     values.actionResults = { 'resolve-me': { recheck: { action: { execution: 'already_present', verification: 'passed' } } } }
@@ -199,7 +223,7 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
 
   test(name + ': closing an app group releases its resolved result and restores filter focus', { timeout: 30000 }, async () => {
     const values = input()
-    values.run.actions = [task('group-result', 'sonarr', { source: 'sonarr.Series', instance_key: 'Series', label: 'Check the final Series connection', automation: 'automatic', execution: 'applied' })]
+    values.run.actions = [task('group-result', 'sonarr', { source: 'sonarr.Series', instance_key: 'Series', label: 'Check the final Series connection', automation: 'automatic', execution: 'waiting_input' })]
     values.actionResults = { 'group-result': { recheck: { action: { execution: 'already_present', verification: 'passed' } } } }
     const { browser, page, errors } = await open(type, values)
     try {
@@ -224,6 +248,7 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
   for (const destination of ['another task', 'another app']) {
     test(name + ': switching directly from a resolved result to ' + destination + ' preserves the new summary focus', { timeout: 30000 }, async () => {
       const values = input()
+      values.run.actions.find(action => action.id === 'saved-unchecked').execution = 'waiting_input'
       values.actionResults = { 'saved-unchecked': { recheck: { action: { execution: 'already_present', verification: 'passed' } } } }
       const { browser, page, errors } = await open(type, values)
       try {

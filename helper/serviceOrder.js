@@ -29,6 +29,29 @@ export const orderServicesByPreference = (services, preferredOrder) => {
   })
 }
 
+export const moveServiceInOrder = (services, processName, direction) => {
+  if (!Array.isArray(services)) return null
+  const name = String(processName || '').trim()
+  const offset = direction === 'up' ? -1 : direction === 'down' ? 1 : 0
+  const from = services.findIndex((service) => toName(service) === name)
+  const to = from + offset
+  if (!name || !offset || from < 0 || to < 0 || to >= services.length) return null
+
+  const next = [...services]
+  const [moved] = next.splice(from, 1)
+  next.splice(to, 0, moved)
+  return next
+}
+
+export const saveServiceOrderWithRollback = async ({ save, nextOrder, previousOrder }) => {
+  try {
+    await save()
+    return { saved: true, order: nextOrder }
+  } catch (error) {
+    return { saved: false, order: previousOrder, error }
+  }
+}
+
 export const mergeServiceOrder = ({ visibleOrderedNames = [], allServiceNames = [], existingOrder = [] }) => {
   const visible = normalizeServiceOrder(visibleOrderedNames)
   const allNames = normalizeServiceOrder(allServiceNames)

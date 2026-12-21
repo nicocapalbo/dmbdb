@@ -20,6 +20,13 @@ test('review separates chosen apps, supporting dependencies and external apps wi
   assert.deepEqual(services, original)
 })
 
+test('Kavita review describes its reading features', () => {
+  assert.equal(
+    setupReviewServicePurpose({ service_key: 'kavita' }),
+    'Lets you read comics, manga, ebooks, and PDFs',
+  )
+})
+
 test('only a confirmed critical failure blocks start, not deferred or unknown checks', () => {
   const plan = { checks: [
     { key: 'storage:bazarr:0', critical: true, ok: false },

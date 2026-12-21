@@ -43,7 +43,7 @@ for (const [name, browserType] of [['chromium', chromium], ['firefox', firefox]]
       for (const label of consentLabels) assert.equal(await current.getByRole('checkbox', { name: label, exact: true }).isChecked(), false)
       assert.match(await current.locator('[data-setup-settings-restart]').innerText(), /Wait until playback has finished.*restart.*Recheck this step/s)
       assert.equal(await current.getByText('Checked successfully', { exact: true }).count(), 0)
-      assert.match(await page.locator('[data-setup-walkthrough-count]').innerText(), /0 checked.*1 still need attention/)
+      assert.match(await page.locator('[data-setup-walkthrough-count]').innerText(), /0 checked[\s\S]*1 still need attention/)
       assert.doesNotMatch(JSON.stringify(first.storage), /disable_empty_trash|disable_autoscan/)
       // A returned partial/unconfirmed write must also consume both agreements.
       await page.evaluate(({ id, evidence }) => {
@@ -179,7 +179,7 @@ for (const [name, browserType] of [['chromium', chromium], ['firefox', firefox]]
       assert.equal(await page.locator('[data-setup-status]').getByText('Setup actions completed', { exact: true }).count(), 0)
       assert.equal(await page.locator('[data-setup-status]').getByText('Setup needs attention', { exact: true }).isVisible(), true)
       assert.equal(await current.getByText('Checked successfully', { exact: true }).count(), 0)
-      assert.match(await page.locator('[data-setup-walkthrough-count]').innerText(), /0 checked.*1 still need attention/)
+      assert.match(await page.locator('[data-setup-walkthrough-count]').innerText(), /0 checked[\s\S]*1 still need attention/)
       for (const label of consentLabels) assert.equal(await current.getByRole('checkbox', { name: label, exact: true }).isChecked(), false)
       await page.evaluate(({ id, evidence }) => { window.__setupWizardInput.actionResults[id].recheck = { action: { execution: 'waiting_input', verification: 'not_checked', evidence } } }, { id: protectionId, evidence: protectionEvidence() })
       await current.getByRole('button', { name: 'Recheck this step', exact: true }).click()

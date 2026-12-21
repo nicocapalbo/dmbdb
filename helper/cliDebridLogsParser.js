@@ -11,8 +11,8 @@ const enginePattern = /^time=(\S+) level=(DEBUG|INFO|WARN|ERROR) (.*)$/
 const wrapperPattern = /^((?:[A-Z][a-z]{2} \d{1,2}, \d{4} \d{2}:\d{2}:\d{2}|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})))\s+-\s+([A-Z]+)\s+-\s+(.*)$/
 const nativeHeader = line => detailedPattern.test(line) || consolePattern.test(line) || enginePattern.test(line)
 
-export function parseClydeLogs(logsRaw, processName = 'Clyde') {
-  const fallbackProcess = String(processName || 'Clyde').replace(/\s+subprocess$/i, '').trim() || 'Clyde'
+export function parseCliDebridLogs(logsRaw, processName = 'CLI Debrid') {
+  const fallbackProcess = String(processName || 'CLI Debrid').replace(/\s+subprocess$/i, '').trim() || 'CLI Debrid'
   const raw = Array.isArray(logsRaw) ? logsRaw.join('\n') : String(logsRaw || '')
   const parsed = []
   for (const rawLine of raw.replace(/\x1B\[[0-?]*[ -/]*[@-~]/g, '').split(/\r?\n/)) {
@@ -56,7 +56,7 @@ export function parseClydeLogs(logsRaw, processName = 'Clyde') {
     if (detailed) {
       parsed.push({ timestamp: parseTimestamp(pythonTimestamp(detailed[1]), timestamp), level: normalizeLevel(detailed[2]), process, message: detailed[3] })
     } else if (console) {
-      // Clyde's console formatter deliberately omits severity. Keep the outer
+      // CLI Debrid's console formatter deliberately omits severity. Keep the outer
       // transport level rather than guessing from words in the native message.
       parsed.push({ timestamp: parseTimestamp(pythonTimestamp(console[1]), timestamp), level, process, message: console[2] })
     } else if (engine) {

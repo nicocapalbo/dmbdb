@@ -1,7 +1,8 @@
 <script setup>
 
 const props = defineProps({
-  placeholder: { type: String, required: true }
+  placeholder: { type: String, required: true },
+  id: { type: String, default: undefined },
 })
 
 const model = defineModel()
@@ -10,11 +11,11 @@ const model = defineModel()
 
 <template>
   <input
-    :id="model"
+    :id="props.id"
     type="text"
     v-model="model"
     :placeholder="placeholder"
-    class="text-sm bg-transparent text-slate-200 rounded px-2 py-1 border border-slate-600 focus:border-blue-500 outline-none"
+    class="dumb-control min-w-0 px-3 py-2 text-sm"
   />
 </template>
 

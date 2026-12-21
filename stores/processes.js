@@ -1,5 +1,6 @@
 import {defineStore} from "pinia";
 import useService from "~/services/useService.js";
+import { loadProcessInventory } from "~/helper/processInventory.js";
 
 const normalizeServiceName = (service) => {
   return String(service?.process_name || service?.name || service?.config_key || '').trim()
@@ -23,7 +24,11 @@ const sortServices = (services) => {
 
 export const useProcessesStore = defineStore('processes', {
   state: () => ({
-    processesList: [],
+    processesList: [],          // always an array
+    processesLoading: false,
+    processesLoaded: false,
+    processesLoadError: false,
+    processesLoadRequestId: 0,
     inventoryState: 'idle',
     inventoryRequest: 0,
   }),
@@ -69,12 +74,12 @@ export const useProcessesStore = defineStore('processes', {
       const request = ++this.inventoryRequest
       this.inventoryState = 'loading'
       try {
-        const {processService} = useService()
-        const processes = await processService.fetchProcesses()
-        if (!Array.isArray(processes)) throw new Error('Invalid service list')
-        if (request !== this.inventoryRequest) return
-        this.processesList = processes
-        this.inventoryState = 'ready'
+        const processes = await loadProcessInventory({
+          state: this,
+          fetchProcesses: () => useService().processService.fetchProcesses(),
+        })
+        if (request === this.inventoryRequest) this.inventoryState = 'ready'
+        return processes
       } catch (e) {
         if (request === this.inventoryRequest) this.inventoryState = 'error'
         console.error("Failed to fetch services:", e);

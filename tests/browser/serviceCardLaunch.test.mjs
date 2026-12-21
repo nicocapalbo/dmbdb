@@ -8,7 +8,7 @@ import { chromium, firefox } from 'playwright'
 import { buildVueComponentHarness } from '../support/vueComponentHarness.mjs'
 
 const entry = `
-import { createApp, h, reactive, ref, computed, onMounted, watch, nextTick } from 'vue'
+import { createApp, h, reactive, ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import Card from '~/components/ServiceCard.vue'
 const state = reactive({ routes: [], lifecycle: [], updates: [], drags: 0, touches: 0, reads: [], uiLaunchUrl: location.origin + '/native-ui?instance=series' })
 const response = name => ({ process_name: name, status: 'running', healthy: true, health_status: 'healthy' })
@@ -18,7 +18,7 @@ window.__cardApi = {
   async stopProcess(name) { state.lifecycle.push({ name, action: 'stop' }); return response(name) },
   async restartProcess(name) { state.lifecycle.push({ name, action: 'restart' }); return response(name) },
 }
-Object.assign(globalThis, { ref, computed, onMounted, watch, useRouter: () => ({ push(target) { state.routes.push(target) } }), useToast: () => ({ success() {}, error() {} }) })
+Object.assign(globalThis, { ref, computed, onMounted, onUnmounted, watch, useRouter: () => ({ push(target) { state.routes.push(target) } }), useToast: () => ({ success() {}, error() {} }) })
 const process = { process_name: 'Sonarr Series', config_key: 'sonarr', instance_name: 'Series', config: { enabled: true, port: 9898 } }
 const app = createApp({ setup: () => () => h('main', { style: 'padding: 12px' }, [
   h('div', { draggable: true, 'data-testid': 'draggable-tile', onDragstart: () => { state.drags++ }, onTouchstart: () => { state.touches++ } }, [
@@ -35,7 +35,7 @@ let fixture
 before(async () => {
   const bundle = await buildVueComponentHarness(entry, { modules: {
     '~/services/useService.js': 'export default () => ({ processService: window.__cardApi })',
-    '~/stores/status.js': 'export const useStatusStore = () => ({ statusForService: () => null })',
+    '~/stores/status.js': "const entries = new Map([['Sonarr Series', { status: 'running', healthy: true, health_status: 'healthy' }]]); export const useStatusStore = () => ({ status: 'connected', statusByName: entries, statusForService: service => entries.get(service?.process_name) })",
     '~/stores/config.js': 'export const useConfigStore = () => ({ getAutoRestartPolicy: async () => ({ enabled: false }) })',
   } })
   let css = ''
@@ -117,12 +117,13 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       await action.focus()
       await popupFrom(page, () => page.keyboard.press('Enter'))
       await assertNoAction(page)
+      assert.deepEqual((await snapshot(page)).reads, [], 'connected live status avoids one status request per service card')
       assert.equal(await page.getByTestId('no-ui-card').getByRole('link').count(), 0)
 
       await page.getByTestId('launch-card').getByText('Sonarr Series', { exact: true }).click()
       assert.deepEqual((await snapshot(page)).routes, [{ name: 'services-serviceId', params: { serviceId: 'Sonarr Series' } }])
       assert.deepEqual((await snapshot(page)).lifecycle, [])
-      await card.getByRole('button', { name: 'refresh', exact: true }).click()
+      await card.getByRole('button', { name: 'Restart Sonarr Series', exact: true }).click()
       await page.waitForFunction(() => cardLaunchFixture.snapshot().lifecycle.length === 1)
       assert.deepEqual((await snapshot(page)).lifecycle, [{ name: 'Sonarr Series', action: 'restart' }])
       assert.deepEqual(errors, [])

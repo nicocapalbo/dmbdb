@@ -74,41 +74,41 @@ watch([selectedProvider, apiKey], () => {
 <template>
     <section class="space-y-6">
         <h2 class="text-lg font-semibold">
-            {{ nativeSetupSupported ? 'Configure Clyde providers' : 'Configure ' + coreService.name + ' Debrid Service' }}
+            {{ nativeSetupSupported ? 'Configure CLI Debrid providers' : 'Configure ' + coreService.name + ' Debrid Service' }}
         </h2>
-        <div v-if="nativeSetupSupported" class="space-y-3 rounded-md border border-sky-500/40 p-4">
-            <p>Configure the providers and Usenet options supported by your selected Clyde version in its own interface. The RealDebrid shortcut here is optional and is intended for Zurg-based setups.</p>
+        <div v-if="nativeSetupSupported" class="dumb-panel dumb-panel--quiet space-y-3 rounded-md border border-[var(--app-accent)] p-4">
+            <p>Configure the providers and Usenet options supported by your selected CLI Debrid version in its own interface. The RealDebrid shortcut here is optional and is intended for Zurg-based setups.</p>
             <label class="flex items-center gap-2">
-                <input v-model="providerConfiguration" type="radio" value="native" @change="chooseProviderConfiguration" />
-                <span>Configure providers in Clyde</span>
+                <input v-model="providerConfiguration" type="radio" value="native" @change="chooseProviderConfiguration" class="accent-[var(--app-accent)]" />
+                <span>Configure providers in CLI Debrid</span>
             </label>
             <label class="flex items-center gap-2">
-                <input v-model="providerConfiguration" type="radio" value="shortcut" @change="chooseProviderConfiguration" />
+                <input v-model="providerConfiguration" type="radio" value="shortcut" @change="chooseProviderConfiguration" class="accent-[var(--app-accent)]" />
                 <span>Use the optional RealDebrid shortcut for Zurg</span>
             </label>
-            <p v-if="providerConfiguration === 'native'" class="text-sm">Finish provider setup in Clyde after it starts. Existing shortcut credentials are retained.</p>
+            <p v-if="providerConfiguration === 'native'" class="text-sm">Finish provider setup in CLI Debrid after it starts. Existing shortcut credentials are retained.</p>
         </div>
-        <p v-if="usingShortcut" class="text-gray-700">
+        <p v-if="usingShortcut" class="text-[var(--app-text)]">
             Select which debrid provider to use and enter your API key.
         </p>
-        <div v-if="usingShortcut" class="rounded-md border border-amber-500/40 bg-amber-900/20 p-3 text-sm text-amber-100">
+        <div v-if="usingShortcut" class="dumb-panel dumb-panel--quiet rounded-md border border-[var(--app-warning)] bg-[var(--app-bg-soft)] p-3 text-sm text-[var(--app-warning)]">
             API keys are sensitive. Keep them private and never share them publicly.
         </div>
 
         <div v-if="usingShortcut && providers.length">
             <label v-for="p in providers" :key="p" class="flex items-center space-x-2 mb-2" :title="`Use ${p} with ${coreService.name}`">
-                <input type="radio" :value="p" v-model="selectedProvider" />
+                <input type="radio" :value="p" v-model="selectedProvider" class="accent-[var(--app-accent)]" />
                 <span>{{ p }}</span>
             </label>
         </div>
-        <div v-else-if="usingShortcut" class="text-gray-500">
+        <div v-else-if="usingShortcut" class="text-[var(--app-text-faint)]">
             No compatible debrid providers available.
         </div>
 
         <div v-if="usingShortcut && selectedProvider">
             <label class="block mb-1">API Key for {{ selectedProvider }}:</label>
             <input v-model="apiKey" type="password" placeholder="Enter API key" title="API key for the selected debrid provider."
-                class="w-full px-3 py-2 border rounded text-black" />
+                class="dumb-control w-full px-3 py-2 border border-[var(--app-border)] rounded text-[var(--app-text)]" />
         </div>
     </section>
 </template>

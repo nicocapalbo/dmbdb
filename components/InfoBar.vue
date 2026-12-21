@@ -65,11 +65,13 @@ const alerts = computed(() => {
 </script>
 
 <template>
-  <div class="w-full flex gap-2 items-center justify-end">
+  <nav class="quick-app-actions w-full flex gap-2 items-center justify-end" aria-label="Quick navigation">
 
     <button
       v-if="metricsAvailable"
-      class="w-max button-small group bg-gray-800 hover:bg-gray-700 relative"
+      class="dumb-button quick-app-action group relative"
+      :aria-current="route.path === '/metrics' ? 'page' : undefined"
+      :aria-label="alerts.length ? `Metrics, alerts for ${alerts.join(', ')}` : 'Metrics'"
       @click="toggleMetricsPage()"
       :title="alerts.length ? `Alerts: ${alerts.join(', ')}` : 'Metrics'"
     >
@@ -78,11 +80,21 @@ const alerts = computed(() => {
       <span
         v-if="alerts.length"
         class="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-amber-400 border border-gray-900"
+        aria-hidden="true"
       ></span>
     </button>
-    <button class="w-max button-small group bg-gray-800 hover:bg-gray-700" @click="toggleSettingsPage()">
+    <button class="dumb-button quick-app-action group" :aria-current="route.path === '/settings' ? 'page' : undefined" aria-label="Settings" title="Settings" @click="toggleSettingsPage()">
       <span
         class="material-symbols-rounded !text-[16px] rotate-0 group-hover:rotate-90 transform transition ease-in-out duration-200">settings</span>
     </button>
-  </div>
+  </nav>
 </template>
+
+<style scoped>
+.quick-app-actions { min-height: 2.6rem; }
+.quick-app-action { width: 2.55rem; min-height: 2.55rem; padding: .45rem; border-color: var(--app-border-soft); background: color-mix(in srgb, var(--app-surface) 85%, transparent); color: var(--app-text-muted); }
+.quick-app-action:hover, .quick-app-action[aria-current='page'] { border-color: color-mix(in srgb, var(--dashboard-signal) 50%, var(--app-border)); background: color-mix(in srgb, var(--dashboard-signal) 10%, var(--app-surface)); color: var(--dashboard-signal); }
+.quick-app-action .material-symbols-rounded { transition: transform 180ms ease; }
+.quick-app-action[aria-current='page'] .material-symbols-rounded { transform: scale(1.06); }
+@media (prefers-reduced-motion: reduce) { .quick-app-action .material-symbols-rounded { transition: none; } }
+</style>

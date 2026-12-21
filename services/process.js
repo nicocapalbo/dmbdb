@@ -1,6 +1,6 @@
-import { exclusiveAction } from '~/helper/serviceActionGuard.js'
 import axios from "axios";
 import { extractRestartInfo } from "~/helper/restartInfo.js";
+import { exclusiveAction } from '~/helper/serviceActionGuard.js'
 
 const withMigrationCompatibilityFallback = async (request, legacyRequest) => {
   try {
@@ -283,12 +283,8 @@ export const processRepository = () => ({
         process_name: processName,
         allow_override: allowOverride
       }
-      if (target) {
-        payload.target = target
-      }
-      if (protectionOverride) {
-        payload.protection_override = protectionOverride
-      }
+      if (target) payload.target = target
+      if (protectionOverride) payload.protection_override = protectionOverride
       const { data } = await axios.post('/api/process/update-install', payload)
       return data
     })

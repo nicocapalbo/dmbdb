@@ -487,192 +487,192 @@ watch(instanceNameBlocked, (v) => { store._instanceNameBlocked = v }, { immediat
 </script>
 
 <template>
-    <section class="bg-gray-900 flex justify-center py-12 px-4">
-        <div class="w-full max-w-3xl bg-gray-800 rounded-2xl shadow-lg p-8 space-y-6">
+    <section>
+        <div class="space-y-6">
             <!-- Guided Setup -->
-            <div v-if="isDumbProject" class="p-4 rounded-lg bg-gray-900 border border-gray-700 space-y-4">
-              <div class="flex items-center justify-between">
-                <h2 class="text-lg font-semibold text-white">Guided setup</h2>
-                <label class="flex items-center gap-2 text-sm text-gray-300" title="Toggle the guided setup questionnaire.">
-                  <input type="checkbox" v-model="guidedMode" class="accent-indigo-400 h-4 w-4" />
+            <div v-if="isDumbProject" class="guided-options space-y-5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="text-lg font-semibold text-[var(--app-text)]">Guided setup</h2>
+                <label class="flex items-center gap-2 text-sm text-[var(--app-text-muted)]" title="Toggle the guided setup questionnaire.">
+                  <input type="checkbox" v-model="guidedMode" class="accent-[var(--app-accent)] h-4 w-4" />
                   <span>Enable guided mode</span>
                 </label>
               </div>
 
-              <div v-if="guidedMode" class="space-y-4 text-sm text-gray-300">
+              <div v-if="guidedMode" class="space-y-6 text-sm text-[var(--app-text-muted)]">
                 <div>
-                  <p class="font-semibold text-white">Which workflows do you want to use?</p>
+                  <p class="font-semibold text-[var(--app-text)]">Which workflows do you want to use?</p>
                   <div class="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    <label class="flex items-center gap-2 bg-gray-700 rounded-md px-3 py-2" title="Use Debrid-based workflows (Real-Debrid, AllDebrid, etc.).">
-                      <input type="radio" value="debrid" v-model="guided.stack" />
+                    <label class="flex items-center gap-2 bg-[var(--app-bg-soft)] rounded-md px-3 py-2" title="Use Debrid-based workflows (Real-Debrid, AllDebrid, etc.).">
+                      <input type="radio" value="debrid" v-model="guided.stack" class="accent-[var(--app-accent)]" />
                       <span>Debrid</span>
                     </label>
-                    <label class="flex items-center gap-2 bg-gray-700 rounded-md px-3 py-2" title="Use Usenet workflows through Decypharr, InfiniDysk, or AltMount with Arrs.">
-                      <input type="radio" value="usenet" v-model="guided.stack" />
+                    <label class="flex items-center gap-2 bg-[var(--app-bg-soft)] rounded-md px-3 py-2" title="Use Usenet workflows through Decypharr, InfiniDysk, or AltMount with Arrs.">
+                      <input type="radio" value="usenet" v-model="guided.stack" class="accent-[var(--app-accent)]" />
                       <span>Usenet</span>
                     </label>
-                    <label class="flex items-center gap-2 bg-gray-700 rounded-md px-3 py-2" title="Enable both Debrid and Usenet workflows.">
-                      <input type="radio" value="both" v-model="guided.stack" />
+                    <label class="flex items-center gap-2 bg-[var(--app-bg-soft)] rounded-md px-3 py-2" title="Enable both Debrid and Usenet workflows.">
+                      <input type="radio" value="both" v-model="guided.stack" class="accent-[var(--app-accent)]" />
                       <span>Both</span>
                     </label>
                   </div>
                 </div>
 
                 <div v-if="guided.stack === 'usenet' || guided.stack === 'both'">
-                  <p class="font-semibold text-white">Usenet workflow service</p>
+                  <p class="font-semibold text-[var(--app-text)]">Usenet workflow service</p>
                   <div class="mt-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
-                    <label class="flex items-center gap-2 bg-gray-700 rounded-md px-3 py-2" title="Use Decypharr's native Usenet and SABnzbd-compatible endpoint.">
-                      <input type="radio" value="decypharr" v-model="guided.usenetClient" />
+                    <label class="flex items-center gap-2 bg-[var(--app-bg-soft)] rounded-md px-3 py-2" title="Use Decypharr's native Usenet and SABnzbd-compatible endpoint.">
+                      <input type="radio" value="decypharr" v-model="guided.usenetClient" class="accent-[var(--app-accent)]" />
                       <span>Decypharr</span>
                     </label>
-                    <label class="flex items-center gap-2 bg-gray-700 rounded-md px-3 py-2" title="Use InfiniDysk as the Usenet WebDAV and Arr download-client workflow.">
-                      <input type="radio" value="infinidysk" v-model="guided.usenetClient" />
+                    <label class="flex items-center gap-2 bg-[var(--app-bg-soft)] rounded-md px-3 py-2" title="Use InfiniDysk as the Usenet WebDAV and Arr download-client workflow.">
+                      <input type="radio" value="infinidysk" v-model="guided.usenetClient" class="accent-[var(--app-accent)]" />
                       <span>InfiniDysk</span>
                     </label>
-                    <label class="flex items-center gap-2 bg-gray-700 rounded-md px-3 py-2" title="Use AltMount as the Usenet WebDAV and SABnzbd-compatible workflow.">
-                      <input type="radio" value="altmount" v-model="guided.usenetClient" />
+                    <label class="flex items-center gap-2 bg-[var(--app-bg-soft)] rounded-md px-3 py-2" title="Use AltMount as the Usenet WebDAV and SABnzbd-compatible workflow.">
+                      <input type="radio" value="altmount" v-model="guided.usenetClient" class="accent-[var(--app-accent)]" />
                       <span>AltMount</span>
                     </label>
-                    <label class="flex items-center gap-2 bg-gray-700 rounded-md px-3 py-2" title="Enable InfiniDysk and AltMount together.">
-                      <input type="radio" value="both" v-model="guided.usenetClient" />
+                    <label class="flex items-center gap-2 bg-[var(--app-bg-soft)] rounded-md px-3 py-2" title="Enable InfiniDysk and AltMount together.">
+                      <input type="radio" value="both" v-model="guided.usenetClient" class="accent-[var(--app-accent)]" />
                       <span>InfiniDysk + AltMount</span>
                     </label>
-                    <label class="flex items-center gap-2 bg-gray-700 rounded-md px-3 py-2" title="Enable Decypharr, InfiniDysk, and AltMount for Usenet workflows.">
-                      <input type="radio" value="all" v-model="guided.usenetClient" />
+                    <label class="flex items-center gap-2 bg-[var(--app-bg-soft)] rounded-md px-3 py-2" title="Enable Decypharr, InfiniDysk, and AltMount for Usenet workflows.">
+                      <input type="radio" value="all" v-model="guided.usenetClient" class="accent-[var(--app-accent)]" />
                       <span>All</span>
                     </label>
                   </div>
                 </div>
 
                 <div>
-                  <p class="font-semibold text-white">Use Arrs for automation?</p>
+                  <p class="font-semibold text-[var(--app-text)]">Use Arrs for automation?</p>
                   <div class="mt-2 flex gap-4">
                     <label class="flex items-center gap-2" title="Enable Sonarr/Radarr (and optional Lidarr/Whisparr) automation.">
-                      <input type="radio" :value="true" v-model="guided.useArrs" />
+                      <input type="radio" :value="true" v-model="guided.useArrs" class="accent-[var(--app-accent)]" />
                       <span>Yes</span>
                     </label>
                     <label class="flex items-center gap-2" :class="arrsRequired ? 'opacity-60' : ''" title="Skip Arr automation (only available for Debrid-only workflows).">
-                      <input type="radio" :value="false" v-model="guided.useArrs" :disabled="arrsRequired" />
+                      <input type="radio" :value="false" v-model="guided.useArrs" :disabled="arrsRequired" class="accent-[var(--app-accent)]" />
                       <span>No</span>
                     </label>
                   </div>
-                  <p v-if="arrsRequired" class="mt-1 text-xs text-amber-300">Usenet workflows require Arr services.</p>
+                  <p v-if="arrsRequired" class="mt-1 text-xs text-[var(--app-warning)]">Usenet workflows require Arr services.</p>
                 </div>
 
                 <div v-if="guided.stack === 'both' && guided.useArrs">
-                  <p class="font-semibold text-white">Arr instance layout</p>
+                  <p class="font-semibold text-[var(--app-text)]">Arr instance layout</p>
                   <div class="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <label class="flex items-center gap-2 bg-gray-700 rounded-md px-3 py-2" title="Use one Arr instance that targets both Debrid and Usenet.">
-                      <input type="radio" :value="true" v-model="guided.combineArrs" />
+                    <label class="flex items-center gap-2 bg-[var(--app-bg-soft)] rounded-md px-3 py-2" title="Use one Arr instance that targets both Debrid and Usenet.">
+                      <input type="radio" :value="true" v-model="guided.combineArrs" class="accent-[var(--app-accent)]" />
                       <span>Combined (one Arr instance for both)</span>
                     </label>
-                    <label class="flex items-center gap-2 bg-gray-700 rounded-md px-3 py-2" title="Create separate Arr instances for Debrid and Usenet.">
-                      <input type="radio" :value="false" v-model="guided.combineArrs" />
+                    <label class="flex items-center gap-2 bg-[var(--app-bg-soft)] rounded-md px-3 py-2" title="Create separate Arr instances for Debrid and Usenet.">
+                      <input type="radio" :value="false" v-model="guided.combineArrs" class="accent-[var(--app-accent)]" />
                       <span>Separate (Debrid + Usenet instances)</span>
                     </label>
                   </div>
-                  <p class="mt-1 text-xs text-gray-400">
+                  <p class="mt-1 text-xs text-[var(--app-text-faint)]">
                     Combined uses a single Arr instance with a list-based core_service when multiple workflow services are selected. Separate creates Debrid/Usenet instances and keeps their root folders distinct.
                   </p>
                 </div>
 
                 <div v-if="guided.stack !== 'usenet' && !guided.useArrs">
-                  <p class="font-semibold text-white">Debrid orchestrator preference</p>
+                  <p class="font-semibold text-[var(--app-text)]">Debrid orchestrator preference</p>
                   <div class="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    <label class="flex items-center gap-2 bg-gray-700 rounded-md px-3 py-2" title="Use Riven as the Debrid orchestrator.">
-                      <input type="radio" value="riven" v-model="guided.orchestrator" />
+                    <label class="flex items-center gap-2 bg-[var(--app-bg-soft)] rounded-md px-3 py-2" title="Use Riven as the Debrid orchestrator.">
+                      <input type="radio" value="riven" v-model="guided.orchestrator" class="accent-[var(--app-accent)]" />
                       <span>Riven</span>
                     </label>
-                    <label class="flex items-center gap-2 bg-gray-700 rounded-md px-3 py-2" title="Use Clyde (formerly CLI Debrid) as the Debrid orchestrator.">
-                      <input type="radio" value="cli" v-model="guided.orchestrator" />
-                      <span>Clyde (formerly CLI Debrid)</span>
+                    <label class="flex items-center gap-2 bg-[var(--app-bg-soft)] rounded-md px-3 py-2" title="Use CLI Debrid as the Debrid orchestrator.">
+                      <input type="radio" value="cli" v-model="guided.orchestrator" class="accent-[var(--app-accent)]" />
+                      <span>CLI Debrid</span>
                     </label>
-                    <label class="flex items-center gap-2 bg-gray-700 rounded-md px-3 py-2" title="Enable both Riven and Clyde.">
-                      <input type="radio" value="both" v-model="guided.orchestrator" />
+                    <label class="flex items-center gap-2 bg-[var(--app-bg-soft)] rounded-md px-3 py-2" title="Enable both Riven and CLI Debrid.">
+                      <input type="radio" value="both" v-model="guided.orchestrator" class="accent-[var(--app-accent)]" />
                       <span>Both</span>
                     </label>
                   </div>
                 </div>
 
                 <div>
-                  <p class="font-semibold text-white">Media server</p>
+                  <p class="font-semibold text-[var(--app-text)]">Media server</p>
                   <div class="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    <label class="flex items-center gap-2 bg-gray-700 rounded-md px-3 py-2" title="Use Plex as the media server.">
-                      <input type="radio" value="plex" v-model="guided.mediaServer" />
+                    <label class="flex items-center gap-2 bg-[var(--app-bg-soft)] rounded-md px-3 py-2" title="Use Plex as the media server.">
+                      <input type="radio" value="plex" v-model="guided.mediaServer" class="accent-[var(--app-accent)]" />
                       <span>Plex</span>
                     </label>
-                    <label class="flex items-center gap-2 bg-gray-700 rounded-md px-3 py-2" title="Use Jellyfin as the media server.">
-                      <input type="radio" value="jellyfin" v-model="guided.mediaServer" />
+                    <label class="flex items-center gap-2 bg-[var(--app-bg-soft)] rounded-md px-3 py-2" title="Use Jellyfin as the media server.">
+                      <input type="radio" value="jellyfin" v-model="guided.mediaServer" class="accent-[var(--app-accent)]" />
                       <span>Jellyfin</span>
                     </label>
-                    <label class="flex items-center gap-2 bg-gray-700 rounded-md px-3 py-2" title="Use Emby as the media server.">
-                      <input type="radio" value="emby" v-model="guided.mediaServer" />
+                    <label class="flex items-center gap-2 bg-[var(--app-bg-soft)] rounded-md px-3 py-2" title="Use Emby as the media server.">
+                      <input type="radio" value="emby" v-model="guided.mediaServer" class="accent-[var(--app-accent)]" />
                       <span>Emby</span>
                     </label>
-                    <label v-if="coreKeySet.has('silo')" class="flex items-center gap-2 bg-gray-700 rounded-md px-3 py-2" title="Use Silo Server as the media server.">
-                      <input type="radio" value="silo" v-model="guided.mediaServer" />
+                    <label v-if="coreKeySet.has('silo')" class="flex items-center gap-2 bg-[var(--app-bg-soft)] rounded-md px-3 py-2" title="Use Silo Server as the media server.">
+                      <input type="radio" value="silo" v-model="guided.mediaServer" class="accent-[var(--app-accent)]" />
                       <span>Silo Server</span>
                     </label>
-                    <label class="flex items-center gap-2 bg-gray-700 rounded-md px-3 py-2" title="Connect an existing media server outside this container.">
-                      <input type="radio" value="external" v-model="guided.mediaServer" />
+                    <label class="flex items-center gap-2 bg-[var(--app-bg-soft)] rounded-md px-3 py-2" title="Connect an existing media server outside this container.">
+                      <input type="radio" value="external" v-model="guided.mediaServer" class="accent-[var(--app-accent)]" />
                       <span>External server</span>
                     </label>
-                    <label class="flex items-center gap-2 bg-gray-700 rounded-md px-3 py-2" title="Do not connect a media server.">
-                      <input type="radio" value="none" v-model="guided.mediaServer" />
+                    <label class="flex items-center gap-2 bg-[var(--app-bg-soft)] rounded-md px-3 py-2" title="Do not connect a media server.">
+                      <input type="radio" value="none" v-model="guided.mediaServer" class="accent-[var(--app-accent)]" />
                       <span>No media server</span>
                     </label>
                   </div>
-                  <p v-if="guided.mediaServer === 'silo'" class="mt-2 text-xs text-gray-300">
+                  <p v-if="guided.mediaServer === 'silo'" class="mt-2 text-xs text-[var(--app-text-muted)]">
                     Complete Silo's first account and library setup in its web UI. Connections to other apps use
                     only the compatibility interfaces those apps support; native Silo access uses its own API.
                   </p>
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <label class="flex items-center gap-2 bg-gray-700 rounded-md px-3 py-2" title="Enable Seerr for content requests (Overseerr/Jellyseerr).">
-                    <input type="checkbox" v-model="guided.useSeerr" />
+                  <label class="flex items-center gap-2 bg-[var(--app-bg-soft)] rounded-md px-3 py-2" title="Enable Seerr for content requests (Overseerr/Jellyseerr).">
+                    <input type="checkbox" v-model="guided.useSeerr" class="accent-[var(--app-accent)]" />
                     <span>Enable Seerr (requests)</span>
                   </label>
-                  <label class="flex items-center gap-2 bg-gray-700 rounded-md px-3 py-2" :class="guided.useArrs ? '' : 'opacity-60'" :title="`Enable ${automationLabel} automation (requires Arr services).`">
-                    <input type="checkbox" v-model="guided.useNeutarr" :disabled="!guided.useArrs || !automationKey" />
+                  <label class="flex items-center gap-2 bg-[var(--app-bg-soft)] rounded-md px-3 py-2" :class="guided.useArrs ? '' : 'opacity-60'" :title="`Enable ${automationLabel} automation (requires Arr services).`">
+                    <input type="checkbox" v-model="guided.useNeutarr" :disabled="!guided.useArrs || !automationKey" class="accent-[var(--app-accent)]" />
                     <span>Enable {{ automationLabel }} (Arrs only)</span>
                   </label>
-                  <label class="flex items-center gap-2 bg-gray-700 rounded-md px-3 py-2" :class="guided.useArrs ? '' : 'opacity-60'" title="Enable Profilarr to sync quality profiles to Sonarr/Radarr (requires Arr services).">
-                    <input type="checkbox" v-model="guided.useProfilarr" :disabled="!guided.useArrs" />
+                  <label class="flex items-center gap-2 bg-[var(--app-bg-soft)] rounded-md px-3 py-2" :class="guided.useArrs ? '' : 'opacity-60'" title="Enable Profilarr to sync quality profiles to Sonarr/Radarr (requires Arr services).">
+                    <input type="checkbox" v-model="guided.useProfilarr" :disabled="!guided.useArrs" class="accent-[var(--app-accent)]" />
                     <span>Enable Profilarr (Arrs only)</span>
                   </label>
                   <label
                     v-if="guided.stack === 'both'"
-                    class="flex items-center gap-2 bg-gray-700 rounded-md px-3 py-2"
+                    class="flex items-center gap-2 bg-[var(--app-bg-soft)] rounded-md px-3 py-2"
                     :class="guided.useArrs && guided.useNeutarr ? '' : 'opacity-60'"
                     :title="`Create separate ${automationLabel} instances for Debrid and Usenet.`"
                   >
-                    <input type="checkbox" v-model="guided.splitNeutarr" :disabled="!guided.useArrs || !guided.useNeutarr" />
+                    <input type="checkbox" v-model="guided.splitNeutarr" :disabled="!guided.useArrs || !guided.useNeutarr" class="accent-[var(--app-accent)]" />
                     <span>Separate {{ automationLabel }} for Debrid + Usenet</span>
                   </label>
-                  <label class="flex items-center gap-2 bg-gray-700 rounded-md px-3 py-2" :class="guided.useArrs ? '' : 'opacity-60'" title="Enable Lidarr for music automation.">
-                    <input type="checkbox" v-model="guided.includeMusic" :disabled="!guided.useArrs" />
+                  <label class="flex items-center gap-2 bg-[var(--app-bg-soft)] rounded-md px-3 py-2" :class="guided.useArrs ? '' : 'opacity-60'" title="Enable Lidarr for music automation.">
+                    <input type="checkbox" v-model="guided.includeMusic" :disabled="!guided.useArrs" class="accent-[var(--app-accent)]" />
                     <span>Include music automation (Lidarr)</span>
                   </label>
-                  <label class="flex items-center gap-2 bg-gray-700 rounded-md px-3 py-2" :class="guided.useArrs ? '' : 'opacity-60'" title="Enable Whisparr for adult content automation.">
-                    <input type="checkbox" v-model="guided.includeAdult" :disabled="!guided.useArrs" />
+                  <label class="flex items-center gap-2 bg-[var(--app-bg-soft)] rounded-md px-3 py-2" :class="guided.useArrs ? '' : 'opacity-60'" title="Enable Whisparr for adult content automation.">
+                    <input type="checkbox" v-model="guided.includeAdult" :disabled="!guided.useArrs" class="accent-[var(--app-accent)]" />
                     <span>Include adult content automation (Whisparr)</span>
                   </label>
-                  <label class="flex items-center gap-2 bg-gray-700 rounded-md px-3 py-2" :class="guided.useArrs ? '' : 'opacity-60'" title="Create multiple Sonarr/Radarr instances for different quality tiers.">
-                    <input type="checkbox" v-model="guided.multiQuality" :disabled="!guided.useArrs" />
+                  <label class="flex items-center gap-2 bg-[var(--app-bg-soft)] rounded-md px-3 py-2" :class="guided.useArrs ? '' : 'opacity-60'" title="Create multiple Sonarr/Radarr instances for different quality tiers.">
+                    <input type="checkbox" v-model="guided.multiQuality" :disabled="!guided.useArrs" class="accent-[var(--app-accent)]" />
                     <span>Multiple quality tiers (Sonarr/Radarr)</span>
                   </label>
                 </div>
 
                 <div
                   v-if="guided.useNeutarr"
-                  class="mt-2 rounded-md border border-amber-500/40 bg-amber-900/20 p-3 text-xs text-amber-100"
+                  class="dumb-panel dumb-panel--quiet mt-2 rounded-md border border-[var(--app-warning)] bg-[var(--app-bg-soft)] p-3 text-xs text-[var(--app-warning)]"
                 >
                   <strong>{{ automationLabel }}:</strong> {{ automationGuidance }}
                 </div>
 
                 <div v-if="guided.useArrs && guided.multiQuality" class="mt-2 space-y-2">
-                  <p class="text-xs text-gray-400">
+                  <p class="text-xs text-[var(--app-text-faint)]">
                     Instance names for Sonarr and Radarr (used to pull multiple formats). Add or remove tiers as needed.
                   </p>
                   <div class="space-y-2">
@@ -686,12 +686,12 @@ watch(instanceNameBlocked, (v) => { store._instanceNameBlocked = v }, { immediat
                         type="text"
                         placeholder="e.g., 1080p"
                         title="Instance name used for Sonarr/Radarr quality tier."
-                        class="flex-1 rounded-md bg-gray-950 border border-gray-700 px-3 py-2 text-sm text-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        class="dumb-control flex-1 rounded-md bg-[var(--app-panel-deep)] border border-[var(--app-border)] px-3 py-2 text-sm text-[var(--app-text)] focus:outline-none focus:ring-2 focus:ring-[var(--app-accent)]"
                       />
                       <button
                         v-if="guided.qualityInstances.length > 1"
                         type="button"
-                        class="px-2 py-1 rounded bg-gray-700 hover:bg-gray-600 text-gray-100 text-xs"
+                        class="dumb-button px-2 py-1 rounded bg-[var(--app-bg-soft)] hover:bg-[var(--app-surface-muted)] text-[var(--app-text)] text-xs"
                         @click="guided.qualityInstances.splice(idx, 1)"
                       >
                         Remove
@@ -700,7 +700,7 @@ watch(instanceNameBlocked, (v) => { store._instanceNameBlocked = v }, { immediat
                   </div>
                   <button
                     type="button"
-                    class="mt-2 px-3 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-xs"
+                    class="dumb-button dumb-button--primary mt-2 px-3 py-1 rounded text-xs"
                     title="Add another quality tier instance."
                     @click="guided.qualityInstances.push('')"
                   >
@@ -711,7 +711,7 @@ watch(instanceNameBlocked, (v) => { store._instanceNameBlocked = v }, { immediat
                 <div class="flex justify-end">
                   <button
                     type="button"
-                    class="px-4 py-2 bg-indigo-600 text-white rounded hover:bg-indigo-500"
+                    class="dumb-button dumb-button--primary px-4 py-2 rounded"
                     title="Apply the guided selections to the service list below."
                     @click="applyGuidedSelection"
                   >
@@ -722,12 +722,12 @@ watch(instanceNameBlocked, (v) => { store._instanceNameBlocked = v }, { immediat
             </div>
 
             <!-- Intro Text -->
-            <p class="text-gray-300 space-y-2">
+            <p class="text-[var(--app-text-muted)] space-y-2">
             Choose the services that form your arrangement. Categories describe their role; these services are not all required.
             <br />
 
             <!-- Emphasized Note -->
-            <span class="block mt-4 p-4 rounded-md bg-gray-700 border-l-4 border-yellow-400 text-yellow-200">
+            <span class="block mt-4 p-4 rounded-md bg-[var(--app-bg-soft)] border-l-4 border-[var(--app-warning)] text-[var(--app-warning)]">
                 <strong>Note:</strong>
                 <br />
                 Choose the complete arrangement you want DUMB to prepare. The review will distinguish your choices, their required dependencies and optional companions.
@@ -744,25 +744,28 @@ watch(instanceNameBlocked, (v) => { store._instanceNameBlocked = v }, { immediat
             </span>
 
             <!-- Tip Note -->
-            <span class="block mt-2 p-3 rounded-md bg-gray-700 border-l-4 border-blue-400 text-blue-200">
+            <span class="block mt-2 p-3 rounded-md bg-[var(--app-bg-soft)] border-l-4 border-[var(--app-accent)] text-[var(--app-accent)]">
                 <strong>Tip:</strong> Expand a category to browse its services, then click a service name to learn more.
             </span>
             </p>
 
 
             <!-- Loading / Error States -->
-            <div v-if="pending" class="text-gray-400 text-center py-10">
+            <div v-if="pending" role="status" class="text-[var(--app-text-faint)] text-center py-10">
                 Loading services…
             </div>
-            <div v-else-if="error" class="text-red-500 text-center">
+            <div v-else-if="error" role="alert" class="text-[var(--app-danger)] text-center">
                 Failed to load services
             </div>
 
             <!-- Service List -->
+            <p v-else-if="!serviceCategories.length" role="status" class="text-sm text-[var(--app-text-muted)]">
+                No additional core services are available to configure.
+            </p>
             <div v-else class="grid grid-cols-1 gap-4">
             <div v-if="serviceCategories.length" class="flex flex-wrap justify-end gap-2">
-              <button type="button" class="rounded bg-gray-700 px-3 py-1 text-sm text-gray-200 hover:bg-gray-600" @click="setAllCategories(true)">Expand all</button>
-              <button type="button" class="rounded bg-gray-700 px-3 py-1 text-sm text-gray-200 hover:bg-gray-600" @click="setAllCategories(false)">Collapse all</button>
+              <button type="button" class="dumb-button rounded bg-[var(--app-bg-soft)] px-3 py-1 text-sm text-[var(--app-text)] hover:bg-[var(--app-surface-muted)]" @click="setAllCategories(true)">Expand all</button>
+              <button type="button" class="dumb-button rounded bg-[var(--app-bg-soft)] px-3 py-1 text-sm text-[var(--app-text)] hover:bg-[var(--app-surface-muted)]" @click="setAllCategories(false)">Collapse all</button>
             </div>
             <ServiceCategory
                 v-for="category in serviceCategories"
@@ -775,7 +778,7 @@ watch(instanceNameBlocked, (v) => { store._instanceNameBlocked = v }, { immediat
             <details
                 v-for="service in category.services"
                 :key="service.key + '-' + selectedKey"
-                class="group bg-gray-700 p-4 rounded-lg border border-gray-600 hover:shadow-xl transition-shadow"
+                class="dumb-panel dumb-panel--quiet group bg-[var(--app-bg-soft)] p-4 rounded-lg border border-[var(--app-border)] hover:shadow-xl transition-shadow"
                 :open="selectedNames.includes(service.key)"
             >
                 <summary class="flex flex-col sm:flex-row sm:items-center sm:space-x-3 cursor-pointer">
@@ -787,10 +790,10 @@ watch(instanceNameBlocked, (v) => { store._instanceNameBlocked = v }, { immediat
                         :aria-label="service.name"
                         v-model="selectedNames"
                         :title="service.descriptionText || service.name"
-                        class="h-5 w-5 text-indigo-500 bg-gray-600 border-gray-500 rounded focus:ring-indigo-400 focus:ring-2"
+                        class="h-5 w-5 text-[var(--app-accent)] bg-[var(--app-surface-muted)] border-[var(--app-border)] rounded focus:ring-[var(--app-accent)] focus:ring-2 accent-[var(--app-accent)]"
                     />
                     </label>
-                    <span class="font-semibold text-white group-open:text-indigo-300">
+                    <span class="font-semibold text-[var(--app-text)] group-open:text-[var(--app-accent)]">
                     {{ service.name }}
                     </span>
                 </div>
@@ -798,7 +801,7 @@ watch(instanceNameBlocked, (v) => { store._instanceNameBlocked = v }, { immediat
                 <!-- Always-visible Terms line for Emby/Plex -->
                 <span
                     v-if="service.hasTosNotice"
-                    class="mt-1 sm:mt-0 sm:ml-3 text-xs text-gray-400"
+                    class="mt-1 sm:mt-0 sm:ml-3 text-xs text-[var(--app-text-faint)]"
                 >
                   By enabling {{ service.key === 'emby' ? 'Emby' : 'Plex' }}, you agree to the
                   <a
@@ -818,20 +821,20 @@ watch(instanceNameBlocked, (v) => { store._instanceNameBlocked = v }, { immediat
                 </span>
                 </summary>
 
-                <div class="mt-3 text-gray-400 prose prose-sm">
+                <div class="mt-3 text-[var(--app-text-faint)] prose prose-sm">
                 <ServiceDescription :text="service.description" />
 
                 <div
                   v-if="service.key === automationKey && selectedNames.includes(automationKey)"
-                  class="mt-3 rounded-md border border-amber-500/40 bg-amber-900/20 p-3 text-xs text-amber-100"
+                  class="dumb-panel dumb-panel--quiet mt-3 rounded-md border border-[var(--app-warning)] bg-[var(--app-bg-soft)] p-3 text-xs text-[var(--app-warning)]"
                 >
                   <strong>{{ automationLabel }}:</strong> {{ automationGuidance }}
                 </div>
 
                 <!-- Show currently enabled instances from existing config, if any -->
                 <div v-if="service.supports_instances && existingInstanceNamesLC(service.key).size" class="mt-3">
-                  <div class="text-s text-indigo-300 mb-1">Existing instances:</div>
-                  <ul class="text-s text-indigo-300 list-disc pl-5">
+                  <div class="text-s text-[var(--app-accent)] mb-1">Existing instances:</div>
+                  <ul class="text-s text-[var(--app-accent)] list-disc pl-5">
                     <li v-for="name in Array.from(existingInstanceNamesLC(service.key))" :key="name">
                       <span class="font-mono">{{ name }}</span>
                     </li>
@@ -842,11 +845,11 @@ watch(instanceNameBlocked, (v) => { store._instanceNameBlocked = v }, { immediat
                 <!-- Instances UI: shows only if selected and backend supports instances -->
                 <div
                   v-if="selectedNames.includes(service.key) && service.supports_instances"
-                  class="mt-4 p-3 rounded-md bg-gray-800 border border-gray-600"
+                  class="dumb-panel dumb-panel--quiet mt-4 p-3 rounded-md bg-[var(--app-surface)] border border-[var(--app-border)]"
                 >
                   <div class="flex items-center justify-between mb-2">
-                    <label class="text-sm text-gray-300">Instances</label>
-                    <button type="button" @click="addInstance(service.key)" class="text-xs px-2 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white" title="Add another instance of this service.">
+                    <label class="text-sm text-[var(--app-text-muted)]">Instances</label>
+                    <button type="button" @click="addInstance(service.key)" class="dumb-button dumb-button--primary text-xs px-2 py-1 rounded" title="Add another instance of this service.">
                       Add another instance
                     </button>
                   </div>
@@ -855,7 +858,7 @@ watch(instanceNameBlocked, (v) => { store._instanceNameBlocked = v }, { immediat
                     <div
                       v-for="(inst, idx) in instancesFor(service.key)"
                       :key="service.key + '-' + idx"
-                      class="p-3 rounded-md bg-gray-900 border border-gray-700"
+                      class="dumb-panel dumb-panel--quiet p-3 rounded-md bg-[var(--app-panel-deep)] border border-[var(--app-border)]"
                     >
                       <div class="flex items-center gap-3">
                         <input
@@ -864,13 +867,13 @@ watch(instanceNameBlocked, (v) => { store._instanceNameBlocked = v }, { immediat
                           type="text"
                           placeholder="e.g., TV, Anime, Movies"
                           title="Instance name used to create a separate service configuration."
-                          class="flex-1 rounded-md bg-gray-950 border border-gray-700 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          class="dumb-control flex-1 rounded-md bg-[var(--app-panel-deep)] border border-[var(--app-border)] px-3 py-2 focus:outline-none focus:ring-2 focus:ring-[var(--app-accent)]"
                           maxlength="64"
                         />
                         <button
                           v-if="instancesFor(service.key).length > 1"
                           type="button"
-                          class="text-xs px-2 py-1 rounded bg-gray-700 hover:bg-gray-600 text-gray-100"
+                          class="dumb-button text-xs px-2 py-1 rounded bg-[var(--app-bg-soft)] hover:bg-[var(--app-surface-muted)] text-[var(--app-text)]"
                           @click="removeInstance(service.key, idx)"
                           title="Remove this instance."
                         >Remove</button>
@@ -878,10 +881,10 @@ watch(instanceNameBlocked, (v) => { store._instanceNameBlocked = v }, { immediat
                     </div>
                   </div>
 
-                  <p v-if="hasEmptyInstanceName(service.key)" class="text-xs text-amber-300 mt-2">
+                  <p v-if="hasEmptyInstanceName(service.key)" class="text-xs text-[var(--app-warning)] mt-2">
                     Please enter an instance name for all {{ service.name }} instances.
                   </p>
-                  <p v-else-if="hasDupInstance(service.key)" class="text-xs text-amber-300 mt-2">
+                  <p v-else-if="hasDupInstance(service.key)" class="text-xs text-[var(--app-warning)] mt-2">
                     Duplicate instance names detected for {{ service.name }} (includes existing instances). Please make them unique.
                   </p>
                 </div>

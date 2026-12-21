@@ -1,6 +1,7 @@
 <script setup>
 const props = defineProps({
-  items: { type: Array, required: true}
+  items: { type: Array, required: true },
+  id: { type: String, default: undefined },
 })
 
 const itemsList = computed(() => props.items);
@@ -9,7 +10,7 @@ const selectedFilter = defineModel()
 </script>
 
 <template>
-  <select id="logLevel" v-model="selectedFilter" class="h-[30px] text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-200 rounded px-2 py-1 border border-slate-600 focus:border-blue-500 outline-none">
+  <select :id="props.id" v-model="selectedFilter" class="dumb-control min-h-10 px-3 py-2 text-sm">
     <option v-for="item in itemsList" :key="item.value" :value="item.value" class="bg-transparent">
       {{item.label}}
     </option>

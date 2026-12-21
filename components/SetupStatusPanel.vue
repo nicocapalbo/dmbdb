@@ -133,8 +133,8 @@ async function operate({ action, operation, values: suppliedValues }) {
 </script>
 
 <template>
-  <section v-if="preferenceResolved && !dismissed && setup.supported !== false && (setup.run || setup.error || installationPaused || always)" class="rounded-xl border border-cyan-700 bg-gray-800 p-5 text-white space-y-4" data-setup-status>
-    <div class="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+  <section v-if="preferenceResolved && !dismissed && setup.supported !== false && (setup.run || setup.error || installationPaused || always)" class="dumb-page dumb-panel space-y-4 p-5" data-setup-status>
+    <div class="dumb-panel-heading">
       <h2 class="w-full min-w-0 text-xl font-semibold sm:w-auto sm:flex-1">
         <button type="button" class="flex w-full items-center justify-start gap-3 rounded text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300" :aria-expanded="panelOpen" :aria-controls="panelBodyId" data-setup-toggle @click="panelOpen = !panelOpen">
           <span aria-hidden="true" class="text-sm text-cyan-200">{{ panelOpen ? '▾' : '▸' }}</span>
@@ -142,14 +142,17 @@ async function operate({ action, operation, values: suppliedValues }) {
           <span class="text-sm font-normal text-cyan-200">{{ panelOpen ? 'Hide' : 'Show' }}</span>
         </button>
       </h2>
-      <span v-if="setup.run" class="text-sm text-gray-200" role="status">{{ setupRunVerificationLabel(setup.run) }}</span>
-      <button v-if="canDismiss && visibility.mode === 'server'" type="button" class="shrink-0 rounded border border-slate-500 px-3 py-2 text-sm disabled:opacity-50" :disabled="visibility.saving" data-setup-snooze @click="visibility.snooze(setup.run)">Remind me tomorrow</button>
-      <button v-if="canDismiss" type="button" class="shrink-0 rounded border border-slate-500 px-3 py-2 text-sm disabled:opacity-50" :disabled="visibility.saving" :title="visibility.mode === 'server' ? `Hide this saved checklist for ${visibility.scopeLabel}. Reopen it in Settings → Onboarding.` : 'Hide this saved checklist in this browser. Reopen it in Settings → Onboarding.'" data-setup-dismiss @click="visibility.dismiss(setup.run)">{{ visibility.mode === 'server' ? "Don't show this checklist again" : "Don't show again on this browser" }}</button>
+      <button v-if="setup.run && summary.remaining && !panelOpen" type="button" class="dumb-button text-sm" data-setup-recheck-collapsed :disabled="setup.loading || setup.running || !!setup.actionBusy || installationPaused" title="Read-only check of saved setup against current services" @click="refreshWalkthrough()">
+        {{ setup.actionBusy === 'recheck' ? 'Checking setup…' : 'Recheck setup' }}
+      </button>
+      <span v-if="setup.run" class="dumb-badge dumb-badge--signal" role="status">{{ setupRunVerificationLabel(setup.run) }}</span>
+      <button v-if="canDismiss && visibility.mode === 'server'" type="button" class="dumb-button text-sm" :disabled="visibility.saving" data-setup-snooze @click="visibility.snooze(setup.run)">Remind me tomorrow</button>
+      <button v-if="canDismiss" type="button" class="dumb-button text-sm" :disabled="visibility.saving" :title="visibility.mode === 'server' ? `Hide this saved checklist for ${visibility.scopeLabel}. Reopen it in Settings → Onboarding.` : 'Hide this saved checklist in this browser. Reopen it in Settings → Onboarding.'" data-setup-dismiss @click="visibility.dismiss(setup.run)">{{ visibility.mode === 'server' ? "Don't show this checklist again" : "Don't show again on this browser" }}</button>
     </div>
     <p v-if="visibility.error" role="alert" class="text-sm text-amber-200">{{ visibility.error }}</p>
-    <p v-else-if="visibility.syncError" role="alert" class="text-sm text-amber-200">Checklist preferences could not be synchronized. {{ visibility.syncError }} The checklist remains available.</p>
+    <p v-else-if="visibility.syncError" role="alert" class="text-sm text-amber-200">Saved checklist visibility settings could not sync. {{ visibility.syncError }} The checklist and task progress remain available; retry only affects saved hide or reminder choices.</p>
     <p v-if="visibility.positionError" role="alert" class="text-sm text-amber-200">{{ visibility.positionError }}</p>
-    <button v-if="visibility.syncError" type="button" class="text-sm text-cyan-200 underline disabled:opacity-50" :disabled="visibility.saving" @click="visibility.load(setup.run, { force: true })">Retry checklist preferences</button>
+      <button v-if="visibility.syncError" type="button" class="dumb-button" :disabled="visibility.saving" @click="visibility.load(setup.run, { force: true })">Retry checklist preferences</button>
     <p v-if="setup.run" class="flex flex-wrap gap-x-3 gap-y-1 text-sm text-gray-200" data-setup-summary>
       <span>
       <template v-if="runErrors.length">The saved setup needs attention before it can finish.</template>
@@ -157,48 +160,49 @@ async function operate({ action, operation, values: suppliedValues }) {
       <template v-else-if="summary.total">No unfinished tasks in this checklist.</template>
       <template v-else>No setup tasks are recorded for this selection.</template>
       </span>
-      <span v-if="summary.verified">{{ summary.verified }} checked.</span>
-      <span v-if="summary.manual">{{ summary.manual }} confirmed by you.</span>
+      <span v-if="summary.verified" class="dumb-badge">{{ summary.verified }} checked.</span>
+      <span v-if="summary.manual" class="dumb-badge">{{ summary.manual }} confirmed by you.</span>
+      <span v-if="summary.unverified" class="dumb-badge">{{ summary.unverified }} configured, not verified.</span>
     </p>
     <p v-if="canDismiss" class="text-xs text-gray-300">Reopen this checklist in Settings → Onboarding. {{ visibility.mode === 'server' ? `Visibility choices are saved for ${visibility.scopeLabel}.` : 'This backend does not synchronize these choices; they apply only in this browser.' }}</p>
-    <div v-if="installationPaused" class="space-y-2 rounded-lg border border-cyan-700 bg-gray-900 p-3" role="status" data-setup-installation-hold>
+    <div v-if="installationPaused" class="dumb-panel dumb-panel--quiet space-y-2 p-3" role="status" data-setup-installation-hold>
       <p>{{ installationHoldMessage }}</p>
       <NuxtLink to="/settings#backups" class="text-cyan-200 underline">Open Backup and restore for status</NuxtLink>
     </div>
     <p v-if="setup.error && !installationPaused" role="alert" class="text-amber-200" data-setup-error>{{ setup.error }}</p>
-    <div v-if="runErrors.length && !installationPaused" role="alert" class="space-y-3 rounded-lg border border-amber-500 bg-amber-950/30 p-4 text-amber-100" data-setup-run-error>
+    <div v-if="runErrors.length && !installationPaused" role="alert" class="dumb-panel dumb-panel--quiet space-y-3 border-amber-500 bg-amber-950/30 p-4 text-amber-100" data-setup-run-error>
       <p class="font-semibold">Setup could not finish</p>
       <p v-for="message in runErrors" :key="message">{{ message }}</p>
       <p v-if="selectedServices.length" class="text-sm">Saved selections: {{ selectedServices.map(setupReviewServiceName).join(', ') }}</p>
       <p class="text-sm">Your selected apps and setup request are retained. Resolve the reported blocking requirement, then retry this saved setup.</p>
-      <button type="button" class="rounded border border-amber-300 px-3 py-2 disabled:opacity-50" :disabled="!!setup.actionBusy || setup.running || installationPaused" @click="setup.operate('retry')">Retry saved setup</button>
+      <button type="button" class="dumb-button" :disabled="!!setup.actionBusy || setup.running || installationPaused" @click="setup.operate('retry')">Retry saved setup</button>
     </div>
     <p v-if="!setup.run && setup.lookupState === 'empty'" class="text-gray-300">No saved setup run is available.</p>
     <p v-else-if="!setup.run && !setup.error && !installationPaused" role="status" class="text-gray-300">Loading saved setup results…</p>
     <p v-if="setup.run && setup.lookupState === 'unavailable'" class="text-gray-300">Showing the last saved result while a fresh response is unavailable.</p>
-    <button v-if="setup.error && !installationPaused" type="button" class="rounded bg-cyan-700 px-3 py-2 disabled:opacity-50" :disabled="setup.loading || installationPaused" @click="refresh()">Retry loading checklist</button>
+    <button v-if="setup.error && !installationPaused" type="button" class="dumb-button dumb-button--primary" :disabled="setup.loading || installationPaused" @click="refresh()">Retry loading checklist</button>
     <div v-show="panelOpen" :id="panelBodyId" class="space-y-4" data-setup-panel-content>
     <template v-if="setup.run">
       <p v-if="setup.run.status !== 'complete' && !installationPaused && !runErrors.length" class="text-sm text-gray-300">Finish connecting your apps when you are ready. Your progress is saved.</p>
-      <section v-if="scopedActions.length && !walkthroughOpen && !runErrors.length" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-cyan-600/50 p-4" data-setup-walkthrough-offer>
+      <section v-if="scopedActions.length && !walkthroughOpen && !runErrors.length" class="dumb-panel dumb-panel--quiet flex flex-wrap items-center justify-between gap-3 p-4" data-setup-walkthrough-offer>
         <div class="space-y-1">
         <h3 class="font-semibold">Prefer step-by-step help?</h3>
         <p v-if="setup.running" role="status" class="text-sm text-gray-200">DUMB is preparing or checking your apps. Guided configuration becomes available when this operation finishes.</p>
         <p v-else class="text-sm text-gray-300">The optional guide explains one task at a time.</p>
         </div>
         <div class="flex flex-wrap gap-3">
-          <button v-if="!walkthroughOpen" type="button" class="rounded bg-cyan-700 px-3 py-2 disabled:opacity-50" :disabled="setup.running || !!setup.actionBusy || installationPaused" @click="startWalkthrough">{{ walkthroughStarted ? 'Resume guided setup' : 'Walk me through setup' }}</button>
-          <button v-if="guidedEntry || walkthroughOpen" type="button" class="rounded border px-3 py-2" @click="openFullChecklist">Show full checklist</button>
+          <button v-if="!walkthroughOpen" type="button" class="dumb-button dumb-button--primary" :disabled="setup.running || !!setup.actionBusy || installationPaused" @click="startWalkthrough">{{ walkthroughStarted ? 'Resume guided setup' : 'Walk me through setup' }}</button>
+          <button v-if="guidedEntry || walkthroughOpen" type="button" class="dumb-button" @click="openFullChecklist">Show full checklist</button>
         </div>
       </section>
-      <div v-if="walkthroughOpen" class="flex justify-end"><button type="button" class="rounded border px-3 py-2" @click="openFullChecklist">Show full checklist</button></div>
+      <div v-if="walkthroughOpen" class="flex justify-end"><button type="button" class="dumb-button" @click="openFullChecklist">Show full checklist</button></div>
       <SetupWalkthrough v-if="walkthroughOpen" v-model="draft" :run="setup.run" :capabilities="setup.capabilities || {}" :service-key="resolvedServiceKey" :instance-key="resolvedInstanceKey" :busy="!!setup.actionBusy || setup.running || installationPaused" :request-error="setup.error" @operate="operate" @refresh="refreshWalkthrough" @pause="walkthroughOpen = false" />
       <div v-if="!walkthroughOpen && (!guidedEntry || fullChecklistOpen)" class="space-y-4" data-setup-full-checklist>
       <div class="flex flex-wrap gap-3">
-        <button type="button" class="rounded bg-cyan-700 px-3 py-2 disabled:opacity-50" :disabled="!!setup.actionBusy || setup.running || installationPaused" @click="setup.operate('recheck')">Recheck connections</button>
-        <button type="button" class="rounded border border-gray-500 px-3 py-2 disabled:opacity-50" :disabled="!!setup.actionBusy || setup.running || installationPaused" @click="setup.operate('retry')">Retry incomplete automatic steps</button>
-        <button type="button" class="underline disabled:opacity-50" :disabled="setup.loading || installationPaused" @click="refresh()">Refresh</button>
-        <button type="button" class="underline disabled:opacity-50" :disabled="setup.loading || installationPaused" @click="refresh(true)">View latest setup</button>
+        <button type="button" class="dumb-button dumb-button--primary" :disabled="!!setup.actionBusy || setup.running || installationPaused" @click="setup.operate('recheck')">Recheck connections</button>
+        <button type="button" class="dumb-button" :disabled="!!setup.actionBusy || setup.running || installationPaused" @click="setup.operate('retry')">Retry incomplete automatic steps</button>
+        <button type="button" class="dumb-button" :disabled="setup.loading || installationPaused" @click="refresh()">Refresh</button>
+        <button type="button" class="dumb-button" :disabled="setup.loading || installationPaused" @click="refresh(true)">View latest setup</button>
       </div>
       <SetupChecklist :data="setup.run" :capabilities="setup.capabilities || {}" :service-key="resolvedServiceKey" :instance-key="resolvedInstanceKey" :busy="!!setup.actionBusy || setup.running || installationPaused" @action="operate">
         <template #action="{ action }">

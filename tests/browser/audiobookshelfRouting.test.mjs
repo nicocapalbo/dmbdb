@@ -18,7 +18,7 @@ async function close(server) {
   await new Promise(resolve => { server.close(resolve); server.closeAllConnections() })
 }
 async function stopChild(child) {
-  if (!child || child.exitCode !== null) return
+  if (!child || child.exitCode !== null || child.signalCode !== null) return
   const exited = once(child, 'exit')
   child.kill('SIGTERM')
   const force = setTimeout(() => child.kill('SIGKILL'), 5000)
@@ -127,7 +127,7 @@ for (const [name, browserType] of [['chromium', chromium], ['firefox', firefox]]
         }
         let ready = false
         for (let attempt = 0; attempt < 100; attempt++) {
-          if (builtServer.exitCode !== null) throw new Error(`Built frontend exited: ${buildOutput}`)
+          if (builtServer.exitCode !== null || builtServer.signalCode !== null) throw new Error(`Built frontend exited: ${buildOutput}`)
           try { if ((await fetch(origin + '/api/health')).ok) { ready = true; break } } catch {}
           await delay(100)
         }
@@ -190,7 +190,7 @@ for (const [name, browserType] of [['chromium', chromium], ['firefox', firefox]]
       for (const client of websocketServer.clients) client.terminate()
       await new Promise(resolve => websocketServer.close(resolve))
       await close(upstream)
-      assert.ok(!builtServer || builtServer.exitCode !== null)
+      assert.ok(!builtServer || builtServer.exitCode !== null || builtServer.signalCode !== null)
     }
   })
 }

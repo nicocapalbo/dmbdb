@@ -23,25 +23,25 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="bg-gray-900 flex justify-center py-12 px-4">
-    <div class="w-full max-w-3xl bg-gray-800 rounded-2xl shadow-lg p-8 space-y-6">
-      <h2 class="text-2xl font-semibold text-white">Embedded Service iFrames</h2>
+  <section>
+    <div class="space-y-6">
+      <h2 class="text-2xl font-semibold text-[var(--app-text)]">Embedded Service iFrames</h2>
 
-      <p class="text-gray-300">
+      <p class="text-[var(--app-text-muted)]">
         Embed supported service web UIs directly inside the app. This keeps navigation in one place and routes
         requests through the built-in proxy for a smoother experience.
       </p>
 
-      <div class="p-3 rounded-md bg-gray-700 border border-gray-600 text-sm text-gray-200">
+      <div class="dumb-panel dumb-panel--quiet p-3 rounded-md bg-[var(--app-bg-soft)] border border-[var(--app-border)] text-sm text-[var(--app-text)]">
         <p>When enabled, a UI tab appears for supported services so you can manage them without leaving the app.</p>
         <p class="mt-2">You can change this later in Settings.</p>
       </div>
-      <div class="p-3 rounded-md bg-blue-900/20 border border-blue-500/40 text-sm text-blue-100">
+      <div class="dumb-panel dumb-panel--quiet p-3 rounded-md bg-[var(--app-bg-soft)] border border-[var(--app-accent)] text-sm text-[var(--app-accent)]">
         Embedded UIs reduce the need to expose individual service ports. If you prefer direct access,
         make sure ports are mapped in your compose file.
       </div>
 
-      <label class="flex items-center gap-3 text-sm text-slate-200" title="Embed supported service UIs inside the app to avoid exposing ports.">
+      <label class="flex items-center gap-3 text-sm text-[var(--app-text)]" title="Embed supported service UIs inside the app to avoid exposing ports.">
         <input
           type="checkbox"
           class="accent-emerald-400 h-4 w-4"
@@ -52,12 +52,12 @@ onMounted(() => {
         <span>Enable embedded service iframes</span>
       </label>
 
-      <p v-if="uiEmbedLoading" class="text-xs text-slate-400">Updating embedded UI settings...</p>
-      <p v-else-if="uiEmbedError" class="text-xs text-amber-300">{{ uiEmbedError }}</p>
-      <p v-else-if="uiEmbedSupported" class="text-xs text-slate-400">
+      <p v-if="uiEmbedLoading" role="status" class="text-xs text-[var(--app-text-faint)]">Updating embedded UI settings...</p>
+      <p v-else-if="uiEmbedError" role="alert" class="text-xs text-[var(--app-warning)]">{{ uiEmbedError }}</p>
+      <p v-else-if="uiEmbedSupported" class="text-xs text-[var(--app-text-faint)]">
         Detected UI services: {{ uiEmbedServices.length }}
       </p>
-      <p v-else class="text-xs text-amber-300">Embedded UI support is not available on this backend.</p>
+      <p v-else class="text-xs text-[var(--app-warning)]">Embedded UI support is not available on this backend.</p>
     </div>
   </section>
 </template>

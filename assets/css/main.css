@@ -4,9 +4,8 @@
 @tailwind utilities;
 
 /* Global Styles */
-html, body, #__nuxt, #__layout {
-    @apply h-dvh w-full
-}
+html, body { min-height: 100%; width: 100%; }
+#__nuxt, #__layout { min-height: 100dvh; width: 100%; }
 
 .material-symbols-rounded {
     font-variation-settings: 'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 24;
@@ -772,4 +771,1592 @@ html, body, #__nuxt, #__layout {
     button:disabled {
         @apply opacity-60 cursor-not-allowed;
     }
+}
+
+/* Shared shell colors follow the active appearance preset. */
+:root {
+    --dashboard-signal: color-mix(in srgb, var(--app-accent) 48%, var(--app-text));
+    --dashboard-warm: #ffcd7a;
+    --dashboard-danger: #ff94a5;
+    --dashboard-ok: #63e4ba;
+}
+[data-appearance-theme='dark'] {
+    --app-bg: #0a101d;
+    --app-bg-soft: #101928;
+    --app-surface: #141f31;
+    --app-border-soft: #273449;
+    --dashboard-signal: #76e3da;
+}
+[data-appearance-mode='light'] {
+    --dashboard-warm: #884500;
+    --dashboard-danger: #ae213e;
+    --dashboard-ok: #076949;
+}
+.dashboard-page, .app-sidebar {
+    font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+    color: var(--app-text);
+}
+.dashboard-page, .process-map-page { --ui-accent: var(--dashboard-signal); --ui-danger: var(--dashboard-danger); --ui-warning: var(--dashboard-warm); --ui-success: var(--dashboard-ok); --ui-radius-card: 1rem; --ui-space-panel: clamp(1rem, 2cqi, 1.5rem); }
+.service-tile, .dashboard-glance, .map-panel, .service-inspector { border-radius: var(--ui-radius-card); }
+.dashboard-page {
+    container-type: inline-size;
+    background: var(--app-bg);
+    padding-bottom: 5rem;
+}
+.dashboard-header, .dashboard-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+.dashboard-toolbar { flex-wrap: wrap; }
+.dashboard-secondary-actions { position: relative; }
+.dashboard-secondary-actions > summary { list-style: none; cursor: pointer; }
+.dashboard-secondary-actions > summary::-webkit-details-marker { display: none; }
+.dashboard-secondary-actions__menu { position: absolute; z-index: 20; top: calc(100% + .4rem); right: 0; display: grid; min-width: 13rem; gap: .35rem; padding: .5rem; border: 1px solid var(--app-border-soft); border-radius: .8rem; background: var(--app-surface); box-shadow: 0 16px 40px rgb(0 0 0 / 28%); }
+.dashboard-secondary-actions__menu .dashboard-action { justify-content: flex-start; width: 100%; }
+.dashboard-tools { width: auto; }
+.dashboard-tools button {
+    min-height: 2.6rem;
+    border: 1px solid var(--app-border-soft);
+    border-radius: .7rem;
+}
+.dashboard-title {
+    font-size: clamp(1.45rem, 3cqi, 2rem);
+    font-weight: 650;
+    letter-spacing: -.035em;
+    line-height: 1.15;
+}
+.dashboard-reorder-hint {
+    margin-top: .2rem;
+    color: var(--app-text-muted);
+    font-size: .82rem;
+}
+.dashboard-live-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.35rem 0.65rem;
+    border: 1px solid color-mix(in srgb, var(--dashboard-signal) 28%, transparent);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--dashboard-signal) 8%, var(--app-surface));
+    color: var(--app-text-muted);
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.015em;
+}
+
+.dashboard-live-label__dot {
+    display: inline-block;
+    width: 0.48rem;
+    height: 0.48rem;
+    flex: none;
+    border-radius: 50%;
+    background: var(--app-text-faint);
+}
+
+.dashboard-live-label[data-live='true'] .dashboard-live-label__dot {
+    background: var(--dashboard-ok);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--dashboard-ok) 15%, transparent);
+}
+
+.dashboard-header__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.55rem;
+}
+
+.dashboard-action {
+    min-height: 2.65rem;
+    padding: 0.55rem 0.8rem;
+    border: 1px solid color-mix(in srgb, var(--app-border) 80%, transparent);
+    border-radius: 0.68rem;
+    background: color-mix(in srgb, var(--app-surface) 85%, transparent);
+    color: var(--app-text);
+    font-size: 0.8rem;
+    font-weight: 600;
+    transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease;
+}
+.dashboard-action:focus-visible, .dashboard-secondary-actions > summary:focus-visible { outline: 2px solid var(--dashboard-signal); outline-offset: 2px; }
+
+.dashboard-action:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--dashboard-signal) 55%, var(--app-border));
+    background: color-mix(in srgb, var(--dashboard-signal) 11%, var(--app-surface));
+    transform: translateY(-1px);
+}
+
+.dashboard-action--updates {
+    border-color: color-mix(in srgb, var(--app-success) 40%, var(--app-border));
+}
+
+.dashboard-glance {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    border: 1px solid var(--app-border-soft);
+    border-radius: 1.15rem;
+    padding: clamp(1rem, 2cqi, 1.65rem);
+    background: linear-gradient(110deg, var(--app-surface) 40%, color-mix(in srgb, var(--app-accent) 14%, var(--app-surface)));
+    font-variant-numeric: tabular-nums;
+}
+.dashboard-glance svg { z-index: -1; }
+.app-sidebar .bg-sky-400, .service-tile__status-dot.bg-sky-400 { background: #38bdf8; }
+.dashboard-running {
+    margin: .75rem 0 1.25rem;
+    font-size: clamp(1rem, 2cqi, 1.35rem);
+    font-weight: 500;
+    letter-spacing: -.02em;
+}
+.dashboard-running strong {
+    margin-right: .25rem;
+    font-size: clamp(2.2rem, 5cqi, 3.25rem);
+    font-weight: 650;
+    letter-spacing: -.055em;
+    line-height: 1;
+}
+.dashboard-breakdown {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .75rem 1.25rem;
+    font-size: .825rem;
+    color: var(--app-text-muted);
+}
+.dashboard-breakdown > span {
+    display: flex;
+    gap: .35rem;
+    align-items: center;
+}
+.dashboard-breakdown .material-symbols-rounded { font-size: 1.1rem; }
+.dashboard-breakdown [data-attention='true'] { color: var(--dashboard-warm); }
+.dashboard-service-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+}
+.sidebar-service-search { display: flex; align-items: center; gap: .45rem; margin: .55rem .25rem .4rem; padding: .5rem .65rem; border: 1px solid var(--app-border-soft); border-radius: .65rem; color: var(--app-text-faint); background: var(--app-bg); }
+.sidebar-service-search:focus-within { outline: 2px solid var(--dashboard-signal); outline-offset: 1px; }
+.sidebar-service-search input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--app-text); font: inherit; font-size: .78rem; }
+.sidebar-result-count { min-width: 1.5rem; border-radius: 999px; padding: .05rem .35rem; background: var(--app-surface-muted); color: var(--app-text-muted); text-align: center; font-size: .65rem; }
+.workflow-inline-issue { display: flex; align-items: center; gap: .6rem; padding: .65rem .75rem; border: 1px solid color-mix(in srgb, var(--ui-danger, var(--dashboard-danger, #c2414b)) 45%, var(--app-border-soft)); border-radius: .7rem; color: var(--app-text); background: color-mix(in srgb, var(--ui-danger, var(--dashboard-danger, #c2414b)) 8%, var(--app-surface)); }
+.workflow-inline-issue > .material-symbols-rounded { color: var(--ui-danger, var(--dashboard-danger, #c2414b)); }
+@media (prefers-reduced-motion: no-preference) { .workflow-inline-issue > .material-symbols-rounded { animation: workflow-error-glint 1.8s ease-in-out 2; } @keyframes workflow-error-glint { 50% { filter: drop-shadow(0 0 5px currentColor); transform: scale(1.12); } } }
+.dashboard-service-item {
+    min-width: 0;
+    transition: opacity 140ms ease, transform 140ms ease;
+}
+
+.dashboard-empty {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
+    padding: 1.4rem;
+    border: 1px dashed color-mix(in srgb, var(--app-border) 80%, transparent);
+    border-radius: 0.9rem;
+    background: color-mix(in srgb, var(--app-surface) 70%, transparent);
+}
+
+.dashboard-empty__icon {
+    display: grid;
+    width: 2.8rem;
+    height: 2.8rem;
+    place-items: center;
+    border-radius: 0.75rem;
+    background: color-mix(in srgb, var(--dashboard-signal) 12%, var(--app-surface));
+    color: var(--dashboard-signal);
+    font-size: 1.4rem;
+}
+
+.dashboard-empty h2 {
+    color: var(--app-text);
+    font-size: 1rem;
+    font-weight: 650;
+}
+
+.dashboard-empty p {
+    max-width: 55ch;
+    margin-top: 0.2rem;
+    color: var(--app-text-muted);
+    font-size: 0.8rem;
+    line-height: 1.5;
+}
+
+.dashboard-empty__link {
+    margin-left: auto;
+    padding: 0.6rem 0.8rem;
+    border: 1px solid color-mix(in srgb, var(--dashboard-signal) 42%, var(--app-border));
+    border-radius: 0.65rem;
+    color: var(--dashboard-signal);
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.dashboard-inventory-state {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
+    padding: 1.25rem 1.4rem;
+    border: 1px solid color-mix(in srgb, var(--app-border) 68%, transparent);
+    border-radius: 0.9rem;
+    background: color-mix(in srgb, var(--app-surface) 82%, transparent);
+}
+
+.dashboard-inventory-state--error {
+    border-color: color-mix(in srgb, var(--app-danger) 42%, var(--app-border));
+}
+
+.dashboard-inventory-state__icon {
+    display: grid;
+    width: 2.8rem;
+    height: 2.8rem;
+    flex: none;
+    place-items: center;
+    border-radius: 0.75rem;
+    background: color-mix(in srgb, var(--dashboard-signal) 12%, var(--app-surface));
+    color: var(--dashboard-signal);
+    font-size: 1.4rem;
+}
+
+.dashboard-inventory-state--error .dashboard-inventory-state__icon {
+    background: color-mix(in srgb, var(--app-danger) 12%, var(--app-surface));
+    color: var(--dashboard-danger);
+}
+
+.dashboard-inventory-state__copy {
+    min-width: 0;
+    flex: 1;
+}
+
+.dashboard-inventory-state__copy h2 {
+    color: var(--app-text);
+    font-size: 1rem;
+    font-weight: 650;
+}
+
+.dashboard-inventory-state__copy p {
+    max-width: 60ch;
+    margin-top: 0.2rem;
+    color: var(--app-text-muted);
+    font-size: 0.8rem;
+    line-height: 1.5;
+}
+
+.dashboard-inventory-state__retry {
+    margin-left: auto;
+}
+
+.service-tile {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    grid-template-rows: 1fr auto;
+    min-width: 0;
+    height: 100%;
+    overflow: hidden;
+    border: 1px solid var(--app-border-soft);
+    border-radius: 1rem;
+    background: var(--app-surface);
+    box-shadow: 0 3px 8px #00000008;
+    transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+.service-tile > * { position: relative; z-index: 1; }
+.service-tile::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    border-radius: inherit;
+    background: radial-gradient(ellipse at 12% 18%, color-mix(in srgb, var(--service-motion-accent, var(--dashboard-signal)) 31%, transparent), transparent 62%);
+    opacity: .13;
+    pointer-events: none;
+}
+.service-tile::after {
+    content: '';
+    position: absolute;
+    z-index: 0;
+    top: -45%;
+    right: -2.5rem;
+    width: min(42%, 15rem);
+    aspect-ratio: 1;
+    border: 1px solid color-mix(in srgb, var(--service-motion-accent, var(--dashboard-signal)) 26%, transparent);
+    border-radius: 50%;
+    background: radial-gradient(circle, transparent 0 38%, color-mix(in srgb, var(--service-motion-accent, var(--dashboard-signal)) 12%, transparent) 39% 40%, transparent 41% 61%, color-mix(in srgb, var(--service-motion-accent, var(--dashboard-signal)) 17%, transparent) 62% 63%, transparent 64%);
+    opacity: .28;
+    pointer-events: none;
+}
+
+.service-tile:hover {
+    border-color: color-mix(in srgb, var(--dashboard-signal) 42%, var(--app-border));
+    box-shadow: 0 8px 26px color-mix(in srgb, #000000 18%, transparent), inset 0 1px 0 color-mix(in srgb, #ffffff 5%, transparent);
+    transform: translateY(-2px);
+}
+
+.service-tile[data-health-status='degraded'] {
+    border-left: 3px solid var(--dashboard-warm);
+}
+
+.service-tile[data-health-status='unhealthy'] {
+    border-left: 3px solid var(--dashboard-danger);
+}
+
+.service-tile__open {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'identity open' 'badges badges';
+    align-content: center;
+    justify-items: start;
+    gap: 0.85rem 0.6rem;
+    min-width: 0;
+    padding: 1rem;
+    border: 0;
+    border-radius: 0.68rem;
+    background: transparent;
+    color: var(--app-text);
+    text-align: left;
+}
+
+.service-tile__open:hover {
+    background: color-mix(in srgb, var(--dashboard-signal) 5%, transparent);
+}
+
+.service-tile__identity {
+    grid-area: identity;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+}
+
+.service-tile__symbol {
+    display: grid;
+    place-items: center;
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    width: 2.35rem;
+    height: 2.35rem;
+    border-radius: .7rem;
+    flex: none;
+    color: var(--dashboard-signal);
+    background: color-mix(in srgb, var(--dashboard-signal) 11%, transparent);
+}
+.service-tile__symbol > :not(.service-tile__motion) { position: relative; z-index: 1; }
+.service-tile__motion { position: absolute; inset: 0; z-index: 0; border-radius: inherit; pointer-events: none; opacity: .68; }
+.service-tile__motion::before,
+.service-tile__motion::after { content: ''; position: absolute; border-radius: inherit; pointer-events: none; }
+.service-tile__symbol img { display: block; width: 1.65rem; height: 1.65rem; object-fit: contain; }
+.service-tile[data-service-motion-key='audiobookshelf'] .service-tile__motion::before {
+    inset: 14% 8%;
+    border: 0;
+    border-radius: 0;
+    background:
+        linear-gradient(90deg, transparent 48%, color-mix(in srgb, var(--service-motion-accent) 72%, transparent) 49% 51%, transparent 52%),
+        linear-gradient(166deg, transparent 45%, color-mix(in srgb, var(--service-motion-accent) 66%, transparent) 46% 48%, transparent 49%),
+        linear-gradient(194deg, transparent 45%, color-mix(in srgb, var(--service-motion-accent) 66%, transparent) 46% 48%, transparent 49%);
+    clip-path: polygon(0 12%, 43% 22%, 50% 29%, 57% 22%, 100% 12%, 100% 86%, 57% 96%, 50% 100%, 43% 96%, 0 86%);
+    opacity: .8;
+}
+.service-tile[data-service-motion-key='audiobookshelf'] .service-tile__motion::after {
+    inset: 20% 13% 17% 51%;
+    border: 1px solid color-mix(in srgb, var(--service-motion-accent) 68%, transparent);
+    border-left: 0;
+    border-radius: 0 .2rem .2rem 0;
+    background: repeating-linear-gradient(to bottom, transparent 0 4px, color-mix(in srgb, var(--service-motion-accent) 42%, transparent) 5px 6px, transparent 7px 9px);
+    transform-origin: left center;
+    opacity: .75;
+}
+.service-tile[data-service-motion-key='audiobookshelf']::after {
+    top: 16%;
+    right: 7%;
+    width: min(13%, 4.5rem);
+    aspect-ratio: .72;
+    border: 1px solid color-mix(in srgb, var(--service-motion-accent) 30%, transparent);
+    border-radius: .32rem .12rem .12rem .32rem;
+    background:
+        linear-gradient(90deg, transparent 47%, color-mix(in srgb, var(--service-motion-accent) 29%, transparent) 48% 51%, transparent 52%),
+        repeating-linear-gradient(to bottom, transparent 0 9%, color-mix(in srgb, var(--service-motion-accent) 17%, transparent) 10% 12%, transparent 13% 21%);
+    -webkit-mask: linear-gradient(100deg, #000 0 78%, transparent 100%);
+    mask: linear-gradient(100deg, #000 0 78%, transparent 100%);
+    transform-origin: left center;
+    opacity: .38;
+}
+.service-tile[data-service-motion='catalog'][data-service-motion-key='radarr']::after {
+    top: -9%;
+    right: 7%;
+    width: min(12%, 4.25rem);
+    height: 118%;
+    aspect-ratio: auto;
+    border: 1px solid color-mix(in srgb, var(--service-motion-accent) 34%, transparent);
+    border-radius: .35rem;
+    background:
+        linear-gradient(90deg, transparent 16%, color-mix(in srgb, var(--service-motion-accent) 32%, transparent) 17% 21%, transparent 22% 78%, color-mix(in srgb, var(--service-motion-accent) 32%, transparent) 79% 83%, transparent 84%),
+        repeating-linear-gradient(to bottom, transparent 0 13%, color-mix(in srgb, var(--service-motion-accent) 24%, transparent) 14% 17%, transparent 18% 28%);
+    opacity: .34;
+}
+.service-tile[data-service-motion='catalog'][data-service-motion-key='sonarr']::after {
+    top: 12%;
+    right: 5%;
+    width: min(19%, 6.5rem);
+    height: 74%;
+    aspect-ratio: auto;
+    border: 1px solid color-mix(in srgb, var(--service-motion-accent) 32%, transparent);
+    border-radius: .42rem;
+    background:
+        linear-gradient(90deg, transparent 0 8%, color-mix(in srgb, var(--service-motion-accent) 42%, transparent) 9% 12%, transparent 13%),
+        repeating-linear-gradient(to bottom, color-mix(in srgb, var(--service-motion-accent) 11%, transparent) 0 22%, transparent 23% 29%);
+    opacity: .32;
+}
+.service-tile[data-service-motion='catalog'][data-service-motion-key='lidarr']::after {
+    top: 18%;
+    right: 5%;
+    width: min(22%, 7rem);
+    height: 64%;
+    aspect-ratio: auto;
+    border: 0;
+    border-radius: .25rem;
+    background:
+        linear-gradient(to top, transparent 0 38%, color-mix(in srgb, var(--service-motion-accent) 35%, transparent) 39% 61%, transparent 62%) 0 0 / 12% 100%,
+        linear-gradient(to top, transparent 0 20%, color-mix(in srgb, var(--service-motion-accent) 35%, transparent) 21% 79%, transparent 80%) 17% 0 / 12% 100%,
+        linear-gradient(to top, transparent 0 8%, color-mix(in srgb, var(--service-motion-accent) 35%, transparent) 9% 91%, transparent 92%) 34% 0 / 12% 100%,
+        linear-gradient(to top, transparent 0 29%, color-mix(in srgb, var(--service-motion-accent) 35%, transparent) 30% 70%, transparent 71%) 51% 0 / 12% 100%,
+        linear-gradient(to top, transparent 0 42%, color-mix(in srgb, var(--service-motion-accent) 35%, transparent) 43% 57%, transparent 58%) 68% 0 / 12% 100%,
+        linear-gradient(to top, transparent 0 15%, color-mix(in srgb, var(--service-motion-accent) 35%, transparent) 16% 84%, transparent 85%) 85% 0 / 12% 100%;
+    background-repeat: no-repeat;
+    opacity: .42;
+}
+.service-tile[data-service-motion='transfer'][data-service-motion-key='qbittorrent']::after {
+    top: 13%;
+    right: 6%;
+    width: min(20%, 6.5rem);
+    height: 74%;
+    aspect-ratio: auto;
+    border: 0;
+    border-radius: 0;
+    background:
+        radial-gradient(circle at 12% 20%, var(--service-motion-accent) 0 2px, transparent 3px),
+        radial-gradient(circle at 78% 16%, var(--service-motion-accent) 0 2px, transparent 3px),
+        radial-gradient(circle at 53% 52%, var(--service-motion-accent) 0 2.5px, transparent 3.5px),
+        radial-gradient(circle at 18% 80%, var(--service-motion-accent) 0 2px, transparent 3px),
+        radial-gradient(circle at 88% 78%, var(--service-motion-accent) 0 2px, transparent 3px),
+        linear-gradient(26deg, transparent 49%, color-mix(in srgb, var(--service-motion-accent) 38%, transparent) 50% 51%, transparent 52%),
+        linear-gradient(145deg, transparent 49%, color-mix(in srgb, var(--service-motion-accent) 30%, transparent) 50% 51%, transparent 52%);
+    opacity: .42;
+}
+.service-tile[data-service-motion='transfer'][data-service-motion-key='sabnzbd']::after {
+    top: 20%;
+    right: 8%;
+    width: min(12%, 4rem);
+    aspect-ratio: 1;
+    border: 0;
+    border-radius: 0;
+    background:
+        linear-gradient(90deg, transparent 48%, color-mix(in srgb, var(--service-motion-accent) 42%, transparent) 49% 51%, transparent 52%),
+        linear-gradient(30deg, transparent 48%, color-mix(in srgb, var(--service-motion-accent) 38%, transparent) 49% 51%, transparent 52%),
+        linear-gradient(150deg, transparent 48%, color-mix(in srgb, var(--service-motion-accent) 38%, transparent) 49% 51%, transparent 52%);
+    clip-path: polygon(50% 0, 100% 26%, 100% 74%, 50% 100%, 0 74%, 0 26%);
+    opacity: .4;
+}
+.service-tile[data-service-motion='discovery'][data-service-motion-key='prowlarr']::after {
+    top: 10%;
+    right: 6%;
+    width: min(17%, 5.5rem);
+    aspect-ratio: 1;
+    border: 1px solid color-mix(in srgb, var(--service-motion-accent) 32%, transparent);
+    border-radius: 50%;
+    background:
+        radial-gradient(circle, transparent 0 25%, color-mix(in srgb, var(--service-motion-accent) 18%, transparent) 26% 27%, transparent 28% 50%, color-mix(in srgb, var(--service-motion-accent) 24%, transparent) 51% 52%, transparent 53%),
+        conic-gradient(from 25deg, transparent 0 75%, color-mix(in srgb, var(--service-motion-accent) 38%, transparent) 82%, transparent 92%);
+    opacity: .38;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .service-tile[data-service-motion='library'] { --service-motion-accent: #38d7d0; }
+    .service-tile[data-service-motion='catalog'] { --service-motion-accent: #8b8bff; }
+    .service-tile[data-service-motion='discovery'] { --service-motion-accent: #38d7d0; }
+    .service-tile[data-service-motion='transfer'] { --service-motion-accent: #48d597; }
+    .service-tile[data-service-motion='bridge'] { --service-motion-accent: #52bfff; }
+    .service-tile[data-service-motion='data'] { --service-motion-accent: #f0b968; }
+    .service-tile[data-service-motion='platform'] { --service-motion-accent: #a78bfa; }
+
+    .service-tile::before {
+        opacity: .28;
+        animation: service-tile-card-aura 5.6s ease-in-out infinite;
+        animation-delay: var(--service-motion-delay, 0s);
+    }
+    .service-tile[data-service-motion='library']::before {
+        background: radial-gradient(ellipse at 0% 50%, color-mix(in srgb, var(--service-motion-accent) 28%, transparent), transparent 66%);
+        animation-duration: 5.3s;
+    }
+    .service-tile[data-service-motion='catalog']::before {
+        background: radial-gradient(ellipse at 100% 0%, color-mix(in srgb, var(--service-motion-accent) 27%, transparent), transparent 62%);
+        animation-duration: 4.5s;
+    }
+    .service-tile[data-service-motion='discovery']::before {
+        background: radial-gradient(ellipse at 100% 100%, color-mix(in srgb, var(--service-motion-accent) 28%, transparent), transparent 60%);
+        animation-duration: 4.1s;
+    }
+    .service-tile[data-service-motion='transfer']::before {
+        background: radial-gradient(ellipse at 25% 100%, color-mix(in srgb, var(--service-motion-accent) 30%, transparent), transparent 62%);
+        animation-duration: 3.8s;
+    }
+    .service-tile[data-service-motion='bridge']::before {
+        background: radial-gradient(ellipse at 85% 50%, color-mix(in srgb, var(--service-motion-accent) 28%, transparent), transparent 64%);
+        animation-duration: 6s;
+    }
+    .service-tile[data-service-motion='data']::before {
+        background: radial-gradient(ellipse at 50% 100%, color-mix(in srgb, var(--service-motion-accent) 26%, transparent), transparent 58%);
+        animation-duration: 5s;
+    }
+    .service-tile[data-service-motion='platform']::before {
+        background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--service-motion-accent) 30%, transparent), transparent 62%);
+        animation-duration: 6.6s;
+    }
+
+    /* A larger, quiet service signature makes the animation readable at card size.
+       It sits below the content and controls and only animates composited properties. */
+    .service-tile::after {
+        content: '';
+        position: absolute;
+        z-index: 0;
+        top: -48%;
+        right: -3.2rem;
+        width: min(46%, 16rem);
+        aspect-ratio: 1;
+        border: 1px solid color-mix(in srgb, var(--service-motion-accent, var(--dashboard-signal)) 34%, transparent);
+        border-radius: 50%;
+        background:
+            radial-gradient(circle, transparent 0 39%, color-mix(in srgb, var(--service-motion-accent, var(--dashboard-signal)) 13%, transparent) 40% 41%, transparent 42% 60%, color-mix(in srgb, var(--service-motion-accent, var(--dashboard-signal)) 20%, transparent) 61% 62%, transparent 63%);
+        opacity: .48;
+        pointer-events: none;
+        transform-origin: center;
+        animation: service-tile-signature 6s ease-in-out infinite;
+        animation-delay: var(--service-motion-delay, 0s);
+    }
+    .service-tile[data-service-motion='library']::after {
+        background:
+            radial-gradient(circle, transparent 0 34%, color-mix(in srgb, var(--service-motion-accent) 20%, transparent) 35% 36%, transparent 37% 54%, color-mix(in srgb, var(--service-motion-accent) 34%, transparent) 55% 56%, transparent 57%);
+        animation-name: service-tile-library-signature;
+        animation-duration: 5.2s;
+    }
+    .service-tile[data-service-motion-key='audiobookshelf']::after {
+        top: 16%;
+        right: 7%;
+        width: min(13%, 4.5rem);
+        aspect-ratio: .72;
+        border: 1px solid color-mix(in srgb, var(--service-motion-accent) 36%, transparent);
+        border-radius: .32rem .12rem .12rem .32rem;
+        background:
+            linear-gradient(90deg, transparent 47%, color-mix(in srgb, var(--service-motion-accent) 36%, transparent) 48% 51%, transparent 52%),
+            repeating-linear-gradient(to bottom, transparent 0 9%, color-mix(in srgb, var(--service-motion-accent) 22%, transparent) 10% 12%, transparent 13% 21%);
+        -webkit-mask: linear-gradient(100deg, #000 0 78%, transparent 100%);
+        mask: linear-gradient(100deg, #000 0 78%, transparent 100%);
+        transform-origin: left center;
+        animation-name: service-tile-book-page-turn;
+        animation-duration: 5.8s;
+        animation-timing-function: ease-in-out;
+    }
+    .service-tile[data-service-motion='catalog']::after {
+        border: 0;
+        background: conic-gradient(from 25deg, transparent 0 73%, color-mix(in srgb, var(--service-motion-accent) 34%, transparent) 81%, transparent 90%);
+        -webkit-mask: radial-gradient(circle, transparent 0 44%, #000 46% 52%, transparent 54%);
+        mask: radial-gradient(circle, transparent 0 44%, #000 46% 52%, transparent 54%);
+        animation-name: service-tile-catalog-signature;
+        animation-duration: 8s;
+        animation-timing-function: linear;
+    }
+    .service-tile[data-service-motion='discovery']::after {
+        border: 0;
+        border-radius: 0;
+        background:
+            radial-gradient(circle at 18% 28%, var(--service-motion-accent) 0 2px, transparent 3px),
+            radial-gradient(circle at 71% 21%, var(--service-motion-accent) 0 2px, transparent 3px),
+            radial-gradient(circle at 80% 72%, var(--service-motion-accent) 0 2px, transparent 3px),
+            radial-gradient(circle at 26% 82%, var(--service-motion-accent) 0 2px, transparent 3px),
+            linear-gradient(28deg, transparent 47%, color-mix(in srgb, var(--service-motion-accent) 32%, transparent) 48% 49%, transparent 50%);
+        animation-name: service-tile-discovery-signature;
+        animation-duration: 3.4s;
+    }
+    .service-tile[data-service-motion='transfer']::after {
+        top: -62%;
+        right: 12%;
+        width: 5rem;
+        height: 224%;
+        aspect-ratio: auto;
+        border: 0;
+        border-radius: 0;
+        background: repeating-linear-gradient(to bottom, transparent 0 9px, color-mix(in srgb, var(--service-motion-accent) 34%, transparent) 10px 12px, transparent 13px 22px);
+        animation-name: service-tile-transfer-signature;
+        animation-duration: 2.8s;
+        animation-timing-function: linear;
+    }
+    .service-tile[data-service-motion='bridge']::after {
+        top: -28%;
+        right: -1rem;
+        width: min(48%, 17rem);
+        aspect-ratio: 1.65;
+        background: transparent;
+        border-style: dashed;
+        animation-name: service-tile-bridge-signature;
+        animation-duration: 5.4s;
+    }
+    .service-tile[data-service-motion='data']::after {
+        top: -19%;
+        right: 1rem;
+        width: min(36%, 12rem);
+        aspect-ratio: 1.7;
+        border-radius: 50%;
+        background: repeating-linear-gradient(to bottom, transparent 0 13%, color-mix(in srgb, var(--service-motion-accent) 22%, transparent) 14% 16%, transparent 17% 30%);
+        animation-name: service-tile-data-signature;
+        animation-duration: 4.2s;
+    }
+    .service-tile[data-service-motion='platform']::after {
+        top: -49%;
+        right: -2rem;
+        border-style: dashed;
+        background: radial-gradient(circle, color-mix(in srgb, var(--service-motion-accent) 14%, transparent), transparent 52%);
+        animation-name: service-tile-platform-signature;
+        animation-duration: 11s;
+        animation-timing-function: linear;
+    }
+
+    /* Preserve each app's own brand color while sharing a motion family. */
+    .service-tile[data-service-motion-key='jellyfin'] { --service-motion-accent: #00a4dc; }
+    .service-tile[data-service-motion-key='plex'] { --service-motion-accent: #e5a00d; }
+    .service-tile[data-service-motion-key='emby'] { --service-motion-accent: #52b54b; }
+    .service-tile[data-service-motion-key='audiobookshelf'] { --service-motion-accent: #f19b38; }
+    .service-tile[data-service-motion-key='kavita'] { --service-motion-accent: #6650e8; }
+    .service-tile[data-service-motion-key='navidrome'] { --service-motion-accent: #c945f3; }
+    .service-tile[data-service-motion-key='radarr'] { --service-motion-accent: #f18a32; }
+    .service-tile[data-service-motion-key='sonarr'] { --service-motion-accent: #35c759; }
+    .service-tile[data-service-motion-key='lidarr'] { --service-motion-accent: #00b4f0; }
+    .service-tile[data-service-motion-key='readarr'] { --service-motion-accent: #5eae53; }
+    .service-tile[data-service-motion-key='whisparr'] { --service-motion-accent: #f45e9a; }
+    .service-tile[data-service-motion-key='prowlarr'] { --service-motion-accent: #e2b50e; }
+    .service-tile[data-service-motion-key='zilean'] { --service-motion-accent: #e34d59; }
+    .service-tile[data-service-motion-key='qbittorrent'] { --service-motion-accent: #2f67ba; }
+    .service-tile[data-service-motion-key='sabnzbd'] { --service-motion-accent: #198f50; }
+    .service-tile[data-service-motion-key='aiostreams'] { --service-motion-accent: #9b7bf7; }
+    .service-tile[data-service-motion-key='altmount'] { --service-motion-accent: #35c5d6; }
+    .service-tile[data-service-motion-key='authelia'] { --service-motion-accent: #ec6c2c; }
+    .service-tile[data-service-motion-key='chaptarr'] { --service-motion-accent: #d975e8; }
+    .service-tile[data-service-motion-key='cleanuparr'] { --service-motion-accent: #84cc16; }
+    .service-tile[data-service-motion-key='cloudflare'] { --service-motion-accent: #f38020; }
+    .service-tile[data-service-motion-key='cloudflared'] { --service-motion-accent: #f38020; }
+    .service-tile[data-service-motion-key='clidebrid'] { --service-motion-accent: #52bfff; }
+    .service-tile[data-service-motion-key='decypharr'] { --service-motion-accent: #19b9d1; }
+    .service-tile[data-service-motion-key='infinidysk'] { --service-motion-accent: #38bdf8; }
+    .service-tile[data-service-motion-key='kometa'] { --service-motion-accent: #e04a70; }
+    .service-tile[data-service-motion-key='maintainerr'] { --service-motion-accent: #a78bfa; }
+    .service-tile[data-service-motion-key='neutarr'] { --service-motion-accent: #38bdf8; }
+    .service-tile[data-service-motion-key='pgadmin'] { --service-motion-accent: #e3523b; }
+    .service-tile[data-service-motion-key='postgresql'] { --service-motion-accent: #336791; }
+    .service-tile[data-service-motion-key='postgres'] { --service-motion-accent: #336791; }
+    .service-tile[data-service-motion-key='profilarr'] { --service-motion-accent: #a78bfa; }
+    .service-tile[data-service-motion-key='pulsarr'] { --service-motion-accent: #ff4d8d; }
+    .service-tile[data-service-motion-key='rclone'] { --service-motion-accent: #3f8cff; }
+    .service-tile[data-service-motion-key='riven'] { --service-motion-accent: #4f80ff; }
+    .service-tile[data-service-motion-key='silo'] { --service-motion-accent: #48d597; }
+    .service-tile[data-service-motion-key='tautulli'] { --service-motion-accent: #ff6c5c; }
+    .service-tile[data-service-motion-key='dumb'] { --service-motion-accent: #38bdf8; }
+    .service-tile[data-service-motion-key='dumbfrontend'] { --service-motion-accent: #22d3ee; }
+
+    .service-tile__motion::before { inset: 12%; border: 1px solid color-mix(in srgb, var(--service-motion-accent, var(--dashboard-signal)) 68%, transparent); }
+    .service-tile__motion::after { inset: 24%; border: 1px solid color-mix(in srgb, var(--service-motion-accent, var(--dashboard-signal)) 44%, transparent); }
+
+    /* Media libraries: a calm playback pulse under the service mark. */
+    .service-tile[data-service-motion='library'] .service-tile__motion::before {
+        border-radius: 50%;
+        animation: service-tile-media-ring 3.8s ease-in-out infinite;
+        animation-delay: var(--service-motion-delay, 0s);
+    }
+    .service-tile[data-service-motion='library'] .service-tile__motion::after {
+        border-radius: 50%;
+        border-style: dashed;
+        opacity: .48;
+    }
+    .service-tile[data-service-motion-key='audiobookshelf'] .service-tile__motion::before {
+        animation: service-tile-book-breathe 3.8s ease-in-out infinite;
+        animation-delay: var(--service-motion-delay, 0s);
+    }
+    .service-tile[data-service-motion-key='audiobookshelf'] .service-tile__motion::after {
+        animation: service-tile-book-page-turn 4.8s cubic-bezier(.45, .05, .25, 1) infinite;
+        animation-delay: var(--service-motion-delay, 0s);
+    }
+
+    /* Arr and catalogue apps: a rotating radar sweep. */
+    .service-tile[data-service-motion='catalog'] .service-tile__motion::before {
+        inset: 8%;
+        border: 0;
+        border-radius: 50%;
+        background: conic-gradient(from 25deg, transparent 0 72%, color-mix(in srgb, var(--service-motion-accent) 48%, transparent) 82%, transparent 92%);
+        -webkit-mask: radial-gradient(circle, transparent 0 48%, #000 53% 100%);
+        mask: radial-gradient(circle, transparent 0 48%, #000 53% 100%);
+        animation: service-tile-radar 5.2s linear infinite;
+        animation-delay: var(--service-motion-delay, 0s);
+    }
+    .service-tile[data-service-motion='catalog'] .service-tile__motion::after {
+        inset: 23%;
+        border-radius: 50%;
+        opacity: .38;
+    }
+
+    /* Indexers: a constellation of small, independently pulsing nodes. */
+    .service-tile[data-service-motion='discovery'] .service-tile__motion::before {
+        inset: 0;
+        border: 0;
+        background:
+            radial-gradient(circle at 22% 30%, var(--service-motion-accent) 0 1.5px, transparent 2px),
+            radial-gradient(circle at 70% 24%, var(--service-motion-accent) 0 1.5px, transparent 2px),
+            radial-gradient(circle at 77% 73%, var(--service-motion-accent) 0 1.5px, transparent 2px),
+            radial-gradient(circle at 28% 78%, var(--service-motion-accent) 0 1.5px, transparent 2px),
+            linear-gradient(28deg, transparent 47%, color-mix(in srgb, var(--service-motion-accent) 52%, transparent) 48% 49%, transparent 50%);
+        animation: service-tile-network 3s ease-in-out infinite;
+        animation-delay: var(--service-motion-delay, 0s);
+    }
+    .service-tile[data-service-motion='discovery'] .service-tile__motion::after {
+        inset: 39%;
+        border-radius: 50%;
+        background: var(--service-motion-accent);
+        box-shadow: 0 0 8px color-mix(in srgb, var(--service-motion-accent) 72%, transparent);
+        opacity: .56;
+    }
+
+    /* Download clients: data streams flow down through the icon well. */
+    .service-tile[data-service-motion='transfer'] .service-tile__motion::before {
+        inset: -35% 31%;
+        border: 0;
+        border-radius: 0;
+        background: repeating-linear-gradient(to bottom, transparent 0 6px, color-mix(in srgb, var(--service-motion-accent) 72%, transparent) 7px 8px, transparent 9px 14px);
+        animation: service-tile-download-flow 2.6s linear infinite;
+        animation-delay: var(--service-motion-delay, 0s);
+    }
+    .service-tile[data-service-motion='transfer'] .service-tile__motion::after {
+        inset: 23%;
+        border-radius: 50%;
+        opacity: .42;
+    }
+
+    /* Debrid and mount tools: paired links orbiting across a bridge. */
+    .service-tile[data-service-motion='bridge'] .service-tile__motion::before {
+        inset: 17% 7%;
+        border-radius: 50%;
+        border-width: 1.5px;
+        transform: rotate(-35deg);
+        animation: service-tile-bridge-orbit 4.4s ease-in-out infinite;
+        animation-delay: var(--service-motion-delay, 0s);
+    }
+    .service-tile[data-service-motion='bridge'] .service-tile__motion::after {
+        inset: 7% 18%;
+        border-radius: 50%;
+        border-style: dashed;
+        transform: rotate(35deg);
+        opacity: .42;
+    }
+
+    /* Databases: stacked layers breathe in sequence. */
+    .service-tile[data-service-motion='data'] .service-tile__motion::before {
+        inset: 20% 12%;
+        border-radius: 50%;
+        border-width: 1.5px;
+        animation: service-tile-db-stack 3.2s ease-in-out infinite;
+        animation-delay: var(--service-motion-delay, 0s);
+    }
+    .service-tile[data-service-motion='data'] .service-tile__motion::after {
+        inset: 35% 23%;
+        border-radius: 50%;
+        border-style: dashed;
+        opacity: .38;
+    }
+
+    /* Generic platform services: a softly rotating control halo. */
+    .service-tile[data-service-motion='platform'] .service-tile__motion::before {
+        border-radius: 50%;
+        border-style: dashed;
+        animation: service-tile-platform-orbit 7s linear infinite;
+        animation-delay: var(--service-motion-delay, 0s);
+    }
+    .service-tile[data-service-motion='platform'] .service-tile__motion::after {
+        inset: 34%;
+        border-radius: 50%;
+        background: color-mix(in srgb, var(--service-motion-accent) 25%, transparent);
+        opacity: .46;
+    }
+
+    /* A few high-traffic services use a more literal role signature. These
+       remain static geometry unless motion is allowed; only transform/opacity
+       animate so card count does not add repaint-heavy effects. */
+    .service-tile[data-service-motion-key='radarr']::after {
+        animation: service-tile-film-advance 5.2s ease-in-out infinite;
+        animation-delay: var(--service-motion-delay, 0s);
+    }
+    .service-tile[data-service-motion-key='sonarr']::after {
+        animation: service-tile-episode-stack 5.8s ease-in-out infinite;
+        animation-delay: var(--service-motion-delay, 0s);
+    }
+    .service-tile[data-service-motion-key='lidarr']::after {
+        animation: service-tile-waveform-rise 3.6s ease-in-out infinite;
+        animation-delay: var(--service-motion-delay, 0s);
+    }
+    .service-tile[data-service-motion-key='qbittorrent']::after {
+        animation: service-tile-peer-pulse 3.8s ease-in-out infinite;
+        animation-delay: var(--service-motion-delay, 0s);
+    }
+    .service-tile[data-service-motion-key='sabnzbd']::after {
+        animation: service-tile-package-drop 3.4s ease-in-out infinite;
+        animation-delay: var(--service-motion-delay, 0s);
+    }
+    .service-tile[data-service-motion-key='prowlarr']::after {
+        animation: service-tile-indexer-sweep 7s linear infinite;
+        animation-delay: var(--service-motion-delay, 0s);
+    }
+
+    /* Individual service signatures; these stay in the card's right art zone
+       and animate only opacity/transform so controls and text remain clear. */
+    .service-tile[data-service-motion-key='dmbapiservice']::after,
+    .service-tile[data-service-motion-key='dmbapi']::after,
+    .service-tile[data-service-motion-key='dmbfrontend']::after,
+    .service-tile[data-service-motion-key='dumbapi']::after,
+    .service-tile[data-service-motion-key='dumbapiservice']::after,
+    .service-tile[data-service-motion-key='dumbfrontend']::after {
+        border-radius: 50% 50% 14% 14%;
+        background: radial-gradient(ellipse at 50% 100%, transparent 0 34%, color-mix(in srgb, var(--service-motion-accent) 46%, transparent) 35% 37%, transparent 38%);
+        animation-name: service-tile-bridge-orbit;
+    }
+    .service-tile[data-service-motion-key='chaptarr']::after,
+    .service-tile[data-service-motion-key='kavita']::after,
+    .service-tile[data-service-motion-key='readarr']::after {
+        top: 16%; right: 7%; width: min(14%, 4.5rem); height: 68%; aspect-ratio: auto;
+        border-radius: .3rem .1rem .1rem .3rem;
+        background: linear-gradient(90deg, transparent 47%, color-mix(in srgb, var(--service-motion-accent) 38%, transparent) 48% 51%, transparent 52%), repeating-linear-gradient(to bottom, transparent 0 10%, color-mix(in srgb, var(--service-motion-accent) 20%, transparent) 11% 13%, transparent 14% 23%);
+        transform-origin: left center;
+        animation-name: service-tile-book-page-turn;
+    }
+    .service-tile[data-service-motion-key='jellyfin']::after,
+    .service-tile[data-service-motion-key='plex']::after,
+    .service-tile[data-service-motion-key='emby']::after {
+        border-radius: 50%;
+        animation-name: service-tile-media-ring;
+    }
+    .service-tile[data-service-motion-key='mediastorm']::after {
+        border: 0;
+        border-radius: 50%;
+        background: repeating-radial-gradient(ellipse at 50% 100%, transparent 0 8px, color-mix(in srgb, var(--service-motion-accent) 30%, transparent) 9px 10px, transparent 11px 18px);
+        animation-name: service-tile-stream-ripple;
+    }
+    .service-tile[data-service-motion-key='lidarr']::after,
+    .service-tile[data-service-motion-key='navidrome']::after {
+        animation-name: service-tile-waveform-rise;
+    }
+    .service-tile[data-service-motion-key='kometa']::after {
+        border-radius: .5rem;
+        background: linear-gradient(90deg, transparent 0 31%, color-mix(in srgb, var(--service-motion-accent) 28%, transparent) 32% 34%, transparent 35% 66%, color-mix(in srgb, var(--service-motion-accent) 28%, transparent) 67% 69%, transparent 70%), linear-gradient(to bottom, transparent 0 31%, color-mix(in srgb, var(--service-motion-accent) 28%, transparent) 32% 34%, transparent 35% 66%, color-mix(in srgb, var(--service-motion-accent) 28%, transparent) 67% 69%, transparent 70%);
+        animation-name: service-tile-mosaic-turn;
+    }
+    .service-tile[data-service-motion-key='pulsarr']::after,
+    .service-tile[data-service-motion-key='seerr']::after,
+    .service-tile[data-service-motion-key='overseerr']::after,
+    .service-tile[data-service-motion-key='jellyseerr']::after {
+        border: 0;
+        border-radius: 50%;
+        background: radial-gradient(circle, transparent 0 27%, color-mix(in srgb, var(--service-motion-accent) 38%, transparent) 28% 30%, transparent 31% 52%, color-mix(in srgb, var(--service-motion-accent) 25%, transparent) 53% 55%, transparent 56%);
+        animation-name: service-tile-request-pulse;
+    }
+    .service-tile[data-service-motion-key='silo']::after,
+    .service-tile[data-service-motion-key='tautulli']::after {
+        border-radius: .4rem;
+        background: repeating-linear-gradient(to bottom, transparent 0 7px, color-mix(in srgb, var(--service-motion-accent) 32%, transparent) 8px 10px, transparent 11px 15px);
+        animation-name: service-tile-meter-pulse;
+    }
+    .service-tile[data-service-motion-key='radarr']::after,
+    .service-tile[data-service-motion-key='whisparr']::after { animation-name: service-tile-film-advance; }
+    .service-tile[data-service-motion-key='sonarr']::after { animation-name: service-tile-episode-stack; }
+    .service-tile[data-service-motion-key='bazarr']::after {
+        border: 0;
+        border-radius: .25rem;
+        background: repeating-linear-gradient(to bottom, transparent 0 14%, color-mix(in srgb, var(--service-motion-accent) 38%, transparent) 15% 19%, transparent 20% 30%);
+        animation-name: service-tile-subtitle-slide;
+    }
+    .service-tile[data-service-motion-key='cleanuparr']::after,
+    .service-tile[data-service-motion-key='maintainerr']::after {
+        border-radius: 50%;
+        background: conic-gradient(from 20deg, transparent 0 67%, color-mix(in srgb, var(--service-motion-accent) 40%, transparent) 76%, transparent 86%);
+        mask: radial-gradient(circle, transparent 0 52%, #000 54% 60%, transparent 62%);
+        animation-name: service-tile-clean-sweep;
+    }
+    .service-tile[data-service-motion-key='neutarr']::after { animation-name: service-tile-thermal-cycle; }
+    .service-tile[data-service-motion-key='profilarr']::after {
+        border: 0;
+        border-radius: 0;
+        background: linear-gradient(to right, color-mix(in srgb, var(--service-motion-accent) 42%, transparent) 0 42%, transparent 43%) 0 20% / 100% 1px, linear-gradient(to right, color-mix(in srgb, var(--service-motion-accent) 42%, transparent) 0 58%, transparent 59%) 0 50% / 100% 1px, linear-gradient(to right, color-mix(in srgb, var(--service-motion-accent) 42%, transparent) 0 32%, transparent 33%) 0 80% / 100% 1px;
+        background-repeat: no-repeat;
+        animation-name: service-tile-profile-scan;
+    }
+    .service-tile[data-service-motion-key='jackett']::after { animation-name: service-tile-indexer-sweep; }
+    .service-tile[data-service-motion-key='zilean']::after {
+        border: 0;
+        border-radius: .3rem;
+        background: radial-gradient(circle at 16% 20%, var(--service-motion-accent) 0 2px, transparent 3px), radial-gradient(circle at 82% 18%, var(--service-motion-accent) 0 2px, transparent 3px), radial-gradient(circle at 50% 50%, var(--service-motion-accent) 0 2px, transparent 3px), radial-gradient(circle at 18% 82%, var(--service-motion-accent) 0 2px, transparent 3px), radial-gradient(circle at 82% 80%, var(--service-motion-accent) 0 2px, transparent 3px), linear-gradient(26deg, transparent 48%, color-mix(in srgb, var(--service-motion-accent) 34%, transparent) 49% 50%, transparent 51%);
+        animation-name: service-tile-network;
+    }
+    .service-tile[data-service-motion-key='flaresolverr']::after {
+        border-radius: 25% 25% 50% 50%;
+        clip-path: polygon(50% 0, 94% 19%, 88% 68%, 50% 100%, 12% 68%, 6% 19%);
+        animation-name: service-tile-shield-pulse;
+    }
+    .service-tile[data-service-motion-key='deluge']::after,
+    .service-tile[data-service-motion-key='slskd']::after { animation-name: service-tile-peer-pulse; }
+    .service-tile[data-service-motion-key='transmission']::after {
+        border: 0;
+        border-radius: 0;
+        clip-path: polygon(50% 0, 100% 28%, 68% 28%, 68% 100%, 32% 100%, 32% 28%, 0 28%);
+        animation-name: service-tile-upload-rise;
+    }
+    .service-tile[data-service-motion-key='rclone']::after { animation-name: service-tile-sync-orbit; }
+    .service-tile[data-service-motion-key='altmount']::after,
+    .service-tile[data-service-motion-key='infinidysk']::after,
+    .service-tile[data-service-motion-key='nzbdav']::after {
+        border-radius: 50%;
+        background: repeating-radial-gradient(ellipse at 50% 50%, transparent 0 8px, color-mix(in srgb, var(--service-motion-accent) 30%, transparent) 9px 10px, transparent 11px 17px);
+        animation-name: service-tile-storage-orbit;
+    }
+    .service-tile[data-service-motion-key='aiostreams']::after {
+        border: 0;
+        border-radius: 0;
+        background: repeating-linear-gradient(to bottom, transparent 0 10px, color-mix(in srgb, var(--service-motion-accent) 36%, transparent) 11px 13px, transparent 14px 21px);
+        mask: linear-gradient(110deg, transparent, #000 35% 80%, transparent);
+        animation-name: service-tile-stream-ripple;
+    }
+    .service-tile[data-service-motion-key='decypharr']::after,
+    .service-tile[data-service-motion-key='clidebrid']::after,
+    .service-tile[data-service-motion-key='clibattery']::after,
+    .service-tile[data-service-motion-key='rivenbackend']::after,
+    .service-tile[data-service-motion-key='rivenfrontend']::after,
+    .service-tile[data-service-motion-key='zurg']::after { animation-name: service-tile-bridge-signature; }
+    .service-tile[data-service-motion-key='postgres']::after,
+    .service-tile[data-service-motion-key='mariadb']::after,
+    .service-tile[data-service-motion-key='mysql']::after,
+    .service-tile[data-service-motion-key='phalanxdb']::after { animation-name: service-tile-db-stack; }
+    .service-tile[data-service-motion-key='redis']::after {
+        border: 0;
+        border-radius: 50%;
+        background: radial-gradient(circle at 24% 30%, var(--service-motion-accent) 0 2px, transparent 3px), radial-gradient(circle at 72% 22%, var(--service-motion-accent) 0 2px, transparent 3px), radial-gradient(circle at 50% 52%, var(--service-motion-accent) 0 3px, transparent 4px), radial-gradient(circle at 28% 78%, var(--service-motion-accent) 0 2px, transparent 3px), radial-gradient(circle at 75% 78%, var(--service-motion-accent) 0 2px, transparent 3px);
+        animation-name: service-tile-cache-pulse;
+    }
+    .service-tile[data-service-motion-key='pgadmin']::after { animation-name: service-tile-query-scan; }
+    .service-tile[data-service-motion-key='traefik']::after,
+    .service-tile[data-service-motion-key='traefikproxyadmin']::after { animation-name: service-tile-route-flow; }
+    .service-tile[data-service-motion-key='cloudflared']::after { animation-name: service-tile-tunnel-flow; }
+    .service-tile[data-service-motion-key='authelia']::after { animation-name: service-tile-lock-breathe; }
+
+    @keyframes service-tile-media-ring { 0%, 100% { opacity: .26; transform: scale(.78); } 55% { opacity: .92; transform: scale(1.12); } }
+    @keyframes service-tile-film-advance { 0%, 100% { opacity: .24; transform: translateY(-7px); } 50% { opacity: .52; transform: translateY(7px); } }
+    @keyframes service-tile-episode-stack { 0%, 100% { opacity: .22; transform: translateX(4px) scale(.96); } 50% { opacity: .5; transform: translateX(-3px) scale(1.01); } }
+    @keyframes service-tile-waveform-rise { 0%, 100% { opacity: .28; transform: scaleY(.83); } 50% { opacity: .58; transform: scaleY(1.08); } }
+    @keyframes service-tile-peer-pulse { 0%, 100% { opacity: .24; transform: scale(.94); } 50% { opacity: .6; transform: scale(1.04); } }
+    @keyframes service-tile-package-drop { 0%, 100% { opacity: .24; transform: translateY(-5px); } 55% { opacity: .56; transform: translateY(5px); } }
+    @keyframes service-tile-indexer-sweep { to { opacity: .55; transform: rotate(360deg); } }
+    @keyframes service-tile-book-breathe { 0%, 100% { opacity: .48; transform: scaleY(.95); } 50% { opacity: .92; transform: scaleY(1.03); } }
+    @keyframes service-tile-book-page-turn { 0%, 22%, 100% { opacity: .72; transform: perspective(5rem) rotateY(0); } 48% { opacity: .92; transform: perspective(5rem) rotateY(-150deg); } 66% { opacity: .3; transform: perspective(5rem) rotateY(-178deg); } 82% { opacity: .56; transform: perspective(5rem) rotateY(-14deg); } }
+    @keyframes service-tile-card-aura { 0%, 100% { opacity: .08; transform: scale(.985); } 50% { opacity: .22; transform: scale(1.015); } }
+    @keyframes service-tile-radar { to { transform: rotate(360deg); } }
+    @keyframes service-tile-network { 0%, 100% { opacity: .3; transform: scale(.88); } 50% { opacity: .86; transform: scale(1.04); } }
+    @keyframes service-tile-download-flow { to { transform: translateY(14px); } }
+    @keyframes service-tile-bridge-orbit { 0%, 100% { opacity: .32; transform: rotate(-35deg) scale(.9); } 50% { opacity: .9; transform: rotate(35deg) scale(1.04); } }
+    @keyframes service-tile-db-stack { 0%, 100% { opacity: .24; transform: scaleY(.72); } 50% { opacity: .84; transform: scaleY(1.12); } }
+    @keyframes service-tile-platform-orbit { to { opacity: .38; transform: rotate(360deg); } }
+    @keyframes service-tile-signature { 0%, 100% { opacity: .22; transform: scale(.92) rotate(-4deg); } 50% { opacity: .58; transform: scale(1.04) rotate(4deg); } }
+    @keyframes service-tile-library-signature { 0%, 100% { opacity: .24; transform: scale(.89); } 50% { opacity: .66; transform: scale(1.07); } }
+    @keyframes service-tile-catalog-signature { 0%, 100% { opacity: .38; transform: rotate(0); } 50% { opacity: .56; transform: rotate(180deg); } }
+    @keyframes service-tile-discovery-signature { 0%, 100% { opacity: .2; transform: scale(.94); } 50% { opacity: .64; transform: scale(1.04); } }
+    @keyframes service-tile-transfer-signature { to { opacity: .5; transform: translateY(22px); } }
+    @keyframes service-tile-bridge-signature { 0%, 100% { opacity: .24; transform: rotate(-12deg) scale(.93); } 50% { opacity: .58; transform: rotate(12deg) scale(1.04); } }
+    @keyframes service-tile-data-signature { 0%, 100% { opacity: .2; transform: scaleY(.82); } 50% { opacity: .56; transform: scaleY(1.08); } }
+    @keyframes service-tile-platform-signature { to { opacity: .5; transform: rotate(360deg); } }
+    @keyframes service-tile-stream-ripple { 0%, 100% { opacity: .18; transform: scale(.9) translateY(3px); } 50% { opacity: .52; transform: scale(1.05) translateY(-3px); } }
+    @keyframes service-tile-mosaic-turn { 0%, 100% { opacity: .24; transform: rotate(-8deg) scale(.92); } 50% { opacity: .56; transform: rotate(8deg) scale(1.03); } }
+    @keyframes service-tile-request-pulse { 0%, 100% { opacity: .18; transform: scale(.82); } 55% { opacity: .56; transform: scale(1.08); } }
+    @keyframes service-tile-meter-pulse { 0%, 100% { opacity: .22; transform: scaleY(.78) translateY(4px); } 50% { opacity: .5; transform: scaleY(1.04) translateY(-2px); } }
+    @keyframes service-tile-subtitle-slide { 0%, 100% { opacity: .24; transform: translateX(5px); } 50% { opacity: .52; transform: translateX(-4px); } }
+    @keyframes service-tile-clean-sweep { to { opacity: .56; transform: rotate(360deg); } }
+    @keyframes service-tile-thermal-cycle { 0%, 100% { opacity: .16; transform: scale(.8); } 50% { opacity: .48; transform: scale(1.1); } }
+    @keyframes service-tile-profile-scan { 0%, 100% { opacity: .22; transform: translateY(5px); } 50% { opacity: .52; transform: translateY(-5px); } }
+    @keyframes service-tile-shield-pulse { 0%, 100% { opacity: .2; transform: scale(.92); } 50% { opacity: .56; transform: scale(1.04); } }
+    @keyframes service-tile-upload-rise { 0%, 100% { opacity: .18; transform: translateY(7px); } 50% { opacity: .52; transform: translateY(-6px); } }
+    @keyframes service-tile-sync-orbit { 0%, 100% { opacity: .18; transform: rotate(-10deg) scale(.94); } 50% { opacity: .52; transform: rotate(10deg) scale(1.03); } }
+    @keyframes service-tile-storage-orbit { to { opacity: .5; transform: rotate(360deg); } }
+    @keyframes service-tile-cache-pulse { 0%, 100% { opacity: .2; transform: scale(.88); } 50% { opacity: .58; transform: scale(1.06); } }
+    @keyframes service-tile-query-scan { 0%, 100% { opacity: .2; transform: translateY(-5px) scale(.94); } 50% { opacity: .52; transform: translateY(5px) scale(1.02); } }
+    @keyframes service-tile-route-flow { 0%, 100% { opacity: .2; transform: rotate(-9deg) scale(.93); } 50% { opacity: .52; transform: rotate(9deg) scale(1.03); } }
+    @keyframes service-tile-tunnel-flow { 0%, 100% { opacity: .16; transform: translateX(-5px) scale(.92); } 50% { opacity: .5; transform: translateX(5px) scale(1.04); } }
+    @keyframes service-tile-lock-breathe { 0%, 100% { opacity: .2; transform: scale(.88); } 50% { opacity: .52; transform: scale(1.04); } }
+}
+.service-tile__status {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    text-transform: capitalize;
+    margin-right: .4rem;
+    font-size: .82rem;
+}
+.service-tile__status-dot {
+    width: .5rem;
+    height: .5rem;
+    flex: none;
+    border-radius: 50%;
+    box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 8%, transparent);
+}
+.service-tile__name {
+    overflow-wrap: anywhere;
+    font-size: 1.06rem;
+    font-weight: 650;
+    letter-spacing: -.015em;
+}
+.service-tile__update-indicator {
+    display: inline-flex;
+    width: 1.35rem;
+    height: 1.35rem;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid color-mix(in srgb, var(--dashboard-ok) 50%, transparent);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--dashboard-ok) 12%, var(--app-panel-deep));
+    color: var(--dashboard-ok);
+}
+.service-tile__update-indicator .material-symbols-rounded { font-size: .95rem; animation: service-update-arrow 1.2s ease-in-out infinite; }
+@keyframes service-update-arrow { 0%, 100% { transform: translateY(2px); opacity: .7; } 50% { transform: translateY(-2px); opacity: 1; } }
+.service-tile__loading {
+    color: var(--dashboard-signal);
+    font-size: 1.15rem;
+}
+
+.service-tile__badges {
+    grid-area: badges;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    min-width: 0;
+}
+
+.service-tile__badge {
+    display: inline-flex;
+    align-items: center;
+    min-height: 1.45rem;
+    padding: 0.2rem 0.5rem;
+    border: 1px solid color-mix(in srgb, var(--app-border) 60%, transparent);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--app-panel-deep) 82%, transparent);
+    color: var(--app-text-muted);
+    font-size: .75rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+}
+
+.service-tile__badge--metric {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.service-tile__badge--health[data-health-status='healthy'] {
+    color: var(--dashboard-ok);
+}
+
+.service-tile__badge--health[data-health-status='degraded'] {
+    border-color: color-mix(in srgb, var(--dashboard-warm) 52%, var(--app-border));
+    color: var(--dashboard-warm);
+}
+
+.service-tile__badge--health[data-health-status='unhealthy'] {
+    border-color: color-mix(in srgb, var(--app-danger) 52%, var(--app-border));
+    color: var(--dashboard-danger);
+}
+
+.service-tile__badge--health[data-health-status='starting'] {
+    border-color: color-mix(in srgb, var(--app-accent) 45%, var(--app-border));
+}
+
+.service-tile__open-icon {
+    grid-area: open;
+    align-self: center;
+    color: var(--app-text-faint);
+    font-size: 1rem;
+    transition: color 150ms ease, transform 150ms ease;
+}
+
+.service-tile__open:hover .service-tile__open-icon {
+    color: var(--dashboard-signal);
+    transform: translate(2px, -2px);
+}
+
+.service-tile__controls {
+    display: flex;
+    align-items: center;
+    gap: 0.28rem;
+    padding: 0.35rem;
+    border-top: 1px solid var(--app-border-soft);
+    flex-wrap: wrap;
+    background: color-mix(in srgb, var(--app-bg) 35%, transparent);
+}
+
+.service-tile__action {
+    display: grid;
+    width: 2.4rem;
+    height: 2.4rem;
+    place-items: center;
+    border: 1px solid transparent;
+    border-radius: 0.62rem;
+    background: transparent;
+    color: var(--app-text-muted);
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.service-tile__action:disabled { opacity: .36; cursor: not-allowed; }
+.service-tile__action:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--dashboard-signal) 38%, transparent);
+    background: color-mix(in srgb, var(--dashboard-signal) 13%, var(--app-surface));
+    color: var(--dashboard-signal);
+}
+
+.service-tile__action[aria-disabled='true']:not(:disabled) {
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+.service-tile__action--update {
+    color: var(--app-success-hover);
+}
+
+.service-tile__drag-handle {
+    display: grid;
+    width: 1.7rem;
+    height: 2.4rem;
+    place-items: center;
+    color: var(--app-text-faint);
+    cursor: grab;
+    touch-action: none;
+}
+
+.app-sidebar {
+    border-color: color-mix(in srgb, var(--app-border) 60%, transparent);
+    background: linear-gradient(180deg, var(--app-bg-soft), var(--app-bg) 45%);
+    color: var(--app-text);
+}
+
+.sidebar-brand-link {
+    color: var(--app-text);
+    transition: background-color 150ms ease;
+}
+
+.sidebar-brand-link:hover,
+.app-sidebar .sidebar-service-link--active {
+    background: color-mix(in srgb, var(--dashboard-signal, var(--app-accent)) 11%, var(--app-surface));
+}
+
+.sidebar-brand-name {
+    color: var(--app-text);
+    font-size: 1.05rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+}
+
+.sidebar-brand-caption {
+    margin-top: 0.18rem;
+    color: var(--app-text-faint);
+    font-size: 0.66rem;
+}
+
+.app-sidebar a:focus-visible,
+.app-sidebar button:focus-visible,
+.dashboard-page a:focus-visible,
+.dashboard-page button:focus-visible,
+.dashboard-page h1:focus-visible {
+    outline: 2px solid var(--dashboard-signal, var(--app-accent-hover));
+    outline-offset: 3px;
+}
+
+.service-tile__badge--health {
+    background: color-mix(in srgb, currentColor 7%, transparent);
+    border-color: color-mix(in srgb, currentColor 25%, transparent);
+}
+.dashboard-page .service-tile__open:focus-visible { outline-offset: -3px; }
+@container (max-width: 38rem) {
+    .dashboard-breakdown { display: grid; grid-template-columns: auto 1fr; }
+    .dashboard-running { margin-top: 1.4rem; }
+    .dashboard-header__actions { gap: .4rem; }
+    .dashboard-action { padding-inline: .55rem; gap: .35rem; }
+    .dashboard-empty__link, .dashboard-inventory-state__retry { margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .service-tile__update-indicator .material-symbols-rounded { animation: none; }
+    .dashboard-page *,
+    .app-sidebar *,
+    .service-tile {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        scroll-behavior: auto !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+
+/* Shared DUMB interface primitives. Pages use the active appearance tokens so
+   the new visual language stays consistent in every supported theme. */
+.dumb-page {
+    --dumb-signal: var(--dashboard-signal, var(--app-accent));
+    --dumb-danger: var(--dashboard-danger, var(--app-danger));
+    min-width: 0;
+    min-height: 100%;
+    color: var(--app-text);
+}
+
+/* A quiet orbital glow carries the redesigned dashboard identity through the
+   older routes too, while the active theme still controls the actual colors. */
+.dumb-app-shell { isolation: isolate; background: var(--app-bg); }
+.dumb-app-shell::before {
+    position: fixed;
+    z-index: 0;
+    inset: 0;
+    pointer-events: none;
+    background:
+        radial-gradient(ellipse at 4% 2%, color-mix(in srgb, #00d9ff 9%, transparent), transparent 30%),
+        radial-gradient(ellipse at 96% 8%, color-mix(in srgb, #9b67ff 8%, transparent), transparent 29%),
+        radial-gradient(ellipse at 70% 100%, color-mix(in srgb, #19d8a2 5%, transparent), transparent 34%);
+    content: '';
+}
+.dumb-app-shell > div { position: relative; z-index: 1; }
+
+/* Minimal mode targets small machines: keep the dashboard and status colors,
+   while removing motion, blur, shadows, and decorative card artwork. */
+[data-minimal-mode='true'],
+[data-minimal-mode='true'] *,
+[data-minimal-mode='true'] *::before,
+[data-minimal-mode='true'] *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+}
+[data-minimal-mode='true'].dumb-app-shell::before { display: none; }
+[data-minimal-mode='true'] .service-tile::before,
+[data-minimal-mode='true'] .service-tile::after,
+[data-minimal-mode='true'] .service-tile__motion { display: none !important; }
+[data-minimal-mode='true'] :is(.service-tile, .dashboard-glance, .map-panel, .service-inspector, .dumb-panel, .dashboard-secondary-actions__menu) {
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+}
+[data-minimal-mode='true'] .service-tile:hover { transform: none !important; }
+[data-minimal-mode='true'] .sidebar-bottom-menu,
+[data-minimal-mode='true'] .drawer-scrim,
+[data-minimal-mode='true'] .media-protection-overlay,
+[data-minimal-mode='true'] .update-notice-overlay,
+[data-minimal-mode='true'] .service-palette::backdrop,
+[data-minimal-mode='true'] .saved-view-dialog::backdrop { backdrop-filter: none !important; }
+[data-minimal-mode='true'] .dumb-auth-logo { filter: none !important; }
+
+.system-alert-band { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .6rem; border-radius: .7rem; }
+.dumb-alert--warning { border-color: color-mix(in srgb, var(--app-warning) 42%, var(--app-border)); background: color-mix(in srgb, var(--app-warning) 10%, var(--app-surface)); color: var(--app-text); }
+.dumb-alert--warning > .material-symbols-rounded { color: var(--app-warning); }
+
+.dumb-page-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1.25rem;
+    min-width: 0;
+    margin-bottom: clamp(1.25rem, 3vw, 2rem);
+    padding-bottom: 1.1rem;
+    border-bottom: 1px solid color-mix(in srgb, var(--dumb-signal) 24%, var(--app-border-soft));
+}
+
+.dumb-page-head__copy { min-width: 0; max-width: 72ch; }
+.dumb-page-title {
+    margin: 0;
+    color: var(--app-text);
+    font-size: clamp(1.75rem, 3.4vw, 2.8rem);
+    font-weight: 760;
+    letter-spacing: -.035em;
+    line-height: 1.08;
+}
+.dumb-page-description {
+    margin-top: .55rem;
+    color: var(--app-text-muted);
+    font-size: .96rem;
+    line-height: 1.55;
+}
+.dumb-page-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .55rem; }
+
+.dumb-panel {
+    min-width: 0;
+    border: 1px solid color-mix(in srgb, var(--app-border) 72%, var(--dumb-signal));
+    border-radius: 1rem;
+    background: radial-gradient(ellipse at 12% 0%, color-mix(in srgb, var(--dumb-signal) 6%, transparent), transparent 58%), var(--app-surface);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--app-text) 5%, transparent), 0 14px 34px rgb(0 0 0 / 10%);
+}
+.dumb-panel--quiet { background: var(--app-bg-soft); box-shadow: none; }
+.dumb-panel--inset { background: var(--app-panel-deep); box-shadow: inset 0 1px 3px rgb(0 0 0 / 12%); }
+.dumb-panel-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; color: var(--app-text); }
+.media-protection-heading {
+    border-bottom: 1px solid var(--app-border-soft);
+    background-color: var(--app-surface);
+    background-image: radial-gradient(ellipse at 2% 0%, color-mix(in srgb, var(--app-warning) 10%, transparent), transparent 68%);
+}
+.media-protection-heading h2 { margin: 0; color: var(--app-text); letter-spacing: -.02em; }
+.media-protection-heading > p { color: var(--app-text-muted); }
+
+.dumb-control {
+    min-width: 0;
+    min-height: 2.55rem;
+    border: 1px solid var(--app-border);
+    border-radius: .65rem;
+    background: var(--app-panel-deep);
+    color: var(--app-text);
+    transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+.dumb-control::placeholder { color: var(--app-text-faint); opacity: 1; }
+.dumb-control:hover:not(:disabled) { border-color: color-mix(in srgb, var(--dumb-signal) 55%, var(--app-border)); }
+.dumb-control:focus-visible { border-color: var(--dumb-signal); outline: 2px solid color-mix(in srgb, var(--dumb-signal) 45%, transparent); outline-offset: 2px; }
+.dumb-control:disabled { cursor: not-allowed; opacity: .58; }
+
+.dumb-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .5rem;
+    min-height: 2.55rem;
+    padding: .55rem .9rem;
+    border: 1px solid var(--app-border);
+    border-radius: .7rem;
+    background: var(--app-bg-soft);
+    color: var(--app-text);
+    font-weight: 600;
+    line-height: 1.25;
+    transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease, transform 150ms ease;
+}
+.dumb-button:hover:not(:disabled) { border-color: color-mix(in srgb, var(--dumb-signal) 48%, var(--app-border)); background: color-mix(in srgb, var(--dumb-signal) 9%, var(--app-bg-soft)); }
+.dumb-button:active:not(:disabled) { transform: translateY(1px); }
+.dumb-button:disabled { cursor: not-allowed; opacity: .52; }
+.dumb-button--primary { border-color: color-mix(in srgb, var(--app-accent) 72%, var(--app-border)); background: var(--app-accent); color: var(--app-accent-contrast); }
+.dumb-button--primary:hover:not(:disabled) { background: var(--app-accent-hover); color: var(--app-accent-contrast); }
+.dumb-button--danger { border-color: color-mix(in srgb, var(--dumb-danger) 55%, var(--app-border)); color: var(--dumb-danger); }
+
+.dumb-tablist { display: flex; min-width: 0; max-width: 100%; gap: .3rem; overflow-x: auto; border-bottom: 1px solid var(--app-border-soft); scrollbar-width: thin; }
+.dumb-tab {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    gap: .45rem;
+    min-height: 2.75rem;
+    padding: .55rem .85rem;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    border-radius: .55rem .55rem 0 0;
+    background: transparent;
+    color: var(--app-text-muted);
+    white-space: nowrap;
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
+}
+.dumb-tab:hover:not(:disabled) { background: color-mix(in srgb, var(--dumb-signal) 7%, var(--app-surface)); color: var(--app-text); }
+.dumb-tab[aria-selected='true'], .dumb-tab[data-selected='true'] { border-bottom-color: var(--dumb-signal); background: color-mix(in srgb, var(--dumb-signal) 8%, transparent); color: var(--dumb-signal); }
+.dumb-tab:disabled { cursor: not-allowed; opacity: .48; }
+
+.dumb-menu {
+    border: 1px solid color-mix(in srgb, var(--app-border) 78%, var(--dumb-signal));
+    border-radius: .85rem;
+    background: var(--app-surface);
+    color: var(--app-text);
+    box-shadow: 0 24px 60px rgb(0 0 0 / 34%);
+}
+.dumb-menu-item { color: var(--app-text); transition: background-color 140ms ease, color 140ms ease; }
+.dumb-menu-item:hover:not(:disabled), .dumb-menu-item[aria-current='page'] { background: color-mix(in srgb, var(--dumb-signal) 9%, var(--app-surface)); color: var(--dumb-signal); }
+.dumb-menu-item:disabled { color: var(--app-text-faint); }
+
+/* Give legacy controls used across service setup and settings the same finish
+   as the new dashboard without changing their behavior or individual colors. */
+[data-appearance-theme] :is(input:not([type='checkbox'], [type='radio'], [type='range']), select, textarea) {
+    border-radius: .62rem;
+    transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+[data-appearance-theme] :is(input[type='checkbox'], input[type='radio']) { accent-color: var(--dashboard-signal, var(--app-accent)); }
+[data-appearance-theme] :is(button.button-xsmall, button.button-small, button.button-medium, button.button-large, button.button-rounded, button.start, button.stop, button.restart, button.apply, button.save, button.download) {
+    border-radius: .7rem;
+    font-weight: 620;
+    transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+[data-appearance-theme] :is(button.start, button.stop, button.restart, button.apply, button.save, button.download) {
+    border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 10%);
+}
+[data-appearance-theme] :is(button.start, button.stop, button.restart, button.apply, button.save, button.download):active:not(:disabled) { transform: translateY(1px); }
+[data-appearance-theme] :is(dialog, [role='menu'], [role='listbox']) {
+    border-color: var(--app-border);
+    border-radius: .9rem;
+    background-color: var(--app-surface);
+    color: var(--app-text);
+    box-shadow: 0 22px 60px rgb(0 0 0 / 30%);
+}
+[data-appearance-theme] details > summary { border-radius: .55rem; transition: background-color 140ms ease, color 140ms ease; }
+[data-appearance-theme] details > summary:hover { background-color: color-mix(in srgb, var(--dashboard-signal, var(--app-accent)) 7%, var(--app-surface)); color: var(--app-text); }
+
+.dumb-badge { display: inline-flex; align-items: center; gap: .35rem; min-height: 1.45rem; padding: .18rem .55rem; border: 1px solid var(--app-border-soft); border-radius: 999px; background: color-mix(in srgb, var(--app-surface-muted) 62%, transparent); color: var(--app-text-muted); font-size: .74rem; font-weight: 650; line-height: 1.2; }
+.dumb-badge--signal { border-color: color-mix(in srgb, var(--dumb-signal) 42%, var(--app-border)); background: color-mix(in srgb, var(--dumb-signal) 11%, var(--app-surface)); color: var(--dumb-signal); }
+.dumb-badge--danger { border-color: color-mix(in srgb, var(--dumb-danger) 38%, var(--app-border)); color: var(--dumb-danger); }
+
+.dumb-alert { border: 1px solid var(--app-border); border-radius: .75rem; background: var(--app-bg-soft); color: var(--app-text); }
+.dumb-alert--danger { border-color: color-mix(in srgb, var(--dumb-danger, var(--app-danger)) 42%, var(--app-border)); background: color-mix(in srgb, var(--dumb-danger, var(--app-danger)) 10%, var(--app-surface)); color: var(--app-text); }
+.dumb-alert--signal { border-color: color-mix(in srgb, var(--dumb-signal, var(--app-accent)) 35%, var(--app-border)); background: color-mix(in srgb, var(--dumb-signal, var(--app-accent)) 8%, var(--app-surface)); color: var(--app-text); }
+
+.dumb-auth-screen {
+    display: grid;
+    min-height: 100dvh;
+    place-items: center;
+    padding: clamp(1rem, 4vw, 2.5rem);
+    background: radial-gradient(ellipse at 50% 20%, color-mix(in srgb, var(--dashboard-signal, var(--app-accent)) 13%, transparent), transparent 54%), var(--app-bg);
+}
+.dumb-auth-panel { width: min(100%, 32rem); padding: clamp(1.25rem, 4vw, 2.25rem); }
+.dumb-auth-logo { filter: drop-shadow(0 0 1.2rem color-mix(in srgb, var(--dashboard-signal, var(--app-accent)) 46%, transparent)); }
+.dumb-auth-screen label { color: var(--app-text-muted); }
+.dumb-auth-screen input[type='checkbox'], .dumb-auth-screen input[type='radio'] { accent-color: var(--dashboard-signal, var(--app-accent)); }
+.dumb-auth-divider { display: flex; align-items: center; gap: .75rem; color: var(--app-text-faint); font-size: .72rem; }
+.dumb-auth-divider::before, .dumb-auth-divider::after { height: 1px; flex: 1; background: var(--app-border-soft); content: ''; }
+
+@media (max-width: 48rem) {
+    .dumb-page-head { align-items: stretch; flex-direction: column; }
+    .dumb-page-actions { justify-content: flex-start; }
+    .dumb-panel { border-radius: .8rem; }
+}
+
+html {
+    scroll-behavior: smooth;
+}
+
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--app-accent) !important;
+    outline-offset: 3px;
+    box-shadow: 0 0 0 2px var(--app-bg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html {
+        scroll-behavior: auto !important;
+    }
+
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        scroll-behavior: auto !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+
+/* A single service-specific ambient loop per card. The icon well keeps its
+   brand mark unobstructed; only this low-contrast motif moves. */
+@media (prefers-reduced-motion: no-preference) {
+    .service-tile[data-service-motion]::before,
+    .service-tile[data-service-motion] .service-tile__motion::before,
+    .service-tile[data-service-motion] .service-tile__motion::after {
+        animation: none;
+    }
+
+    .service-tile[data-service-motion-key]::after {
+        top: 10%;
+        right: 4%;
+        width: min(22%, 8rem);
+        height: 80%;
+        aspect-ratio: auto;
+        border: 0;
+        border-radius: .45rem;
+        background-color: transparent;
+        opacity: .31;
+        animation-delay: var(--service-motion-delay, 0s);
+        animation-timing-function: ease-in-out;
+        animation-iteration-count: infinite;
+        pointer-events: none;
+        transform-origin: center;
+    }
+
+    .service-tile[data-service-motion-key='dmbapiservice']::after { background: radial-gradient(circle at 50% 50%, var(--service-motion-accent) 0 2px, transparent 3px), linear-gradient(34deg, transparent 48%, color-mix(in srgb, var(--service-motion-accent) 46%, transparent) 49% 51%, transparent 52%); animation-name: service-card-dmb-api; animation-duration: 5.4s; }
+    .service-tile[data-service-motion-key='dmbfrontend']::after { background: radial-gradient(circle at 50% 18%, var(--service-motion-accent) 0 2px, transparent 3px), linear-gradient(90deg, transparent 48%, color-mix(in srgb, var(--service-motion-accent) 35%, transparent) 49% 51%, transparent 52%); animation-name: service-card-dmb-frontend; animation-duration: 6s; }
+    .service-tile[data-service-motion-key='dumbapiservice']::after { background: radial-gradient(circle at 25% 30%, var(--service-motion-accent) 0 2px, transparent 3px), radial-gradient(circle at 75% 70%, var(--service-motion-accent) 0 2px, transparent 3px), linear-gradient(135deg, transparent 48%, color-mix(in srgb, var(--service-motion-accent) 40%, transparent) 49% 51%, transparent 52%); animation-name: service-card-dumbapiservice; animation-duration: 5.8s; }
+    .service-tile[data-service-motion-key='dumbfrontend']::after { border: 1px solid color-mix(in srgb, var(--service-motion-accent) 38%, transparent); background: linear-gradient(90deg, transparent 47%, color-mix(in srgb, var(--service-motion-accent) 36%, transparent) 48% 50%, transparent 51%); animation-name: service-card-dumb-frontend; animation-duration: 6.4s; }
+    .service-tile[data-service-motion-key='bazarr']::after { background: repeating-linear-gradient(to bottom, transparent 0 12%, color-mix(in srgb, var(--service-motion-accent) 46%, transparent) 13% 15%, transparent 16% 26%); animation-name: service-card-bazarr; animation-duration: 4.2s; }
+    .service-tile[data-service-motion-key='altmount']::after { border: 1px solid color-mix(in srgb, var(--service-motion-accent) 44%, transparent); border-radius: 50%; background: radial-gradient(ellipse, transparent 0 38%, color-mix(in srgb, var(--service-motion-accent) 24%, transparent) 40% 42%, transparent 44%); animation-name: service-card-altmount; animation-duration: 5.6s; }
+    .service-tile[data-service-motion-key='aiostreams']::after { background: repeating-linear-gradient(165deg, transparent 0 16%, color-mix(in srgb, var(--service-motion-accent) 42%, transparent) 17% 19%, transparent 20% 31%); animation-name: service-card-aiostreams; animation-duration: 4.8s; }
+    .service-tile[data-service-motion-key='audiobookshelf']::after { top: 14%; right: 7%; width: min(13%, 4.5rem); height: 72%; border: 1px solid color-mix(in srgb, var(--service-motion-accent) 40%, transparent); border-radius: .32rem .12rem .12rem .32rem; background: repeating-linear-gradient(to bottom, transparent 0 9%, color-mix(in srgb, var(--service-motion-accent) 25%, transparent) 10% 12%, transparent 13% 21%); -webkit-mask: linear-gradient(100deg, #000 0 78%, transparent 100%); mask: linear-gradient(100deg, #000 0 78%, transparent 100%); transform-origin: left center; animation-name: service-card-audiobookshelf; animation-duration: 6.2s; }
+    .service-tile[data-service-motion-key='chaptarr']::after { background: radial-gradient(circle at 20% 50%, var(--service-motion-accent) 0 2px, transparent 3px), radial-gradient(circle at 50% 50%, var(--service-motion-accent) 0 2px, transparent 3px), radial-gradient(circle at 80% 50%, var(--service-motion-accent) 0 2px, transparent 3px), linear-gradient(90deg, transparent 18%, color-mix(in srgb, var(--service-motion-accent) 42%, transparent) 19% 81%, transparent 82%); animation-name: service-card-chaptarr; animation-duration: 5.2s; }
+    .service-tile[data-service-motion-key='cleanuparr']::after { background: linear-gradient(135deg, transparent 45%, color-mix(in srgb, var(--service-motion-accent) 46%, transparent) 46% 50%, transparent 51%), radial-gradient(ellipse at 68% 30%, color-mix(in srgb, var(--service-motion-accent) 30%, transparent) 0 20%, transparent 22%); animation-name: service-card-cleanuparr; animation-duration: 4.6s; }
+    .service-tile[data-service-motion-key='decypharr']::after { border: 1px dashed color-mix(in srgb, var(--service-motion-accent) 52%, transparent); border-radius: 50%; background: linear-gradient(45deg, transparent 47%, color-mix(in srgb, var(--service-motion-accent) 38%, transparent) 48% 51%, transparent 52%); animation-name: service-card-decypharr; animation-duration: 5.8s; }
+    .service-tile[data-service-motion-key='clidebrid']::after { background: radial-gradient(circle at 25% 35%, var(--service-motion-accent) 0 2px, transparent 3px), radial-gradient(circle at 75% 65%, var(--service-motion-accent) 0 2px, transparent 3px), linear-gradient(25deg, transparent 47%, color-mix(in srgb, var(--service-motion-accent) 48%, transparent) 48% 50%, transparent 51%); animation-name: service-card-clidebrid; animation-duration: 4.4s; }
+    .service-tile[data-service-motion-key='clibattery']::after { border: 2px solid color-mix(in srgb, var(--service-motion-accent) 40%, transparent); border-radius: .3rem; background: linear-gradient(to right, color-mix(in srgb, var(--service-motion-accent) 30%, transparent) 0 60%, transparent 61%); clip-path: inset(0 0 0 0 round .3rem); animation-name: service-card-clibattery; animation-duration: 5s; }
+    .service-tile[data-service-motion-key='emby']::after { border: 1px solid color-mix(in srgb, var(--service-motion-accent) 42%, transparent); border-radius: 50%; background: radial-gradient(circle at 52% 50%, color-mix(in srgb, var(--service-motion-accent) 22%, transparent) 0 20%, transparent 22%); animation-name: service-card-emby; animation-duration: 4.8s; }
+    .service-tile[data-service-motion-key='neutarr']::after { border: 1px dashed color-mix(in srgb, var(--service-motion-accent) 45%, transparent); border-radius: 50%; background: conic-gradient(from 25deg, transparent 0 78%, color-mix(in srgb, var(--service-motion-accent) 52%, transparent) 82% 86%, transparent 90%); animation-name: service-card-neutarr; animation-duration: 8s; animation-timing-function: linear; }
+    .service-tile[data-service-motion-key='jellyfin']::after { border: 1px solid color-mix(in srgb, var(--service-motion-accent) 42%, transparent); border-radius: 50%; background: conic-gradient(from 35deg, transparent 0 28%, color-mix(in srgb, var(--service-motion-accent) 36%, transparent) 29% 42%, transparent 43%); clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%); animation-name: service-card-jellyfin; animation-duration: 4.2s; }
+    .service-tile[data-service-motion-key='lidarr']::after { border: 0; background: repeating-linear-gradient(to top, transparent 0 27%, color-mix(in srgb, var(--service-motion-accent) 48%, transparent) 28% 30%, transparent 31% 45%); animation-name: service-card-lidarr; animation-duration: 3.8s; }
+    .service-tile[data-service-motion-key='maintainerr']::after { border: 1px solid color-mix(in srgb, var(--service-motion-accent) 42%, transparent); border-radius: .3rem; background: repeating-linear-gradient(to bottom, transparent 0 21%, color-mix(in srgb, var(--service-motion-accent) 42%, transparent) 22% 24%, transparent 25% 38%); animation-name: service-card-maintainerr; animation-duration: 5.6s; }
+    .service-tile[data-service-motion-key='mediastorm']::after { border: 1px solid color-mix(in srgb, var(--service-motion-accent) 38%, transparent); border-radius: 50%; background: conic-gradient(from 0deg, transparent, color-mix(in srgb, var(--service-motion-accent) 26%, transparent), transparent 55%); animation-name: service-card-mediastorm; animation-duration: 9s; animation-timing-function: linear; }
+    .service-tile[data-service-motion-key='infinidysk']::after { border: 1px solid color-mix(in srgb, var(--service-motion-accent) 42%, transparent); border-radius: 50% 50% .4rem .4rem; background: radial-gradient(ellipse at 50% 38%, color-mix(in srgb, var(--service-motion-accent) 25%, transparent) 0 24%, transparent 26%); animation-name: service-card-infinidysk; animation-duration: 6.2s; }
+    .service-tile[data-service-motion-key='nzbdav']::after { border: 1px solid color-mix(in srgb, var(--service-motion-accent) 40%, transparent); border-radius: .25rem; background: repeating-linear-gradient(to bottom, transparent 0 13%, color-mix(in srgb, var(--service-motion-accent) 40%, transparent) 14% 16%, transparent 17% 28%); animation-name: service-card-nzbdav; animation-duration: 4.5s; }
+    .service-tile[data-service-motion-key='phalanxdb']::after { border: 1px solid color-mix(in srgb, var(--service-motion-accent) 42%, transparent); border-radius: 50%; background: repeating-linear-gradient(to bottom, transparent 0 22%, color-mix(in srgb, var(--service-motion-accent) 30%, transparent) 23% 26%, transparent 27% 40%); animation-name: service-card-phalanxdb; animation-duration: 5.8s; }
+    .service-tile[data-service-motion-key='plex']::after { border: 1px solid color-mix(in srgb, var(--service-motion-accent) 40%, transparent); border-radius: 50%; background: radial-gradient(circle, transparent 0 24%, color-mix(in srgb, var(--service-motion-accent) 35%, transparent) 25% 28%, transparent 29% 52%, color-mix(in srgb, var(--service-motion-accent) 28%, transparent) 53% 56%, transparent 57%); animation-name: service-card-plex; animation-duration: 7.2s; animation-timing-function: linear; }
+    .service-tile[data-service-motion-key='postgres']::after { border: 1px solid color-mix(in srgb, var(--service-motion-accent) 42%, transparent); border-radius: 50% / 18%; background: repeating-linear-gradient(to bottom, transparent 0 20%, color-mix(in srgb, var(--service-motion-accent) 30%, transparent) 21% 23%, transparent 24% 40%); animation-name: service-card-postgres; animation-duration: 5.2s; }
+    .service-tile[data-service-motion-key='pgadmin']::after { border: 1px solid color-mix(in srgb, var(--service-motion-accent) 42%, transparent); border-radius: .35rem; background: linear-gradient(90deg, transparent 47%, color-mix(in srgb, var(--service-motion-accent) 42%, transparent) 48% 51%, transparent 52%), linear-gradient(to top, transparent 0 62%, color-mix(in srgb, var(--service-motion-accent) 34%, transparent) 63% 65%, transparent 66%); animation-name: service-card-pgadmin; animation-duration: 5.5s; }
+    .service-tile[data-service-motion-key='profilarr']::after { border: 1px solid color-mix(in srgb, var(--service-motion-accent) 42%, transparent); border-radius: .3rem; background: linear-gradient(90deg, transparent 0 32%, color-mix(in srgb, var(--service-motion-accent) 27%, transparent) 33% 35%, transparent 36%), repeating-linear-gradient(to bottom, transparent 0 21%, color-mix(in srgb, var(--service-motion-accent) 35%, transparent) 22% 24%, transparent 25% 37%); animation-name: service-card-profilarr; animation-duration: 6.8s; }
+    .service-tile[data-service-motion-key='prowlarr']::after { border: 1px solid color-mix(in srgb, var(--service-motion-accent) 40%, transparent); border-radius: 50%; background: conic-gradient(from 25deg, transparent 0 76%, color-mix(in srgb, var(--service-motion-accent) 48%, transparent) 82%, transparent 90%); animation-name: service-card-prowlarr; animation-duration: 7s; animation-timing-function: linear; }
+    .service-tile[data-service-motion-key='radarr']::after { border: 1px solid color-mix(in srgb, var(--service-motion-accent) 40%, transparent); border-radius: .25rem; background: repeating-linear-gradient(to bottom, transparent 0 15%, color-mix(in srgb, var(--service-motion-accent) 36%, transparent) 16% 18%, transparent 19% 30%); animation-name: service-card-radarr; animation-duration: 5.4s; }
+    .service-tile[data-service-motion-key='rclone']::after { border: 1px dashed color-mix(in srgb, var(--service-motion-accent) 52%, transparent); border-radius: 50%; background: linear-gradient(90deg, transparent 48%, color-mix(in srgb, var(--service-motion-accent) 38%, transparent) 49% 51%, transparent 52%); animation-name: service-card-rclone; animation-duration: 5.8s; }
+    .service-tile[data-service-motion-key='rivenbackend']::after { border: 1px solid color-mix(in srgb, var(--service-motion-accent) 42%, transparent); border-radius: .3rem; background: radial-gradient(circle at 25% 25%, var(--service-motion-accent) 0 2px, transparent 3px), radial-gradient(circle at 75% 75%, var(--service-motion-accent) 0 2px, transparent 3px), linear-gradient(135deg, transparent 48%, color-mix(in srgb, var(--service-motion-accent) 37%, transparent) 49% 51%, transparent 52%); animation-name: service-card-rivenbackend; animation-duration: 5.6s; }
+    .service-tile[data-service-motion-key='rivenfrontend']::after { border: 1px solid color-mix(in srgb, var(--service-motion-accent) 38%, transparent); border-radius: 50%; background: radial-gradient(circle at 50% 50%, transparent 0 28%, color-mix(in srgb, var(--service-motion-accent) 35%, transparent) 29% 31%, transparent 32%); animation-name: service-card-rivenfrontend; animation-duration: 6.4s; }
+    .service-tile[data-service-motion-key='sabnzbd']::after { border: 1px solid color-mix(in srgb, var(--service-motion-accent) 42%, transparent); border-radius: .3rem; background: linear-gradient(90deg, transparent 48%, color-mix(in srgb, var(--service-motion-accent) 40%, transparent) 49% 51%, transparent 52%), linear-gradient(30deg, transparent 48%, color-mix(in srgb, var(--service-motion-accent) 35%, transparent) 49% 51%, transparent 52%); animation-name: service-card-sabnzbd; animation-duration: 4.6s; }
+    .service-tile[data-service-motion-key='seerr']::after { border: 1px solid color-mix(in srgb, var(--service-motion-accent) 42%, transparent); border-radius: 50%; background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--service-motion-accent) 32%, transparent) 0 8%, transparent 10% 30%, color-mix(in srgb, var(--service-motion-accent) 25%, transparent) 31% 33%, transparent 35%); animation-name: service-card-seerr; animation-duration: 5.2s; }
+    .service-tile[data-service-motion-key='silo']::after { border: 1px solid color-mix(in srgb, var(--service-motion-accent) 44%, transparent); border-radius: 45% 45% 38% 38%; background: linear-gradient(135deg, transparent 48%, color-mix(in srgb, var(--service-motion-accent) 26%, transparent) 49% 51%, transparent 52%); clip-path: polygon(50% 0, 90% 15%, 88% 65%, 50% 100%, 12% 65%, 10% 15%); animation-name: service-card-silo; animation-duration: 6.6s; }
+    .service-tile[data-service-motion-key='sonarr']::after { border: 1px solid color-mix(in srgb, var(--service-motion-accent) 40%, transparent); border-radius: .35rem; background: repeating-linear-gradient(to bottom, color-mix(in srgb, var(--service-motion-accent) 12%, transparent) 0 20%, transparent 21% 30%); animation-name: service-card-sonarr; animation-duration: 5.8s; }
+    .service-tile[data-service-motion-key='tautulli']::after { border: 0; background: linear-gradient(to top, transparent 0 52%, color-mix(in srgb, var(--service-motion-accent) 40%, transparent) 53% 55%, transparent 56%) 0 0 / 18% 100%, linear-gradient(to top, transparent 0 30%, color-mix(in srgb, var(--service-motion-accent) 40%, transparent) 31% 33%, transparent 34%) 28% 0 / 18% 100%, linear-gradient(to top, transparent 0 15%, color-mix(in srgb, var(--service-motion-accent) 40%, transparent) 16% 18%, transparent 19%) 56% 0 / 18% 100%; background-repeat: no-repeat; animation-name: service-card-tautulli; animation-duration: 4.8s; }
+    .service-tile[data-service-motion-key='traefik']::after { background: radial-gradient(circle at 18% 50%, var(--service-motion-accent) 0 2px, transparent 3px), radial-gradient(circle at 82% 50%, var(--service-motion-accent) 0 2px, transparent 3px), linear-gradient(90deg, transparent 17%, color-mix(in srgb, var(--service-motion-accent) 40%, transparent) 18% 82%, transparent 83%); animation-name: service-card-traefik; animation-duration: 5.2s; }
+    .service-tile[data-service-motion-key='traefikproxyadmin']::after { border: 1px solid color-mix(in srgb, var(--service-motion-accent) 40%, transparent); border-radius: .3rem; background: linear-gradient(90deg, transparent 48%, color-mix(in srgb, var(--service-motion-accent) 35%, transparent) 49% 51%, transparent 52%), repeating-linear-gradient(to bottom, transparent 0 23%, color-mix(in srgb, var(--service-motion-accent) 30%, transparent) 24% 26%, transparent 27% 39%); animation-name: service-card-traefik-admin; animation-duration: 6.2s; }
+    .service-tile[data-service-motion-key='whisparr']::after { border: 1px dashed color-mix(in srgb, var(--service-motion-accent) 46%, transparent); border-radius: 50%; background: conic-gradient(from 45deg, transparent 0 72%, color-mix(in srgb, var(--service-motion-accent) 44%, transparent) 78% 85%, transparent 91%); animation-name: service-card-whisparr; animation-duration: 7.8s; animation-timing-function: linear; }
+    .service-tile[data-service-motion-key='zilean']::after { border: 0; background: repeating-linear-gradient(to right, transparent 0 18%, color-mix(in srgb, var(--service-motion-accent) 35%, transparent) 19% 20%, transparent 21% 32%), linear-gradient(to bottom, transparent 48%, color-mix(in srgb, var(--service-motion-accent) 42%, transparent) 49% 51%, transparent 52%); animation-name: service-card-zilean; animation-duration: 6.8s; }
+    .service-tile[data-service-motion-key='zurg']::after { border: 1px dashed color-mix(in srgb, var(--service-motion-accent) 44%, transparent); border-radius: 50% 50% .3rem .3rem; background: linear-gradient(135deg, transparent 48%, color-mix(in srgb, var(--service-motion-accent) 40%, transparent) 49% 51%, transparent 52%); animation-name: service-card-zurg; animation-duration: 5.6s; }
+
+    @keyframes service-card-dmb-api { 0%, 100% { opacity: .22; transform: scale(.92); } 50% { opacity: .43; transform: scale(1.04); } }
+    @keyframes service-card-dumbapiservice { 0%, 100% { opacity: .23; transform: rotate(-4deg) scale(.96); } 55% { opacity: .43; transform: rotate(4deg) scale(1.03); } }
+    @keyframes service-card-dmb-frontend { 0%, 100% { opacity: .2; transform: translateX(-3px); } 50% { opacity: .4; transform: translateX(3px); } }
+    @keyframes service-card-dumb-frontend { 0%, 100% { opacity: .2; transform: translateY(3px) scale(.96); } 50% { opacity: .4; transform: translateY(-3px) scale(1.02); } }
+    @keyframes service-card-bazarr { 0%, 100% { opacity: .22; transform: translateY(-5px); } 50% { opacity: .4; transform: translateY(5px); } }
+    @keyframes service-card-altmount { 0%, 100% { opacity: .2; transform: scaleX(.86) rotate(-4deg); } 50% { opacity: .4; transform: scaleX(1.02) rotate(4deg); } }
+    @keyframes service-card-aiostreams { 0%, 100% { opacity: .2; transform: translateX(-5px) skewY(-2deg); } 50% { opacity: .4; transform: translateX(5px) skewY(2deg); } }
+    @keyframes service-card-audiobookshelf { 0%, 24%, 100% { opacity: .25; transform: perspective(5rem) rotateY(0); } 52% { opacity: .42; transform: perspective(5rem) rotateY(-145deg); } 70% { opacity: .16; transform: perspective(5rem) rotateY(-178deg); } 86% { opacity: .3; transform: perspective(5rem) rotateY(-12deg); } }
+    @keyframes service-card-chaptarr { 0%, 100% { opacity: .22; transform: scaleX(.9); } 50% { opacity: .4; transform: scaleX(1.04); } }
+    @keyframes service-card-cleanuparr { 0%, 100% { opacity: .18; transform: translate(4px, -3px) rotate(-8deg); } 50% { opacity: .38; transform: translate(-4px, 3px) rotate(8deg); } }
+    @keyframes service-card-decypharr { 0%, 100% { opacity: .2; transform: rotate(-12deg) scale(.96); } 50% { opacity: .42; transform: rotate(12deg) scale(1.02); } }
+    @keyframes service-card-clidebrid { 0%, 100% { opacity: .2; transform: translateY(5px) rotate(4deg); } 50% { opacity: .43; transform: translateY(-5px) rotate(-4deg); } }
+    @keyframes service-card-clibattery { 0%, 100% { opacity: .19; transform: scaleX(.88); } 50% { opacity: .42; transform: scaleX(1.04); } }
+    @keyframes service-card-emby { 0%, 100% { opacity: .19; transform: scale(.78); } 58% { opacity: .42; transform: scale(1.12); } }
+    @keyframes service-card-neutarr { to { opacity: .42; transform: rotate(360deg); } }
+    @keyframes service-card-jellyfin { 0%, 100% { opacity: .2; transform: scale(.9); } 46% { opacity: .42; transform: scale(1.08); } }
+    @keyframes service-card-lidarr { 0%, 100% { opacity: .2; transform: scaleY(.78) translateY(2px); } 52% { opacity: .42; transform: scaleY(1.08) translateY(-2px); } }
+    @keyframes service-card-maintainerr { 0%, 100% { opacity: .19; transform: translateY(4px); } 50% { opacity: .4; transform: translateY(-4px); } }
+    @keyframes service-card-mediastorm { to { opacity: .39; transform: rotate(360deg) scale(1.02); } }
+    @keyframes service-card-infinidysk { 0%, 100% { opacity: .2; transform: scale(.94) translateY(3px); } 50% { opacity: .4; transform: scale(1.05) translateY(-3px); } }
+    @keyframes service-card-nzbdav { 0%, 100% { opacity: .18; transform: translateY(-6px); } 55% { opacity: .4; transform: translateY(6px); } }
+    @keyframes service-card-phalanxdb { 0%, 100% { opacity: .19; transform: scaleY(.82); } 50% { opacity: .4; transform: scaleY(1.08); } }
+    @keyframes service-card-plex { to { opacity: .42; transform: rotate(-360deg); } }
+    @keyframes service-card-postgres { 0%, 100% { opacity: .2; transform: scaleY(.85) translateY(2px); } 50% { opacity: .42; transform: scaleY(1.05) translateY(-2px); } }
+    @keyframes service-card-pgadmin { 0%, 100% { opacity: .19; transform: rotate(-5deg); } 50% { opacity: .4; transform: rotate(5deg); } }
+    @keyframes service-card-profilarr { 0%, 100% { opacity: .2; transform: translateX(4px) scale(.97); } 50% { opacity: .4; transform: translateX(-4px) scale(1.02); } }
+    @keyframes service-card-prowlarr { to { opacity: .42; transform: rotate(360deg); } }
+    @keyframes service-card-radarr { 0%, 100% { opacity: .2; transform: translateY(-7px); } 50% { opacity: .42; transform: translateY(7px); } }
+    @keyframes service-card-rclone { 0%, 100% { opacity: .19; transform: translateX(-6px) scaleX(.94); } 50% { opacity: .42; transform: translateX(6px) scaleX(1.02); } }
+    @keyframes service-card-rivenbackend { 0%, 100% { opacity: .18; transform: translate(3px, 3px); } 50% { opacity: .42; transform: translate(-3px, -3px); } }
+    @keyframes service-card-rivenfrontend { 0%, 100% { opacity: .2; transform: scale(.9) rotate(-3deg); } 50% { opacity: .4; transform: scale(1.04) rotate(3deg); } }
+    @keyframes service-card-sabnzbd { 0%, 100% { opacity: .2; transform: translateY(-5px) scale(.96); } 55% { opacity: .42; transform: translateY(5px) scale(1.02); } }
+    @keyframes service-card-seerr { 0%, 100% { opacity: .18; transform: scale(.84); } 52% { opacity: .42; transform: scale(1.12); } }
+    @keyframes service-card-silo { 0%, 100% { opacity: .2; transform: scaleY(.94); } 50% { opacity: .4; transform: scaleY(1.03); } }
+    @keyframes service-card-sonarr { 0%, 100% { opacity: .18; transform: translateX(4px) scale(.95); } 50% { opacity: .42; transform: translateX(-3px) scale(1.02); } }
+    @keyframes service-card-tautulli { 0%, 100% { opacity: .18; transform: scaleY(.78); } 50% { opacity: .42; transform: scaleY(1.1); } }
+    @keyframes service-card-traefik { 0%, 100% { opacity: .2; transform: translateX(-4px); } 50% { opacity: .4; transform: translateX(4px); } }
+    @keyframes service-card-traefik-admin { 0%, 100% { opacity: .18; transform: translateY(3px) scale(.96); } 50% { opacity: .42; transform: translateY(-3px) scale(1.02); } }
+    @keyframes service-card-whisparr { to { opacity: .42; transform: rotate(-360deg); } }
+    @keyframes service-card-zilean { 0%, 100% { opacity: .18; transform: translateX(-7px); } 50% { opacity: .42; transform: translateX(7px); } }
+    @keyframes service-card-zurg { 0%, 100% { opacity: .2; transform: translateY(4px) scaleX(.92); } 50% { opacity: .42; transform: translateY(-4px) scaleX(1.04); } }
 }

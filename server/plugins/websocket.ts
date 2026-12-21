@@ -25,7 +25,12 @@ const getCookieValue = (req: any, cookieName: string): string | null => {
     if (!rawKey) continue;
     const key = rawKey.trim();
     if (key !== cookieName) continue;
-    const decoded = decodeURIComponent((rawValue || '').trim());
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent((rawValue || '').trim());
+    } catch {
+      return null;
+    }
     return decoded.toLowerCase().replace(/\s+/g, '_').replace(/\//g, '_') || null;
   }
   return null;

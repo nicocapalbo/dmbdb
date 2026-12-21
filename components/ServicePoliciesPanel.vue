@@ -103,7 +103,7 @@ onBeforeUnmount(() => { disposed = true; discoveryEpoch++; controller.clear() })
 </script>
 
 <template>
-  <div class="service-policies" data-testid="service-policies">
+  <div class="service-policies dumb-page" data-testid="service-policies">
     <p>Review updates, automatic restart and logging for each service or instance. Saving a policy does not enable, start, stop or update a service now. Future scheduled jobs use the saved policy.</p>
     <p v-if="support === 'checking' || state.loading" role="status">Loading service policies…</p>
     <p v-if="support === 'signed-out'" role="status">Sign in to load service policies.</p>
@@ -111,28 +111,28 @@ onBeforeUnmount(() => { disposed = true; discoveryEpoch++; controller.clear() })
     <div v-if="support === 'unsupported'" class="service-policies__notice" data-testid="service-policies-unsupported">
       <p>This backend does not advertise the central Service Policies editor. Existing service-page controls remain available.</p>
       <label v-if="legacyRows.length">Service or instance
-        <select v-model="legacyProcess" aria-label="Service or instance"><option value="">Choose a service</option><option v-for="row in legacyRows" :key="row.process_name" :value="row.process_name">{{ row.process_name }}</option></select>
+        <select v-model="legacyProcess" class="dumb-control px-3 py-2" aria-label="Service or instance"><option value="">Choose a service</option><option v-for="row in legacyRows" :key="row.process_name" :value="row.process_name">{{ row.process_name }}</option></select>
       </label>
       <a v-if="legacyProcess" :href="serviceHref(legacyProcess)">Open selected service page</a><a v-else href="/">Open service pages from the dashboard</a>
     </div>
-    <button v-if="support === 'unavailable' || support === 'unsupported' || (support === 'supported' && !state.snapshot)" type="button" :disabled="busy" @click="discover">Retry loading policies</button>
+    <button v-if="support === 'unavailable' || support === 'unsupported' || (support === 'supported' && !state.snapshot)" type="button" class="dumb-button" :disabled="busy" @click="discover">Retry loading policies</button>
     <div v-if="state.error" role="alert" class="service-policies__notice" data-testid="service-policies-error">{{ state.error }}</div>
     <div v-if="state.conflict" class="service-policies__notice" data-testid="service-policies-conflict">
       <p>The backend did not apply this change. Review the reason above, then reload current policies when they are available.</p>
-      <button type="button" :disabled="busy" @click="controller.load({ discard: true })">Reload latest policies and discard this draft</button>
+      <button type="button" class="dumb-button" :disabled="busy" @click="controller.load({ discard: true })">Reload latest policies and discard this draft</button>
     </div>
     <p v-if="state.message && !serviceDirty && !defaultsDirty" role="status" data-testid="service-policies-result">{{ state.message }}</p>
     <ul v-if="state.warnings?.length" class="service-policies__notice" aria-label="Policy save notes"><li v-for="(warning, index) in state.warnings" :key="index">{{ readable(warning) || 'Review the saved policy and any required follow-up.' }}</li></ul>
-    <button v-if="ready && state.effects?.update_schedule === 'retry_required' && state.effectsProcess === state.selectedProcess" type="button" :disabled="busy || serviceDirty || defaultsDirty || state.conflict" @click="controller.retrySchedule()">Retry applying saved update schedule</button>
+    <button v-if="ready && state.effects?.update_schedule === 'retry_required' && state.effectsProcess === state.selectedProcess" type="button" class="dumb-button" :disabled="busy || serviceDirty || defaultsDirty || state.conflict" @click="controller.retrySchedule()">Retry applying saved update schedule</button>
     <template v-if="ready">
       <div class="service-policies__toolbar">
-        <label>Search services or instances<input v-model="search" type="search" placeholder="Search services or instances" /></label>
-        <button type="button" :disabled="busy" @click="controller.load()">Refresh policies</button>
+        <label>Search services or instances<input v-model="search" class="dumb-control px-3 py-2" type="search" placeholder="Search services or instances" /></label>
+        <button type="button" class="dumb-button" :disabled="busy" @click="controller.load()">Refresh policies</button>
       </div>
       <p class="service-policies__muted">All configured services are included, even when disabled. Select one to edit its policy below.</p>
       <div class="service-policies__overview" aria-label="Service policy overview">
-        <article v-for="row in rows" :key="row.process_name" class="service-policies__row" :class="{ 'service-policies__row--selected': row.process_name === state.selectedProcess }" :data-policy-process="row.process_name">
-          <div class="service-policies__row-heading"><button type="button" :aria-pressed="row.process_name === state.selectedProcess" :aria-label="'Edit policies for ' + row.process_name" :disabled="busy" @click="select(row.process_name)">{{ row.process_name }}</button><span>{{ row.enabled ? 'Enabled service' : 'Disabled · future policy only' }}</span></div>
+        <article v-for="row in rows" :key="row.process_name" class="service-policies__row dumb-panel dumb-panel--quiet" :class="{ 'service-policies__row--selected': row.process_name === state.selectedProcess }" :data-policy-process="row.process_name">
+          <div class="service-policies__row-heading"><button type="button" class="dumb-button !text-left" :aria-pressed="row.process_name === state.selectedProcess" :aria-label="'Edit policies for ' + row.process_name" :disabled="busy" @click="select(row.process_name)">{{ row.process_name }}</button><span class="dumb-badge" :class="row.enabled ? 'dumb-badge--signal' : ''">{{ row.enabled ? 'Enabled service' : 'Disabled · future policy only' }}</span></div>
           <p v-if="row.instance_name" class="service-policies__muted">Instance: {{ row.instance_name }}</p>
           <dl class="service-policies__summary">
             <div><dt>Auto-update</dt><dd>Configured: {{ updateSummary(row) }}</dd><dd>Effective: {{ updateEffective(row) }}</dd></div>
@@ -142,7 +142,7 @@ onBeforeUnmount(() => { disposed = true; discoveryEpoch++; controller.clear() })
         </article>
       </div>
       <p v-if="!rows.length" role="status">{{ state.snapshot.services.length ? 'No services match this search.' : 'No services are configured.' }}</p>
-      <section v-if="selected && state.draft" class="service-policies__editor" data-testid="service-policy-editor">
+      <section v-if="selected && state.draft" class="service-policies__editor dumb-panel p-4" data-testid="service-policy-editor">
         <h3>Policies for {{ selected.process_name }}</h3>
         <p v-if="!selected.enabled" class="service-policies__notice">This service is disabled. Saving its policies will not enable or start it.</p>
         <p v-if="defaultsDirty" class="service-policies__notice">Save or discard your global defaults draft before editing this service.</p>
@@ -151,8 +151,8 @@ onBeforeUnmount(() => { disposed = true; discoveryEpoch++; controller.clear() })
           <div v-if="selected.support.auto_update === true" class="service-policies__group">
             <h4>Automatic updates</h4>
             <label class="service-policies__check"><input v-model="state.draft.auto_update.enabled" type="checkbox" />Enable automatic update checks for this service</label>
-            <label v-if="selected.support.auto_update_mode === true">Update action<select v-model="state.draft.auto_update.mode" aria-label="Update action"><option value="check_only">Notify only</option><option value="install">Install updates</option></select></label>
-            <div class="service-policies__fields"><label>Check interval (hours)<input v-model.number="state.draft.auto_update.interval_hours" type="number" min="0" step="any" /></label><label v-if="selected.support.auto_update_start_time === true">Daily start time<input v-model="state.draft.auto_update.start_time" type="time" /></label></div>
+            <label v-if="selected.support.auto_update_mode === true">Update action<select v-model="state.draft.auto_update.mode" class="dumb-control px-3 py-2" aria-label="Update action"><option value="check_only">Notify only</option><option value="install">Install updates</option></select></label>
+            <div class="service-policies__fields"><label>Check interval (hours)<input v-model.number="state.draft.auto_update.interval_hours" class="dumb-control px-3 py-2" type="number" min="0" step="any" /></label><label v-if="selected.support.auto_update_start_time === true">Daily start time<input v-model="state.draft.auto_update.start_time" class="dumb-control px-3 py-2" type="time" /></label></div>
             <p v-if="selected.constraints?.update_blocked" class="service-policies__notice">{{ blockText(selected.constraints.update_block_reason) }}</p>
             <p v-if="effectText('update', selected.constraints?.update_effect)" class="service-policies__muted">{{ effectText('update', selected.constraints.update_effect) }}</p>
           </div>
@@ -167,28 +167,28 @@ onBeforeUnmount(() => { disposed = true; discoveryEpoch++; controller.clear() })
                   <label class="service-policies__check"><input type="checkbox" :checked="state.draft.auto_restart.overrides[field.key] !== null" :disabled="!state.draft.auto_restart.enabled" @change="toggleOverride(field, $event.target.checked)" />Override {{ field.label }}</label>
                   <template v-if="state.draft.auto_restart.overrides[field.key] !== null">
                     <label v-if="field.type === 'boolean'" class="service-policies__check"><input v-model="state.draft.auto_restart.overrides[field.key]" type="checkbox" :disabled="!state.draft.auto_restart.enabled" />{{ field.label }}</label>
-                    <label v-else>{{ field.label }}<input v-model="state.draft.auto_restart.overrides[field.key]" :type="field.type === 'number' ? 'number' : 'text'" :min="field.min" :step="fieldStep(field)" :disabled="!state.draft.auto_restart.enabled" /></label>
+                    <label v-else>{{ field.label }}<input v-model="state.draft.auto_restart.overrides[field.key]" class="dumb-control px-3 py-2" :type="field.type === 'number' ? 'number' : 'text'" :min="field.min" :step="fieldStep(field)" :disabled="!state.draft.auto_restart.enabled" /></label>
                   </template>
                   <p v-else-if="selected.policies.auto_restart.overrides[field.key] != null" class="service-policies__muted">Override removal pending; the inherited value will be confirmed after saving.</p>
                   <p v-else class="service-policies__muted">Inherited: {{ restartValue(selected.policies.auto_restart.effective[field.key] ?? state.snapshot.defaults.values[field.key]) }}</p>
                 </div>
               </div>
-              <button type="button" @click="inheritAll">Use global defaults for this service</button>
+              <button type="button" class="dumb-button" @click="inheritAll">Use global defaults for this service</button>
             </details>
             <p v-if="effectText('restart', selected.constraints?.auto_restart_effect)" class="service-policies__muted">{{ effectText('restart', selected.constraints.auto_restart_effect) }}</p>
           </div>
           <p v-else>Automatic restart policy is not supported for this service.</p>
           <div v-if="supportsLogging(selected)" class="service-policies__group">
             <h4>Logging</h4>
-            <label v-if="selected.support.logging.log_level === true">Log level<select v-model="state.draft.logging.log_level" aria-label="Log level"><option v-for="level in levelOptions" :key="level.value" :value="level.value">{{ level.label }}</option></select></label>
+            <label v-if="selected.support.logging.log_level === true">Log level<select v-model="state.draft.logging.log_level" class="dumb-control px-3 py-2" aria-label="Log level"><option v-for="level in levelOptions" :key="level.value" :value="level.value">{{ level.label }}</option></select></label>
             <label v-if="selected.support.logging.suppress_logging === true" class="service-policies__check"><input v-model="state.draft.logging.suppress_logging" type="checkbox" />Suppress this service in the main log</label>
             <p v-if="effectText('logging', selected.constraints?.logging_effect)" class="service-policies__muted">{{ effectText('logging', selected.constraints.logging_effect) }}</p>
           </div>
-          <div class="service-policies__actions"><button type="button" :disabled="!serviceDirty" @click="controller.saveService()">{{ state.savingKind === 'service' ? 'Saving service policies…' : 'Save selected service policies' }}</button><button type="button" :disabled="!serviceDirty" @click="controller.resetService()">Discard service draft</button></div>
+          <div class="service-policies__actions"><button type="button" class="dumb-button dumb-button--primary" :disabled="!serviceDirty" @click="controller.saveService()">{{ state.savingKind === 'service' ? 'Saving service policies…' : 'Save selected service policies' }}</button><button type="button" class="dumb-button" :disabled="!serviceDirty" @click="controller.resetService()">Discard service draft</button></div>
         </fieldset>
-        <a :href="serviceHref(selected.process_name)">Open this service page</a>
+        <a class="dumb-button w-fit" :href="serviceHref(selected.process_name)">Open this service page</a>
       </section>
-      <details v-if="state.snapshot.defaults.support?.auto_restart === true" class="service-policies__defaults" data-testid="service-policy-defaults">
+      <details v-if="state.snapshot.defaults.support?.auto_restart === true" class="service-policies__defaults dumb-panel dumb-panel--quiet p-4" data-testid="service-policy-defaults">
         <summary>Global auto-restart defaults</summary>
         <p>The master switch and defaults apply to all opted-in services. Saving here does not change any service's opt-in or overrides.</p>
         <p v-if="!state.snapshot.services.some(row => row.policies.auto_restart?.enabled === true)">No services are opted in. Enabling the global switch alone does not opt in any service.</p>
@@ -196,8 +196,8 @@ onBeforeUnmount(() => { disposed = true; discoveryEpoch++; controller.clear() })
         <fieldset :disabled="busy || serviceDirty">
           <legend class="service-policies__sr-only">Global restart defaults</legend>
           <label class="service-policies__check"><input v-model="state.defaultsDraft.enabled" type="checkbox" />Enable global automatic restart</label>
-          <div class="service-policies__fields"><label v-for="field in SERVICE_RESTART_FIELDS" :key="field.key" :class="field.type === 'boolean' ? 'service-policies__check' : ''"><input v-if="field.type === 'boolean'" v-model="state.defaultsDraft[field.key]" type="checkbox" /><span>Global {{ field.label }}</span><input v-if="field.type !== 'boolean'" v-model="state.defaultsDraft[field.key]" :type="field.type === 'number' ? 'number' : 'text'" :min="field.min" :step="fieldStep(field)" /></label></div>
-          <div class="service-policies__actions"><button type="button" :disabled="!defaultsDirty" @click="controller.saveDefaults()">{{ state.savingKind === 'defaults' ? 'Saving global defaults…' : 'Save global restart defaults' }}</button><button type="button" :disabled="!defaultsDirty" @click="controller.resetDefaults()">Discard global defaults draft</button></div>
+          <div class="service-policies__fields"><label v-for="field in SERVICE_RESTART_FIELDS" :key="field.key" :class="field.type === 'boolean' ? 'service-policies__check' : ''"><input v-if="field.type === 'boolean'" v-model="state.defaultsDraft[field.key]" type="checkbox" /><span>Global {{ field.label }}</span><input v-if="field.type !== 'boolean'" v-model="state.defaultsDraft[field.key]" class="dumb-control px-3 py-2" :type="field.type === 'number' ? 'number' : 'text'" :min="field.min" :step="fieldStep(field)" /></label></div>
+          <div class="service-policies__actions"><button type="button" class="dumb-button dumb-button--primary" :disabled="!defaultsDirty" @click="controller.saveDefaults()">{{ state.savingKind === 'defaults' ? 'Saving global defaults…' : 'Save global restart defaults' }}</button><button type="button" class="dumb-button" :disabled="!defaultsDirty" @click="controller.resetDefaults()">Discard global defaults draft</button></div>
         </fieldset>
       </details>
     </template>
@@ -211,9 +211,8 @@ onBeforeUnmount(() => { disposed = true; discoveryEpoch++; controller.clear() })
 .service-policies h4,.service-policies dt { font-weight:600; }
 .service-policies a { color:inherit; text-decoration:underline; text-underline-offset:3px; }
 .service-policies label { display:grid; gap:.4rem; min-width:0; }
-.service-policies input:not([type=checkbox]),.service-policies select { width:100%; min-width:0; padding:.6rem; border:1px solid var(--app-border); border-radius:.4rem; color:var(--app-text); background:var(--app-surface); }
-.service-policies button { padding:.6rem .8rem; border:1px solid var(--app-border); border-radius:.4rem; color:var(--app-text); background:var(--app-surface); text-align:left; }
-.service-policies button:not(:disabled):hover { background:var(--app-bg-soft); }
+.service-policies input:not([type=checkbox]),.service-policies select { width:100%; min-width:0; }
+.service-policies button:not(.dumb-button) { text-align:left; }
 .service-policies button:disabled,.service-policies fieldset:disabled { opacity:.6; }
 .service-policies button:focus-visible,.service-policies input:focus-visible,.service-policies select:focus-visible,.service-policies summary:focus-visible,.service-policies a:focus-visible { outline:2px solid currentColor; outline-offset:3px; }
 .service-policies .service-policies__check { display:flex; align-items:center; gap:.5rem; }
@@ -222,7 +221,7 @@ onBeforeUnmount(() => { disposed = true; discoveryEpoch++; controller.clear() })
 .service-policies__toolbar { display:flex; flex-wrap:wrap; align-items:end; gap:.75rem; }
 .service-policies__toolbar label { flex:1; }
 .service-policies__overview { display:grid; gap:.6rem; max-height:28rem; overflow:auto; padding:.15rem; }
-.service-policies__row,.service-policies__editor,.service-policies__defaults { border:1px solid var(--app-border); border-radius:.6rem; padding:.8rem; background:var(--app-surface); min-width:0; }
+.service-policies__row,.service-policies__editor,.service-policies__defaults { min-width:0; }
 .service-policies__row--selected { outline:2px solid currentColor; outline-offset:-2px; }
 .service-policies__row-heading { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem; }
 .service-policies__row-heading button { font-weight:600; overflow-wrap:anywhere; }

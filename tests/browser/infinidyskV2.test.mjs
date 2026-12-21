@@ -1949,7 +1949,7 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       await appLink.click()
       const popup = await popupPromise
       await popup.waitForURL(origin + '/services/Plex')
-      await popup.locator('p').filter({ hasText: /^Plex$/ }).waitFor()
+      await popup.getByRole('heading', { name: 'Plex', exact: true }).waitFor()
       await popup.getByRole('button', { name: 'Service tools', exact: true }).waitFor()
       assert.notEqual(new URL(popup.url()).pathname, '/onboarding', 'Native setup must remain accessible after the onboarding handoff')
       await popup.close()
@@ -1960,7 +1960,7 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       assert.equal(await current.count(), 1, 'The returned confirmation remains visible until the user advances')
       await guide.getByRole('button', { name: 'Next step', exact: true }).click()
       await guide.locator('[data-setup-walkthrough-summary]').waitFor()
-      assert.match(await guide.locator('[data-setup-walkthrough-count]').innerText(), /0 checked · 1 confirmed by you · 0 still need attention/)
+      assert.match(await guide.locator('[data-setup-walkthrough-count]').innerText(), /0 checked[\s\S]*1 confirmed by you[\s\S]*0 still need attention/)
       assert.match(await guide.locator('[data-setup-walkthrough-confirmations]').innerText(), /separately from automatically checked/)
       await page.goto(origin + '/setup-connections?view=checklist')
       await page.locator('[data-setup-full-checklist]').waitFor()
