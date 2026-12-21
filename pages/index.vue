@@ -1045,7 +1045,7 @@ onUnmounted(() => {
             One view for the services that keep your media library moving.
           </p>
           <div class="dashboard-command-hero__actions">
-            <NuxtLink to="/process-map" class="dashboard-map-link">
+            <NuxtLink v-if="showMap" to="/process-map" class="dashboard-map-link">
               <span class="material-symbols-rounded" aria-hidden="true">account_tree</span>
               Open live map
             </NuxtLink>
@@ -1060,7 +1060,7 @@ onUnmounted(() => {
         <h1 id="minimal-dashboard-title" ref="dashboardTitleRef" tabindex="-1">Services</h1>
         <p>Compact service list · status refresh every 30 seconds</p>
       </div>
-      <NuxtLink to="/process-map" class="minimal-dashboard-map-link">
+      <NuxtLink v-if="showMap" to="/process-map" class="minimal-dashboard-map-link">
         <span class="material-symbols-rounded" aria-hidden="true">account_tree</span>
         Service map
       </NuxtLink>
