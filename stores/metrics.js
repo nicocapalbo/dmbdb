@@ -1,3 +1,4 @@
+import { openFeed } from '~/helper/sharedFeed.js'
 import { defineStore } from 'pinia'
 import { refreshTokenForWebSocket } from '@/services/auth'
 
@@ -8,26 +9,13 @@ let isConnecting = false
 let shouldReconnect = true
 let authFailurePause = false
 
-const readHistoryTuning = () => {
-  const bucketRaw = window.localStorage?.getItem('metrics.historyBucketSeconds')
-  const pointsRaw = window.localStorage?.getItem('metrics.historyMaxPoints')
-  const bucket = Number(bucketRaw)
-  const points = Number(pointsRaw)
-  return {
-    bucket: Number.isFinite(bucket) && bucket > 0 ? bucket : 5,
-    points: Number.isFinite(points) && points > 0 ? points : 600,
-  }
-}
-
 const buildUrl = () => {
   const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws'
   const params = new URLSearchParams()
   params.set('interval', '2')
   params.set('history', 'false')
-  params.set('bootstrap', 'true')
-  const tuning = readHistoryTuning()
-  params.set('history_points', `${tuning.points}`)
-  params.set('history_bucket', `${tuning.bucket}`)
+  // History is requested once over REST with the page's selected range.
+  params.set('bootstrap', 'false')
 
   // Include access token when auth is enabled.
   const token = localStorage.getItem('dumb_access_token') || sessionStorage.getItem('dumb_access_token')
@@ -59,12 +47,6 @@ const isAuthCloseEvent = (event) => {
 export const useMetricsStore = defineStore('metrics', {
   state: () => ({
     latestSnapshot: null,
-    historyItems: [],
-    historySeries: null,
-    historyTimestamps: [],
-    historyTruncated: false,
-    historyStats: null,
-    historyBucketSeconds: null,
     status: 'disconnected',
     error: null,
   }),
@@ -83,7 +65,7 @@ export const useMetricsStore = defineStore('metrics', {
       this.error = null
       authFailurePause = false
 
-      const ws = new WebSocket(buildUrl())
+      const ws = openFeed(buildUrl())
       socket = ws
 
       ws.addEventListener('open', () => {
@@ -92,7 +74,6 @@ export const useMetricsStore = defineStore('metrics', {
           return
         }
         isConnecting = false
-        reconnectAttempts = 0
         this.status = 'connected'
       })
 
@@ -100,25 +81,10 @@ export const useMetricsStore = defineStore('metrics', {
         if (socket !== ws) return
         try {
           const payload = JSON.parse(event.data)
-          if (payload?.type === 'bootstrap') {
-            if (payload.snapshot) {
-              this.latestSnapshot = payload.snapshot
-            }
-            this.historyItems = Array.isArray(payload.items) ? payload.items : []
-            this.historySeries = payload.series || null
-            this.historyTimestamps = Array.isArray(payload.timestamps) ? payload.timestamps : []
-            this.historyTruncated = Boolean(payload.truncated)
-            this.historyStats = payload.stats || null
-            this.historyBucketSeconds = payload.bucket_seconds ?? null
-            return
-          }
-          if (payload?.type === 'history') {
-            this.historyItems = Array.isArray(payload.items) ? payload.items : []
-            this.historySeries = null
-            this.historyTimestamps = this.historyItems.map((item) => item.timestamp)
-            this.historyTruncated = Boolean(payload.truncated)
-            this.historyStats = null
-            this.historyBucketSeconds = payload.bucket_seconds ?? null
+          // An open/close loop without data must still back off.
+          reconnectAttempts = 0
+          if (payload?.type === 'bootstrap' && payload.snapshot) {
+            this.latestSnapshot = payload.snapshot
             return
           }
           if (payload?.type === 'snapshot') {

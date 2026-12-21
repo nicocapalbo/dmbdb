@@ -237,7 +237,7 @@ const openBrowser = async (type, origin) => {
   try {
     const context = await browser.newContext({ viewport: { width: 1100, height: 900 } })
     await context.addInitScript(() => {
-      localStorage.setItem('dumb_access_token', 'fixture-dashboard-token')
+      localStorage.setItem('dumb_access_token', location.search === '?otherSession=1' ? 'fixture-other-session' : 'fixture-dashboard-token')
       localStorage.setItem('dumb_remember_me', 'true')
     })
     await context.route('**/*', route => {
@@ -317,6 +317,40 @@ test('packaged fixture permits exact metadata reads but still rejects updates an
 })
 
 for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
+  test(`${name}: visible tabs share authenticated status, fail over and isolate other credentials`, builtOnly, async () => {
+    const app = await fixture({ supported: false })
+    let browser
+    try {
+      const opened = await openBrowser(type, app.origin)
+      browser = opened.browser
+      const { page, errors } = opened
+      const context = page.context()
+      const connections = []
+      await context.routeWebSocket('**/ws/status**', socket => {
+        connections.push(socket)
+        socket.send(JSON.stringify({ type: 'status', processes: [] }))
+      })
+      const snapshot = () => document.querySelector('#__nuxt')?.__vue_app__?.config.globalProperties.$pinia?.state.value.status?.lastSnapshot
+      await page.goto(app.origin + '/')
+      await page.waitForFunction(snapshot)
+      const follower = await context.newPage()
+      await follower.goto(app.origin + '/')
+      await follower.waitForFunction(() => document.querySelector('#__nuxt')?.__vue_app__?.config.globalProperties.$pinia?.state.value.status?.status === 'connecting')
+      const timer = setInterval(() => connections[0].send(JSON.stringify({ type: 'status', processes: [] })), 100)
+      try { await follower.waitForFunction(snapshot, null, { timeout: 6000 }) } finally { clearInterval(timer) }
+      assert.equal(connections.length, 1)
+      await page.close()
+      await follower.waitForFunction(async () => (await navigator.locks.query()).held.some(lock => lock.name.startsWith('dumb-feed:')))
+      for (let n = 0; n < 80 && connections.length < 2; n++) await delay(50)
+      assert.equal(connections.length, 2)
+      const other = await context.newPage()
+      await other.goto(app.origin + '/?otherSession=1')
+      await other.waitForFunction(snapshot, null, { timeout: 6000 })
+      assert.equal(connections.length, 3)
+      assert.deepEqual(errors, [])
+    } finally { await browser?.close(); await app.close() }
+  })
+
   test(`${name}: dashboard retries failed inventory and uses live status before per-card requests`, builtOnly, async () => {
     const app = await fixture({ supported: false })
     let browser
