@@ -833,3 +833,60 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
     }
   })
 }
+
+for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
+  test(name + ': shared appearance follows status and respects a browser override', builtOnly, async () => {
+    const app = await fixture({ supported: false })
+    let browser
+    try {
+      const opened = await openBrowser(type, app.origin)
+      browser = opened.browser
+      const { page, errors } = opened
+      let socket
+      let theme = 'forest'
+      const send = () => socket.send(JSON.stringify({ type: 'status', processes: [], appearance_theme: theme }))
+      await page.context().routeWebSocket('**/ws/status**', ws => { socket = ws; send() })
+      const writes = []
+      await page.route('**/api/config/', route => {
+        if (route.request().method() !== 'POST') return route.fallback()
+        const payload = route.request().postDataJSON()
+        if (!payload.updates?.dumb?.ui?.appearance_theme) return route.fallback()
+        writes.push(payload)
+        return route.fulfill({ status: writes.length === 3 ? 409 : 200, json: {} })
+      })
+      const choice = value => page.waitForFunction(id => document.documentElement.dataset.appearanceChoice === id, value, {timeout: 6000})
+      await page.goto(app.origin + '/settings#appearance')
+      await choice('forest')
+      const scope = page.getByLabel('Apply theme to')
+      assert.equal(await scope.inputValue(), 'shared')
+      const palette = label => page.locator('.appearance-theme-card').filter({hasText: label}).first().click()
+      await palette('Dracula')
+      await choice('dracula')
+      assert.deepEqual(writes, [{updates:{dumb:{ui:{appearance_theme:'dracula'}}}}])
+      await scope.selectOption('browser')
+      await palette('Night')
+      await choice('night')
+      theme = 'retro'
+      send()
+      await page.waitForFunction(() => localStorage.getItem('dmbdb.appearance.shared') === 'retro')
+      await page.reload()
+      await choice('night')
+      assert.equal(await scope.inputValue(), 'browser')
+      assert.equal(writes.length, 1)
+      await scope.selectOption('shared')
+      await choice('retro')
+      theme = 'light'
+      send()
+      await choice('light')
+      await scope.selectOption('browser')
+      await palette('Dim')
+      await page.getByRole('button', {name:'Use this theme for all browsers'}).click()
+      await page.waitForFunction(() => localStorage.getItem('dmbdb.appearance.theme') === null)
+      assert.equal(writes[1].updates.dumb.ui.appearance_theme, 'dim')
+      await palette('Night')
+      await page.getByText('Could not save the shared theme. Try again.').waitFor()
+      await choice('dim')
+      assert.deepEqual(errors, [])
+    } finally { await browser?.close(); await app.close() }
+  })
+}

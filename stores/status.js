@@ -73,6 +73,7 @@ export const useStatusStore = defineStore('status', {
     error: null,
     now: 0,
     lastSnapshot: 0,
+    appearanceTheme: null,
     lastPoll: 0,
     installationJob: null,
     installationPaused: false,
@@ -281,6 +282,7 @@ export const useStatusStore = defineStore('status', {
       if (!payload || payload.type !== 'status') return
 
       if (!Array.isArray(payload.processes) && !Array.isArray(payload.running)) return
+      if (typeof payload.appearance_theme === 'string') this.appearanceTheme = payload.appearance_theme
       this.lastSnapshot = this.now = Date.now()
       if (Array.isArray(payload.processes)) {
         payload.processes.forEach((process) => {

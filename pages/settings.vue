@@ -52,7 +52,8 @@ const projectUpdateNoticesStore = useProjectUpdateNoticesStore()
 const { availableNotices: projectAvailableNotices } = storeToRefs(projectUpdateNoticesStore)
 const {
   selectedTheme: selectedAppearanceTheme,
-  setAppearanceTheme,
+  browserOnly, sharedTheme, savingTheme, themeError,
+  receiveSharedTheme, setBrowserOnly, saveSharedTheme,
   initAppearance,
 } = useAppearance()
 const uiEmbedEnabled = ref(false)
@@ -176,8 +177,10 @@ const systemAppearanceTheme = computed(() => (
   appearanceThemes.find((theme) => theme.id === SYSTEM_APPEARANCE_THEME) || appearanceThemes[0]
 ))
 
-const selectAppearanceTheme = (themeId) => {
-  setAppearanceTheme(themeId)
+const publishTheme = theme => saveSharedTheme(theme, updates => configService.updateGlobalConfig(updates))
+const selectAppearanceTheme = theme => {
+  if (browserOnly.value || !sharedTheme.value) setBrowserOnly(true, theme)
+  else publishTheme(theme)
 }
 
 const loadGeekMode = async () => {
@@ -234,6 +237,7 @@ const loadTokens = async () => {
     const config = await configService.getConfig()
     const projectKey = projectName.value.toLowerCase()
     const projectConfig = config?.[projectKey] || {}
+    if (!sharedTheme?.value) receiveSharedTheme?.(projectConfig.ui?.appearance_theme)
     // Keep only saved policy evidence here; service secrets are not part of the utility catalog.
     const protectionServices = projectConfig.media_protection?.services
     utilityGlobalConfig.value = { media_protection: { services: Array.isArray(protectionServices)
@@ -560,6 +564,24 @@ onMounted(() => {
     </SettingsSection>
 
     <SettingsSection section-id="appearance" title="Appearance">
+      <div class="mb-5 px-2 flex flex-wrap gap-3 items-center">
+        <label class="flex flex-wrap items-center gap-3 font-medium">Apply theme to
+          <select class="rounded-lg border border-slate-500/40 bg-gray-800 px-3 py-2" :disabled="savingTheme || !sharedTheme"
+            :value="browserOnly || !sharedTheme ? 'browser' : 'shared'"
+            @change="setBrowserOnly($event.target.value === 'browser'); $event.target.value = browserOnly ? 'browser' : 'shared'">
+            <option value="shared">All browsers</option>
+            <option value="browser">This browser only</option>
+          </select>
+        </label>
+        <button v-if="browserOnly && sharedTheme" type="button" class="rounded-lg px-3 py-2 bg-blue-600 text-white" :disabled="savingTheme"
+          @click="publishTheme(selectedAppearanceTheme)">Use this theme for all browsers</button>
+        <p class="w-full text-sm text-slate-400" role="status">
+          {{ savingTheme ? 'Saving shared theme…' : !sharedTheme ? 'Shared appearance is unavailable. Changes apply only to this browser.' :
+            browserOnly ? 'This browser ignores shared changes. Select All browsers to follow the shared theme again.' :
+            'Changes apply to everyone using this DUMB installation, except browsers with their own theme.' }}
+        </p>
+        <p v-if="themeError" role="alert" class="text-amber-400">{{ themeError }}</p>
+      </div>
       <div class="px-2 flex flex-col gap-6">
         <button
           type="button"
