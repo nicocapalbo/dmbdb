@@ -36,11 +36,11 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
   test(name + ': actual Settings loads policies lazily and retries fresh capability failures without writes', { timeout: 60000 }, async () => {
     const { browser, page, errors } = await open(type, { hash: false })
     try {
-      await page.getByTestId('settings-section-about').waitFor()
+      await page.getByTestId('settings-section-dashboard').waitFor()
       assert.equal(getRequests().length, 0)
       assert.equal(await panel(page).count(), 0)
       fixture.state.capStatus = 503
-      await page.getByTestId('settings-section-service-policies').getByRole('button').first().click()
+      await page.getByRole('button', { name: 'Services & setup', exact: true }).click()
       await panel(page).getByRole('alert').filter({ hasText: 'support could not be confirmed' }).waitFor()
       assert.equal(getRequests().length, 0)
       assert.equal(await panel(page).getByTestId('service-policies-unsupported').count(), 0)
@@ -238,7 +238,7 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
     const { browser, page, errors } = await open(type, { hash: false })
     const finishOld = release()
     try {
-      await page.getByTestId('settings-section-service-policies').getByRole('button').first().click()
+      await page.getByRole('button', { name: 'Services & setup', exact: true }).click()
       await page.waitForFunction(() => document.querySelector('[data-testid="service-policies"]')?.textContent.includes('Loading service policies'))
       const deadline = Date.now() + 5000
       while (!getRequests().length) {

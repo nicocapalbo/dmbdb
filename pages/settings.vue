@@ -1,4 +1,5 @@
 <script setup>
+import SettingsWorkspace from '~/components/SettingsWorkspace.vue'
 import { useDashboardPreferences } from '~/composables/useDashboardPreferences.js'
 const { expandedCards, showHealth, showMap, defaultView } = useDashboardPreferences()
 import { useProcessesStore } from "~/stores/processes.js";
@@ -534,6 +535,24 @@ onMounted(() => {
       @close="selectedProtectionService = null"
     />
 
+    <SettingsWorkspace :auth-supported="authStore.authSupported">
+    <SettingsSection section-id="dashboard" title="Dashboard" description="Customize the dashboard and service map for this browser.">
+      <div class="grid gap-4 md:grid-cols-2">
+        <label class="flex items-center gap-3"><input v-model="showHealth" type="checkbox" class="h-4 w-4" /> Show stack health</label>
+        <label class="flex items-center gap-3"><input v-model="showMap" type="checkbox" class="h-4 w-4" /> Show service map</label>
+        <label class="flex flex-col gap-2">Service cards
+          <select v-model="expandedCards" class="bg-gray-800 rounded-lg border border-slate-500/40 p-3">
+            <option :value="false">Compact</option><option :value="true">Expanded</option>
+          </select>
+        </label>
+        <label class="flex flex-col gap-2">Default service map view
+          <select v-model="defaultView" :disabled="!showMap" class="bg-gray-800 rounded-lg border border-slate-500/40 p-3 disabled:opacity-50">
+            <option value="graph">Graph</option><option value="list">List</option>
+          </select>
+        </label>
+      </div>
+    </SettingsSection>
+
     <SettingsSection section-id="appearance" title="Appearance">
       <div class="px-2 flex flex-col gap-6">
         <button
@@ -619,201 +638,6 @@ onMounted(() => {
       </div>
     </SettingsSection>
 
-    <SettingsSection section-id="dashboard" title="Dashboard" description="Customize the dashboard and service map for this browser.">
-      <div class="grid gap-4 md:grid-cols-2">
-        <label class="flex items-center gap-3"><input v-model="showHealth" type="checkbox" class="h-4 w-4" /> Show stack health</label>
-        <label class="flex items-center gap-3"><input v-model="showMap" type="checkbox" class="h-4 w-4" /> Show service map</label>
-        <label class="flex flex-col gap-2">Service cards
-          <select v-model="expandedCards" class="bg-gray-800 rounded-lg border border-slate-500/40 p-3">
-            <option :value="false">Compact</option><option :value="true">Expanded</option>
-          </select>
-        </label>
-        <label class="flex flex-col gap-2">Default service map view
-          <select v-model="defaultView" :disabled="!showMap" class="bg-gray-800 rounded-lg border border-slate-500/40 p-3 disabled:opacity-50">
-            <option value="graph">Graph</option><option value="list">List</option>
-          </select>
-        </label>
-      </div>
-    </SettingsSection>
-
-    <SettingsSection section-id="about" title="About">
-      <div class="px-2 flex flex-col gap-4">
-        <div v-for="(service, index) in services" :key="index" class="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
-          <p class="font-semibold sm:min-w-48">{{ service.process_name }}</p>
-          <AboutServiceVersion :service="service" />
-          <button
-            v-if="projectUpdateNotice(service)"
-            type="button"
-            class="rounded-md border border-amber-400/30 bg-amber-500/10 px-2 py-1 text-xs font-medium text-amber-100 transition hover:border-amber-300/60 hover:bg-amber-500/20"
-            :title="projectUpdateTitle(service)"
-            @click="openProjectUpdates"
-          >
-            {{ projectUpdateBadge(service) }}
-          </button>
-          <a
-            v-if="sponsorUrl(service)"
-            :href="sponsorUrl(service)"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="flex items-center gap-1.5 px-3 py-2 rounded-md bg-pink-500/10 text-xs font-medium px-2 py-1 text-pink-300 border border-pink-500/30 hover:bg-pink-500/20 hover:text-pink-200 transition"
-            aria-label="Sponsor this project"
-            title="Sponsor this project"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
-                class="h-3.5 w-3.5 fill-current" aria-hidden="true">
-              <path d="M12 21s-6.716-4.324-9.193-7.04C1.02 11.972 1 9.558 2.64 7.918a5.01 5.01 0 0 1 7.09 0L12 10.187l2.27-2.27a5.01 5.01 0 0 1 7.09 0c1.64 1.64 1.62 4.054-.167 6.042C18.716 16.676 12 21 12 21z"/>
-            </svg>
-            <span>Sponsor</span>
-          </a>
-        </div>
-      </div>
-    </SettingsSection>
-
-    <SettingsSection
-      section-id="onboarding"
-      title="Onboarding"
-      description="Run guided setup again to review or change the services in this deployment."
-      lazy
-    >
-      <div class="px-2 space-y-4">
-        <button
-          class="px-4 py-2 bg-blue-600 hover:bg-blue-500 rounded text-white font-medium"
-          @click="goToOnboarding"
-        >
-          Launch Onboarding
-        </button>
-        <div v-if="settingsCapabilities?.setup_arrangements === true" class="border-t border-slate-700 pt-4">
-          <h3 class="mb-2 font-semibold">Saved setup checklist</h3>
-          <SetupChecklistPreferences />
-        </div>
-      </div>
-    </SettingsSection>
-
-    <SettingsSection section-id="embedded-uis" title="Embedded UIs">
-      <div class="px-2 flex flex-col gap-3">
-        <label class="flex items-center gap-3 text-sm text-slate-200">
-          <input
-            type="checkbox"
-            class="accent-emerald-400 h-4 w-4"
-            :checked="uiEmbedEnabled"
-            :disabled="uiEmbedLoading || !uiEmbedSupported"
-            @change="toggleServiceUi"
-          />
-          <span>Enable embedded service iFrames</span>
-        </label>
-        <p v-if="uiEmbedLoading" class="text-xs text-slate-400">Updating embedded UI settings...</p>
-        <p v-else-if="uiEmbedError" class="text-xs text-amber-300">{{ uiEmbedError }}</p>
-        <p v-else-if="uiEmbedSupported" class="text-xs text-slate-400">
-          Detected UI services: {{ uiEmbedServices.length }}
-        </p>
-      </div>
-    </SettingsSection>
-
-    <NotificationSettings />
-
-    <SettingsSection section-id="tokens" title="Tokens">
-      <div class="px-2 flex flex-col gap-4">
-        <label class="text-sm text-slate-200 flex flex-col gap-2">
-          <span class="flex items-center gap-2">
-            <span>Plex Token</span>
-            <span
-              class="material-symbols-rounded !text-[16px] text-slate-400"
-              title="This token is used when installing Plex Media Server, and by Riven backend for interacting with your Plex account."
-            >info</span>
-          </span>
-          <a
-            href="https://dumbarr.com/features/configuration/?h=token#plex-integration"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="text-xs text-blue-400 underline w-fit"
-          >
-            Docs: Plex integration
-          </a>
-          <div class="flex items-center gap-2">
-            <input
-              v-model="tokenDraft.plex_token"
-              :type="showPlexToken ? 'text' : 'password'"
-              class="flex-1 text-sm bg-slate-900 text-slate-200 rounded px-3 py-2 border border-slate-600 focus:border-blue-500 outline-none"
-              placeholder="Enter Plex token"
-            />
-            <button
-              type="button"
-              class="px-3 py-2 bg-slate-800 hover:bg-slate-700 rounded text-slate-200"
-              :aria-label="showPlexToken ? 'Hide Plex token' : 'Show Plex token'"
-              @click="showPlexToken = !showPlexToken"
-            >
-              <span class="material-symbols-rounded !text-[18px]">
-                {{ showPlexToken ? 'visibility_off' : 'visibility' }}
-              </span>
-            </button>
-          </div>
-        </label>
-        <label class="text-sm text-slate-200 flex flex-col gap-2">
-          <span class="flex items-center gap-2">
-            <span>GitHub Token</span>
-            <span
-              class="material-symbols-rounded !text-[16px] text-slate-400"
-              title="Used to increase GitHub API rate limits and unlock access to private/sponsored repositories such as zurg when associated with your GitHub account."
-            >info</span>
-          </span>
-          <a
-            href="https://dumbarr.com/features/configuration/?h=token#github-integration"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="text-xs text-blue-400 underline w-fit"
-          >
-            Docs: GitHub integration
-          </a>
-          <div class="flex items-center gap-2">
-            <input
-              v-model="tokenDraft.github_token"
-              :type="showGithubToken ? 'text' : 'password'"
-              class="flex-1 text-sm bg-slate-900 text-slate-200 rounded px-3 py-2 border border-slate-600 focus:border-blue-500 outline-none"
-              placeholder="Enter GitHub token"
-            />
-            <button
-              type="button"
-              class="px-3 py-2 bg-slate-800 hover:bg-slate-700 rounded text-slate-200"
-              :aria-label="showGithubToken ? 'Hide GitHub token' : 'Show GitHub token'"
-              @click="showGithubToken = !showGithubToken"
-            >
-              <span class="material-symbols-rounded !text-[18px]">
-                {{ showGithubToken ? 'visibility_off' : 'visibility' }}
-              </span>
-            </button>
-          </div>
-        </label>
-        <label class="text-sm text-slate-200 flex flex-col gap-2">
-          <span class="flex items-center gap-2">
-            <span>GitHub Username</span>
-            <span
-              class="material-symbols-rounded !text-[16px] text-slate-400"
-              title="Reserved for future use. Will support additional GitHub-sourced services and contributor personalization."
-            >info</span>
-          </span>
-          <input
-            v-model="tokenDraft.github_username"
-            type="text"
-            class="text-sm bg-slate-900 text-slate-200 rounded px-3 py-2 border border-slate-600 focus:border-blue-500 outline-none"
-            placeholder="Enter GitHub username"
-          />
-        </label>
-        <div class="flex flex-wrap items-center gap-3">
-          <button
-            class="px-4 py-2 bg-blue-600 hover:bg-blue-500 rounded text-white font-medium disabled:opacity-60"
-            :disabled="tokenSaving || tokenLoading"
-            @click="saveTokens"
-          >
-            Save
-          </button>
-          <span v-if="tokenLoading" class="text-xs text-slate-400">Loading...</span>
-          <span v-else-if="tokenSaving" class="text-xs text-slate-400">Saving...</span>
-          <span v-else-if="tokenSaved" class="text-xs text-emerald-300">Saved</span>
-          <span v-else-if="tokenError" class="text-xs text-amber-300">{{ tokenError }}</span>
-        </div>
-      </div>
-    </SettingsSection>
-
     <SettingsSection section-id="log-timestamp" title="Log Timestamp Format">
       <div class="px-2 flex flex-col gap-4">
         <div class="flex flex-col gap-3 md:flex-row md:items-center md:gap-6">
@@ -869,8 +693,50 @@ onMounted(() => {
       </div>
     </SettingsSection>
 
+    <NotificationSettings />
+
     <SettingsSection section-id="service-policies" title="Service Policies" description="Manage update, restart and logging policies without starting or stopping services." lazy v-slot="{ open }">
       <ServicePoliciesPanel :active="open" :processes="processesStore.getProcessesList" />
+    </SettingsSection>
+
+    <SettingsSection
+      section-id="onboarding"
+      title="Onboarding"
+      description="Run guided setup again to review or change the services in this deployment."
+      lazy
+    >
+      <div class="px-2 space-y-4">
+        <button
+          class="px-4 py-2 bg-blue-600 hover:bg-blue-500 rounded text-white font-medium"
+          @click="goToOnboarding"
+        >
+          Launch Onboarding
+        </button>
+        <div v-if="settingsCapabilities?.setup_arrangements === true" class="border-t border-slate-700 pt-4">
+          <h3 class="mb-2 font-semibold">Saved setup checklist</h3>
+          <SetupChecklistPreferences />
+        </div>
+      </div>
+    </SettingsSection>
+
+    <SettingsSection section-id="embedded-uis" title="Embedded UIs">
+      <div class="px-2 flex flex-col gap-3">
+        <label class="flex items-center gap-3 text-sm text-slate-200">
+          <input
+            type="checkbox"
+            class="accent-emerald-400 h-4 w-4"
+            :checked="uiEmbedEnabled"
+            :disabled="uiEmbedLoading || !uiEmbedSupported"
+            @change="toggleServiceUi"
+          />
+          <span>Enable embedded service iFrames</span>
+        </label>
+        <p v-if="uiEmbedLoading" class="text-xs text-slate-400">Updating embedded UI settings...</p>
+        <p v-else-if="uiEmbedError" class="text-xs text-amber-300">{{ uiEmbedError }}</p>
+        <p v-else-if="uiEmbedSupported" class="text-xs text-slate-400">
+          Detected UI services: {{ uiEmbedServices.length }}
+        </p>
+      </div>
     </SettingsSection>
 
     <SettingsSection section-id="advanced" title="Advanced" description="Service utilities and optional diagnostic information.">
@@ -900,7 +766,6 @@ onMounted(() => {
       </div>
     </SettingsSection>
 
-    <!-- Authentication Section -->
     <SettingsSection v-if="authStore.authSupported" section-id="authentication" title="Authentication">
       <div class="px-2 flex flex-col gap-6">
         <!-- Authentication Toggle -->
@@ -1090,6 +955,181 @@ onMounted(() => {
       </div>
     </SettingsSection>
 
+    <SettingsSection section-id="tokens" title="Tokens">
+      <div class="px-2 flex flex-col gap-4">
+        <label class="text-sm text-slate-200 flex flex-col gap-2">
+          <span class="flex items-center gap-2">
+            <span>Plex Token</span>
+            <span
+              class="material-symbols-rounded !text-[16px] text-slate-400"
+              title="This token is used when installing Plex Media Server, and by Riven backend for interacting with your Plex account."
+            >info</span>
+          </span>
+          <a
+            href="https://dumbarr.com/features/configuration/?h=token#plex-integration"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-xs text-blue-400 underline w-fit"
+          >
+            Docs: Plex integration
+          </a>
+          <div class="flex items-center gap-2">
+            <input
+              v-model="tokenDraft.plex_token"
+              :type="showPlexToken ? 'text' : 'password'"
+              class="flex-1 text-sm bg-slate-900 text-slate-200 rounded px-3 py-2 border border-slate-600 focus:border-blue-500 outline-none"
+              placeholder="Enter Plex token"
+            />
+            <button
+              type="button"
+              class="px-3 py-2 bg-slate-800 hover:bg-slate-700 rounded text-slate-200"
+              :aria-label="showPlexToken ? 'Hide Plex token' : 'Show Plex token'"
+              @click="showPlexToken = !showPlexToken"
+            >
+              <span class="material-symbols-rounded !text-[18px]">
+                {{ showPlexToken ? 'visibility_off' : 'visibility' }}
+              </span>
+            </button>
+          </div>
+        </label>
+        <label class="text-sm text-slate-200 flex flex-col gap-2">
+          <span class="flex items-center gap-2">
+            <span>GitHub Token</span>
+            <span
+              class="material-symbols-rounded !text-[16px] text-slate-400"
+              title="Used to increase GitHub API rate limits and unlock access to private/sponsored repositories such as zurg when associated with your GitHub account."
+            >info</span>
+          </span>
+          <a
+            href="https://dumbarr.com/features/configuration/?h=token#github-integration"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-xs text-blue-400 underline w-fit"
+          >
+            Docs: GitHub integration
+          </a>
+          <div class="flex items-center gap-2">
+            <input
+              v-model="tokenDraft.github_token"
+              :type="showGithubToken ? 'text' : 'password'"
+              class="flex-1 text-sm bg-slate-900 text-slate-200 rounded px-3 py-2 border border-slate-600 focus:border-blue-500 outline-none"
+              placeholder="Enter GitHub token"
+            />
+            <button
+              type="button"
+              class="px-3 py-2 bg-slate-800 hover:bg-slate-700 rounded text-slate-200"
+              :aria-label="showGithubToken ? 'Hide GitHub token' : 'Show GitHub token'"
+              @click="showGithubToken = !showGithubToken"
+            >
+              <span class="material-symbols-rounded !text-[18px]">
+                {{ showGithubToken ? 'visibility_off' : 'visibility' }}
+              </span>
+            </button>
+          </div>
+        </label>
+        <label class="text-sm text-slate-200 flex flex-col gap-2">
+          <span class="flex items-center gap-2">
+            <span>GitHub Username</span>
+            <span
+              class="material-symbols-rounded !text-[16px] text-slate-400"
+              title="Reserved for future use. Will support additional GitHub-sourced services and contributor personalization."
+            >info</span>
+          </span>
+          <input
+            v-model="tokenDraft.github_username"
+            type="text"
+            class="text-sm bg-slate-900 text-slate-200 rounded px-3 py-2 border border-slate-600 focus:border-blue-500 outline-none"
+            placeholder="Enter GitHub username"
+          />
+        </label>
+        <div class="flex flex-wrap items-center gap-3">
+          <button
+            class="px-4 py-2 bg-blue-600 hover:bg-blue-500 rounded text-white font-medium disabled:opacity-60"
+            :disabled="tokenSaving || tokenLoading"
+            @click="saveTokens"
+          >
+            Save
+          </button>
+          <span v-if="tokenLoading" class="text-xs text-slate-400">Loading...</span>
+          <span v-else-if="tokenSaving" class="text-xs text-slate-400">Saving...</span>
+          <span v-else-if="tokenSaved" class="text-xs text-emerald-300">Saved</span>
+          <span v-else-if="tokenError" class="text-xs text-amber-300">{{ tokenError }}</span>
+        </div>
+      </div>
+    </SettingsSection>
+
+    <SettingsSection v-slot="{ open }" section-id="backups" title="Backups and restore" description="Manage backup destinations, review installation coverage, schedule backups and restore retained archives." lazy>
+      <InstallationBackupPanel :enabled="open" />
+    </SettingsSection>
+
+    <SettingsSection section-id="about" title="About">
+      <div class="px-2 flex flex-col gap-4">
+        <div v-for="(service, index) in services" :key="index" class="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
+          <p class="font-semibold sm:min-w-48">{{ service.process_name }}</p>
+          <AboutServiceVersion :service="service" />
+          <button
+            v-if="projectUpdateNotice(service)"
+            type="button"
+            class="rounded-md border border-amber-400/30 bg-amber-500/10 px-2 py-1 text-xs font-medium text-amber-100 transition hover:border-amber-300/60 hover:bg-amber-500/20"
+            :title="projectUpdateTitle(service)"
+            @click="openProjectUpdates"
+          >
+            {{ projectUpdateBadge(service) }}
+          </button>
+          <a
+            v-if="sponsorUrl(service)"
+            :href="sponsorUrl(service)"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="flex items-center gap-1.5 px-3 py-2 rounded-md bg-pink-500/10 text-xs font-medium px-2 py-1 text-pink-300 border border-pink-500/30 hover:bg-pink-500/20 hover:text-pink-200 transition"
+            aria-label="Sponsor this project"
+            title="Sponsor this project"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
+                class="h-3.5 w-3.5 fill-current" aria-hidden="true">
+              <path d="M12 21s-6.716-4.324-9.193-7.04C1.02 11.972 1 9.558 2.64 7.918a5.01 5.01 0 0 1 7.09 0L12 10.187l2.27-2.27a5.01 5.01 0 0 1 7.09 0c1.64 1.64 1.62 4.054-.167 6.042C18.716 16.676 12 21 12 21z"/>
+            </svg>
+            <span>Sponsor</span>
+          </a>
+        </div>
+      </div>
+    </SettingsSection>
+
+    <SettingsSection section-id="support" title="Support">
+      <div class="px-2 flex flex-col gap-4 divide-y divide-slate-700">
+        <div class="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-4">
+          <p class="font-semibold sm:min-w-48">Discord</p>
+          <a :href="Discord" class="underline break-all">{{ Discord }}</a>
+        </div>
+
+        <div class="flex flex-col items-start gap-1 pt-4 sm:flex-row sm:items-center sm:gap-4">
+          <p class="font-semibold sm:min-w-48">Github</p>
+          <a :href="githubRepo" class="underline break-all">{{ githubRepo }}</a>
+        </div>
+
+        <div class="flex flex-col items-start gap-1 pt-4 sm:flex-row sm:items-center sm:gap-4">
+          <p class="font-semibold sm:min-w-48">Docs</p>
+          <a :href="DocsUrl" class="underline break-all">{{ DocsUrl }}</a>
+        </div>
+
+        <div class="flex flex-col items-start gap-1 pt-4 sm:flex-row sm:items-center sm:gap-4">
+          <p class="font-semibold sm:min-w-48">{{ projectName === 'DUMB' ? 'Container image' : 'DockerHub' }}</p>
+          <a :href="containerImageUrl" class="underline break-all">{{ containerImageUrl }}</a>
+        </div>
+      </div>
+    </SettingsSection>
+
+    <SettingsSection section-id="contributors" title="Contributors">
+      <div class="px-2 flex flex-wrap gap-2 items-center">
+        <button v-for="contributor in contributorsList" :key="contributor.id"
+          class="rounded-full h-16 w-16 bg-slate-800 border border-slate-500"
+          @click="goToContributor(contributor.html_url)">
+          <img :src="contributor.avatar_url" :alt="contributor.login" class="object-cover object-center rounded-full">
+        </button>
+      </div>
+    </SettingsSection>
+    </SettingsWorkspace>
+
     <!-- Add User Modal -->
     <div
       v-if="showAddUserModal"
@@ -1195,44 +1235,6 @@ onMounted(() => {
         </form>
       </div>
     </div>
-
-    <SettingsSection v-slot="{ open }" section-id="backups" title="Backups and restore" description="Manage backup destinations, review installation coverage, schedule backups and restore retained archives." lazy>
-      <InstallationBackupPanel :enabled="open" />
-    </SettingsSection>
-
-    <SettingsSection section-id="support" title="Support">
-      <div class="px-2 flex flex-col gap-4 divide-y divide-slate-700">
-        <div class="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-4">
-          <p class="font-semibold sm:min-w-48">Discord</p>
-          <a :href="Discord" class="underline break-all">{{ Discord }}</a>
-        </div>
-
-        <div class="flex flex-col items-start gap-1 pt-4 sm:flex-row sm:items-center sm:gap-4">
-          <p class="font-semibold sm:min-w-48">Github</p>
-          <a :href="githubRepo" class="underline break-all">{{ githubRepo }}</a>
-        </div>
-
-        <div class="flex flex-col items-start gap-1 pt-4 sm:flex-row sm:items-center sm:gap-4">
-          <p class="font-semibold sm:min-w-48">Docs</p>
-          <a :href="DocsUrl" class="underline break-all">{{ DocsUrl }}</a>
-        </div>
-
-        <div class="flex flex-col items-start gap-1 pt-4 sm:flex-row sm:items-center sm:gap-4">
-          <p class="font-semibold sm:min-w-48">{{ projectName === 'DUMB' ? 'Container image' : 'DockerHub' }}</p>
-          <a :href="containerImageUrl" class="underline break-all">{{ containerImageUrl }}</a>
-        </div>
-      </div>
-    </SettingsSection>
-
-    <SettingsSection section-id="contributors" title="Contributors">
-      <div class="px-2 flex flex-wrap gap-2 items-center">
-        <button v-for="contributor in contributorsList" :key="contributor.id"
-          class="rounded-full h-16 w-16 bg-slate-800 border border-slate-500"
-          @click="goToContributor(contributor.html_url)">
-          <img :src="contributor.avatar_url" :alt="contributor.login" class="object-cover object-center rounded-full">
-        </button>
-      </div>
-    </SettingsSection>
 
     <!-- Disable Auth Warning Modal -->
     <div

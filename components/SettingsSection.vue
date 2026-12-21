@@ -3,13 +3,17 @@ import { computed, inject, onMounted, onUnmounted, ref, watch } from 'vue'
 import { routeLocationKey } from 'vue-router'
 import { readSettingsSectionChoice, settingsSectionHashMatches, settingsSectionStorageKey, writeSettingsSectionChoice } from '~/helper/settingsSections.js'
 
+const emit = defineEmits(['opened'])
 const props = defineProps({ sectionId: { type: String, required: true }, title: { type: String, required: true }, description: { type: String, default: '' }, lazy: Boolean })
 const route = inject(routeLocationKey, null)
 const userOpen = ref(false)
 const navigationOpen = ref(false)
-const isOpen = computed(() => userOpen.value || navigationOpen.value)
+const workspace = inject('settingsWorkspace', null)
+const visible = computed(() => !workspace || workspace.active.value.sections.some(([id]) => id === props.sectionId))
+const isOpen = computed(() => visible.value && (userOpen.value || navigationOpen.value))
+const savedChoice = () => readSettingsSectionChoice(storage(), props.sectionId, !!workspace && props.sectionId === 'dashboard')
 const hasOpened = ref(false)
-watch(isOpen, value => { if (value) hasOpened.value = true }, { immediate: true })
+watch(isOpen, value => { if (value) { hasOpened.value = true; emit('opened') } }, { immediate: true })
 const contentId = computed(() => `settings-section-${props.sectionId}`)
 const storage = () => { try { return typeof window === 'undefined' ? null : window.localStorage } catch { return null } }
 const applyHash = hash => { navigationOpen.value = settingsSectionHashMatches(hash, props.sectionId) }
@@ -20,10 +24,11 @@ const toggle = () => {
   writeSettingsSectionChoice(storage(), props.sectionId, open)
 }
 const hashChanged = () => applyHash(route?.hash || window.location.hash)
-const storageChanged = event => { if (event.key === settingsSectionStorageKey(props.sectionId) || event.key === null) userOpen.value = readSettingsSectionChoice(storage(), props.sectionId) }
+const storageChanged = event => { if (event.key === settingsSectionStorageKey(props.sectionId) || event.key === null) userOpen.value = savedChoice() }
+if (workspace) watch(workspace.navigation, hashChanged)
 watch(() => route?.hash, value => applyHash(value || ''))
 onMounted(() => {
-  userOpen.value = readSettingsSectionChoice(storage(), props.sectionId)
+  userOpen.value = savedChoice()
   hashChanged()
   window.addEventListener('hashchange', hashChanged)
   window.addEventListener('storage', storageChanged)
@@ -32,7 +37,7 @@ onUnmounted(() => { window.removeEventListener('hashchange', hashChanged); windo
 </script>
 
 <template>
-  <section :id="sectionId" :data-testid="`settings-section-${sectionId}`">
+  <section v-show="visible" :id="sectionId" :data-testid="`settings-section-${sectionId}`">
     <div class="settings-section-heading" :class="isOpen ? 'mb-6' : ''">
       <button type="button" class="settings-section-toggle" :aria-expanded="isOpen" :aria-controls="contentId" @click="toggle">
         <span class="min-w-0"><span class="block text-2xl font-medium sm:text-3xl">{{ title }}</span><span v-if="description" class="settings-section-description mt-1 block text-sm">{{ description }}</span></span>

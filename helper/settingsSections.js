@@ -2,11 +2,11 @@
 // do not establish a preference for the collapsed-by-default Settings layout.
 export const settingsSectionStorageKey = id => `dmbdb.settings.section.${id}.user-choice`
 
-export const readSettingsSectionChoice = (storage, id) => {
+export const readSettingsSectionChoice = (storage, id, fallback = false) => {
   try {
     const value = JSON.parse(storage?.getItem(settingsSectionStorageKey(id)) || 'null')
-    return value?.schema_version === 1 && value.user_applied === true && typeof value.open === 'boolean' ? value.open : false
-  } catch { return false }
+    return value?.schema_version === 1 && value.user_applied === true && typeof value.open === 'boolean' ? value.open : fallback
+  } catch { return fallback }
 }
 
 export const writeSettingsSectionChoice = (storage, id, open) => {
