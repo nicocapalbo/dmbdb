@@ -133,9 +133,9 @@ export const processRepository = () => ({
     const { data } = await axios.get('/api/process/core-services')
     return data
   },
-  async getDependencyGraph(processName, scope = 'runtime') {
+  async getDependencyGraph(processName, scope = 'runtime', { signal } = {}) {
     const { data } = await axios.get('/api/process/dependency-graph', {
-      params: { process_name: processName, scope }, timeout: 15000
+      params: { process_name: processName, scope }, timeout: 15000, signal
     })
     return data
   },
@@ -159,8 +159,8 @@ export const processRepository = () => ({
     const { data } = await axios.get('/api/process/capabilities', { timeout })
     return data
   },
-  async getStartupStatus() {
-    const { data } = await axios.get('/api/process/startup-status', { timeout: 15000 })
+  async getStartupStatus({ signal } = {}) {
+    const { data } = await axios.get('/api/process/startup-status', { timeout: 15000, signal })
     return data
   },
   async getRuntimeLogLevel() {

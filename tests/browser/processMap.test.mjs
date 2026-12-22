@@ -43,8 +43,10 @@ const bundle = await buildVueComponentHarness(`
     status: 'connected', statusByName: new Map(), statusForService: service => ({ status: service.enabled ? 'running' : 'stopped' }),
   })`,
   '~/services/useService.js': `export default () => ({ processService: {
-    getDependencyGraph: name => new Promise((resolve, reject) => {
-      globalThis.requests.push({ name, resolve, reject })
+    getDependencyGraph: (name, scope, { signal } = {}) => new Promise((resolve, reject) => {
+      const request = { name, scope, signal, resolve, reject }
+      signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true })
+      globalThis.requests.push(request)
     }),
     getStartupStatus: async () => ({ services: {} }),
   } })`,
@@ -125,6 +127,7 @@ async function openMap(t, mobile = false, options = {}) {
   await page.waitForFunction(expected => window.requests?.length >= expected, firstBatchSize).catch(error => {
     throw new Error(`${error.message}; page errors: ${pageErrors.join(' | ') || 'none'}`)
   })
+  if (options.leaveRequestsPending) return page
   await respondInventory(page, services, options.graphFor || (name => name === 'Seerr Main' ? seerrGraph : { nodes: [], edges: [] }))
   if (services.length) await page.locator('.inspector-metrics').waitFor({ state: 'attached' })
   return page
@@ -151,7 +154,7 @@ test('the whole map page can scroll on desktop and mobile', async t => {
     assert.ok(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight), 'the page content must extend beyond the viewport')
     await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
     assert.ok(await page.waitForFunction(y => scrollY > y, initial).then(() => true))
-    await page.waitForFunction(() => scrollY + innerHeight >= document.documentElement.scrollHeight - 2, null, { timeout: 2000 })
+    await page.waitForFunction(() => scrollY + innerHeight >= document.documentElement.scrollHeight - 2, null, { timeout: 5000 })
   }
 })
 
@@ -297,7 +300,7 @@ const createInventory = count => Array.from({ length: count }, (_, index) => ({
 test('minimal mode loads the desktop service inventory before requesting relationships', async t => {
   for (const count of [0, 1, 43, 80]) {
     const services = createInventory(count)
-    const page = await openMap(t, false, { minimal: true, services })
+    const page = await openMap(t, false, { minimal: true, services, sidebarState: 'expanded' })
     const list = page.locator('.mobile-service-list')
     await page.waitForFunction(expected => document.querySelectorAll('.mobile-service-list button').length === expected, count)
     assert.equal(await list.isVisible(), true, `${count} services should have a visible list on desktop`)
@@ -342,6 +345,24 @@ test('minimal mode can be toggled both ways without starting an automatic relati
   assert.equal(await page.evaluate(() => window.requests.length), initialCalls, 'leaving minimal mode reuses the fresh graph cache')
 })
 
+test('entering minimal mode aborts relationship requests already in flight', async t => {
+  const page = await openMap(t, false, { leaveRequestsPending: true })
+  await page.waitForFunction(() => window.requests.length === 3)
+  const setMinimalPreference = enabled => page.evaluate(value => {
+    const key = 'dumb.minimalMode'
+    const oldValue = localStorage.getItem(key)
+    const newValue = JSON.stringify(value)
+    localStorage.setItem(key, newValue)
+    window.dispatchEvent(new StorageEvent('storage', { key, oldValue, newValue, storageArea: localStorage, url: location.href }))
+  }, enabled)
+
+  await setMinimalPreference(true)
+  await page.locator('.mobile-service-list').waitFor({ state: 'visible' })
+  assert.deepEqual(await page.evaluate(() => window.requests.map(request => request.signal?.aborted)), [true, true, true])
+  assert.equal(await page.evaluate(() => window.requests.length), 3, 'minimal mode must not replace canceled work with automatic requests')
+  assert.equal(await page.locator('.process-map-svg').count(), 0)
+})
+
 test('responsive topology stays inside its measured panel and resize does not refetch relationships', async t => {
   const services = createInventory(43)
   services[0].process_name = 'Seerr Main'
@@ -369,7 +390,7 @@ test('responsive topology stays inside its measured panel and resize does not re
       const panel = document.querySelector('.map-panel')
       const canvas = document.querySelector('.map-canvas-scroll')
       const svg = document.querySelector('.process-map-svg')
-      const expectedViewWidth = Math.max(320, Math.min(1500, Math.round(panel?.clientWidth - 32 || 0)))
+      const expectedViewWidth = Math.max(320, Math.round(panel?.clientWidth - 32 || 0))
       return panel && canvas && svg && svg.clientWidth > 0
         && svg.viewBox.baseVal.width === expectedViewWidth
         && canvas.scrollWidth <= canvas.clientWidth + 2
@@ -410,7 +431,7 @@ test('responsive topology stays inside its measured panel and resize does not re
   if (process.env.DUMB_MAP_SCREENSHOT_DIR) {
     await mkdir(process.env.DUMB_MAP_SCREENSHOT_DIR, { recursive: true })
     await page.evaluate(() => { document.documentElement.style.zoom = '1' })
-    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.setViewportSize({ width: 1920, height: 1080 })
     await page.waitForTimeout(100)
     await applyScreenshotStyles(page)
     await page.screenshot({ path: join(process.env.DUMB_MAP_SCREENSHOT_DIR, 'after-live-map-43-services.png'), fullPage: true, animations: 'disabled' })

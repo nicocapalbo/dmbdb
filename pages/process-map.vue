@@ -34,6 +34,7 @@ const graphCache = new Map()
 const GRAPH_CACHE_TTL_MS = 5 * 60 * 1000
 const GRAPH_CONCURRENCY = 4
 let graphRequestId = 0
+const activeGraphAbortControllers = new Set()
 let mapLayoutObserver = null
 let mapResizeFallback = null
 let mapResizeListenerAttached = false
@@ -87,7 +88,7 @@ const layout = computed(() => {
     family,
     nodes: allMapNodes.value.filter(node => familyForNode(node).id === family.id),
   })).filter(group => group.nodes.length)
-  const width = Math.max(320, Math.min(1500, Math.round(mapPanelWidth.value - 32)))
+  const width = Math.max(320, Math.round(mapPanelWidth.value - 32))
   const familyColumns = width >= 820 ? 2 : 1
   const familyGapX = 28
   const familyGapY = 34
@@ -282,9 +283,14 @@ const graphCacheIsFresh = (snapshot) => {
   const age = Date.now() - Number(snapshot?.fetched_at)
   return Number.isFinite(age) && age >= 0 && age < GRAPH_CACHE_TTL_MS
 }
+const abortGraphRequests = () => {
+  for (const controller of activeGraphAbortControllers) controller.abort()
+  activeGraphAbortControllers.clear()
+}
 
 const loadGraph = async (processName, { force = false, preserveCache = false } = {}) => {
   const requestId = ++graphRequestId
+  abortGraphRequests()
   const cacheKey = processName ? `${scope.value}:all-services` : ''
   const cached = cacheKey ? graphCache.get(cacheKey) : null
   graphError.value = ''
@@ -310,6 +316,8 @@ const loadGraph = async (processName, { force = false, preserveCache = false } =
 
   graphLoading.value = true
   const loadStartedAt = Date.now()
+  const abortController = new AbortController()
+  activeGraphAbortControllers.add(abortController)
   graphProgress.value = { completed: 0, total: services.value.length, failed: 0 }
   try {
     const targets = [...new Set(services.value.map(service => service?.process_name || service?.name).filter(Boolean))]
@@ -323,11 +331,13 @@ const loadGraph = async (processName, { force = false, preserveCache = false } =
         if (index >= targets.length) return
         graphMetrics.value.apiCalls += 1
         try {
-          responses[index] = await processService.getDependencyGraph(targets[index], scope.value)
+          responses[index] = await processService.getDependencyGraph(targets[index], scope.value, { signal: abortController.signal })
           graphMetrics.value.successfulCalls += 1
         } catch {
-          failed += 1
-          graphMetrics.value.failedCalls += 1
+          if (!abortController.signal.aborted) {
+            failed += 1
+            graphMetrics.value.failedCalls += 1
+          }
         } finally {
           completed += 1
           if (requestId === graphRequestId) graphProgress.value = { completed, total: targets.length, failed }
@@ -337,11 +347,11 @@ const loadGraph = async (processName, { force = false, preserveCache = false } =
     graphMetrics.value.apiCalls += 1
     const [, startup] = await Promise.all([
       Promise.all(Array.from({ length: Math.min(GRAPH_CONCURRENCY, targets.length) }, runWorker)),
-      processService.getStartupStatus().then((result) => {
+      processService.getStartupStatus({ signal: abortController.signal }).then((result) => {
         graphMetrics.value.successfulCalls += 1
         return result
       }).catch(() => {
-        graphMetrics.value.failedCalls += 1
+        if (!abortController.signal.aborted) graphMetrics.value.failedCalls += 1
         return null
       }),
     ])
@@ -396,11 +406,12 @@ const loadGraph = async (processName, { force = false, preserveCache = false } =
     if (failed) graphError.value = `Some relationship requests were unavailable (${failed}/${targets.length}). Showing the links DUMB returned.`
     if (graphCache.size > 3) graphCache.delete(graphCache.keys().next().value)
   } catch (error) {
-    if (requestId !== graphRequestId) return
+    if (requestId !== graphRequestId || abortController.signal.aborted) return
     graphError.value = graph.value === cached && cached
       ? 'Links could not be refreshed. The last loaded relationships remain visible.'
       : error?.response?.data?.detail || 'Dependencies could not be loaded. The live service inventory is still available.'
   } finally {
+    activeGraphAbortControllers.delete(abortController)
     if (requestId === graphRequestId) {
       graphMetrics.value.lastLoadMs = Math.max(0, Date.now() - loadStartedAt)
       graphLoading.value = false
@@ -489,6 +500,7 @@ watch(scope, () => {
 watch(minimalMode, (enabled) => {
   if (enabled) {
     graphRequestId += 1
+    abortGraphRequests()
     graphLoading.value = false
     mapView.value = 'list'
   } else {
@@ -549,6 +561,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   graphRequestId += 1
+  abortGraphRequests()
   stopObservingMapPanel()
   window.removeEventListener('focus', refreshSelectedGraphIfStale)
   document.removeEventListener('visibilitychange', refreshSelectedGraphWhenVisible)
@@ -900,15 +913,15 @@ onBeforeUnmount(() => {
     radial-gradient(ellipse at 42% 0%, color-mix(in srgb, var(--map-cyan) 9%, transparent), transparent 42%),
     var(--app-bg);
 }
-.map-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 1.5rem; max-width: 1500px; margin: 0 auto 1.25rem; }
+.map-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 1.5rem; margin: 0 auto 1.25rem; }
 .map-heading h1 { margin: 0; font-size: clamp(1.7rem, 3vw, 2.55rem); line-height: 1.1; letter-spacing: -.045em; }
 .map-intro { max-width: 45rem; margin: .55rem 0 0; color: var(--app-text-muted); font-size: .95rem; }
 .map-live-state { display: flex; align-items: center; gap: .55rem; flex: none; padding: .6rem .8rem; border: 1px solid var(--app-border-soft); border-radius: 999px; background: color-mix(in srgb, var(--app-surface) 82%, transparent); color: var(--app-text-muted); font-size: .78rem; }
-.map-disabled-message { max-width: 1500px; margin: 0 auto; padding: 1rem; border: 1px solid var(--app-border-soft); border-radius: .9rem; color: var(--app-text-muted); background: var(--app-surface); }
+.map-disabled-message { margin: 0 auto; padding: 1rem; border: 1px solid var(--app-border-soft); border-radius: .9rem; color: var(--app-text-muted); background: var(--app-surface); }
 .map-disabled-message a { color: var(--map-cyan); text-decoration: underline; text-underline-offset: .15em; }
 .live-state-dot { width: .48rem; height: .48rem; flex: none; border-radius: 50%; background: #64748b; box-shadow: 0 0 0 3px color-mix(in srgb, #64748b 18%, transparent); }
 .connection-connected .live-state-dot { background: var(--map-cyan); box-shadow: 0 0 0 3px color-mix(in srgb, var(--map-cyan) 18%, transparent); }
-.map-summary { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); max-width: 1500px; margin: 0 auto 1rem; border: 1px solid var(--app-border-soft); border-radius: 1rem; background: color-mix(in srgb, var(--app-surface) 78%, transparent); overflow: hidden; }
+.map-summary { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin: 0 auto 1rem; border: 1px solid var(--app-border-soft); border-radius: 1rem; background: color-mix(in srgb, var(--app-surface) 78%, transparent); overflow: hidden; }
 .summary-cell { display: flex; align-items: baseline; gap: .55rem; min-width: 0; padding: .78rem 1rem; color: var(--app-text-muted); font-size: .76rem; }
 .summary-cell + .summary-cell { border-left: 1px solid var(--app-border-soft); }
 .summary-number { color: var(--app-text); font-size: 1.2rem; font-variant-numeric: tabular-nums; font-weight: 700; }
@@ -917,7 +930,7 @@ onBeforeUnmount(() => {
 .summary-attention .summary-number { color: var(--map-amber); }
 .summary-stopped .summary-number { color: #a7b3c5; }
 .summary-waiting .summary-number { color: var(--app-text-faint); }
-.map-workspace { display: grid; grid-template-columns: minmax(0, 1fr) 19rem; gap: 1rem; max-width: 1500px; margin: 0 auto; align-items: stretch; }
+.map-workspace { display: grid; grid-template-columns: minmax(0, 1fr) 19rem; gap: 1rem; margin: 0 auto; align-items: stretch; }
 .map-panel, .service-inspector { min-width: 0; border: 1px solid var(--app-border-soft); border-radius: 1.15rem; background: var(--app-surface); box-shadow: 0 18px 48px rgb(3 10 20 / 16%); }
 .map-panel { overflow: hidden; }
 .map-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem; min-height: 4.1rem; padding: .7rem .85rem; border-bottom: 1px solid var(--app-border-soft); }
@@ -1239,7 +1252,7 @@ onBeforeUnmount(() => {
 @keyframes core-spin { to { transform: rotate(360deg); } }
 @keyframes core-spin-reverse { to { transform: rotate(-360deg); } }
 @keyframes core-aura { 0%, 100% { opacity: .45; transform: scale(.94); transform-box: fill-box; transform-origin: center; } 50% { opacity: .9; transform: scale(1.05); } }
-.map-activity { max-width: 1500px; margin: 1rem auto 0; padding: 1rem 1.1rem; border: 1px solid var(--app-border-soft); border-radius: 1rem; background: color-mix(in srgb, var(--app-surface) 94%, transparent); box-shadow: 0 16px 38px rgb(0 0 0 / 11%); }
+.map-activity { margin: 1rem auto 0; padding: 1rem 1.1rem; border: 1px solid var(--app-border-soft); border-radius: 1rem; background: color-mix(in srgb, var(--app-surface) 94%, transparent); box-shadow: 0 16px 38px rgb(0 0 0 / 11%); }
 .activity-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-bottom: .75rem; border-bottom: 1px solid var(--app-border-soft); }
 .activity-heading .map-eyebrow { margin-bottom: .25rem; }
 .activity-heading h2 { margin: 0; color: var(--app-text); font-size: .95rem; }
@@ -1257,7 +1270,7 @@ onBeforeUnmount(() => {
 .map-heading { position: relative; isolation: isolate; overflow: hidden; min-height: 7rem; }
 .map-heading-bridge { position: absolute; z-index: -1; top: -.5rem; right: 7rem; width: min(43%, 36rem); height: 7rem; overflow: hidden; opacity: .43; pointer-events: none; }
 .process-map-bridge { top: 0; right: 0; bottom: auto; width: 100%; max-height: 7rem; }
-:global(.map-heading-bridge .bridge-pulse) { animation: process-map-bridge-flow 2.3s linear infinite !important; }
+.map-heading-bridge .bridge-pulse { animation: process-map-bridge-flow 2.3s linear infinite !important; }
 @keyframes process-map-bridge-flow { to { stroke-dashoffset: -560; } }
 .map-heading-copy, .map-live-state { position: relative; z-index: 1; }
 .workflow-clusters { padding: .8rem .9rem .9rem; border-top: 1px solid var(--app-border-soft); background: radial-gradient(ellipse at 0% 50%, color-mix(in srgb, var(--orbital-cyan) 5%, transparent), transparent 55%), color-mix(in srgb, var(--app-bg) 25%, transparent); }
@@ -1298,7 +1311,7 @@ onBeforeUnmount(() => {
 .activity-event time { font-size: .61rem; }
 .activity-empty { padding: .8rem; border-left: 2px solid var(--orbital-cyan); background: color-mix(in srgb, var(--orbital-cyan) 5%, var(--app-bg)); }
 :global([data-appearance-theme='light'] .process-map-page .workflow-zone-shell) { fill: color-mix(in srgb, var(--node-family) 5%, white); fill-opacity: .92; }
-@media (prefers-reduced-motion: reduce) { :global(.map-heading-bridge .bridge-pulse) { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .map-heading-bridge .bridge-pulse { animation: none !important; } }
 @media (max-width: 760px) {
   .activity-heading { align-items: flex-start; flex-direction: column; }
   .activity-timeline { display: grid; grid-template-columns: 1fr; overflow: visible; }
