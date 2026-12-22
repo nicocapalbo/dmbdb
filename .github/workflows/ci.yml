@@ -53,6 +53,11 @@ jobs:
       - name: Production build
         run: pnpm build
 
+      - name: Built service artwork integrity
+        env:
+          DUMB_TEST_REQUIRE_BUILT_ASSETS: "1"
+        run: pnpm exec node --test tests/serviceBrands.test.mjs
+
       - name: Built embedded UI browser regressions
         run: pnpm test:embedded-built
 
