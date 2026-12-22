@@ -690,6 +690,125 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
     }
   })
 
+  test(`${name}: process-map visibility pauses Minimal requests and resumes stale full-mode links once`, builtOnly, async () => {
+    const app = await fixture({ supported: false, serviceCount: 2 })
+    let browser
+    let graphRequests = 0
+    try {
+      const opened = await openBrowser(type, app.origin, { minimalMode: true })
+      browser = opened.browser
+      const { page, errors } = opened
+      await page.addInitScript(() => {
+        let visible = true
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visible ? 'visible' : 'hidden' })
+        Object.defineProperty(document, 'hidden', { configurable: true, get: () => !visible })
+        window.setTestVisibility = value => {
+          visible = value
+          document.dispatchEvent(new Event('visibilitychange'))
+        }
+      })
+      await page.routeWebSocket('**/ws/status**', socket => {
+        socket.send(JSON.stringify({ type: 'status', processes: [
+          { process_name: 'DUMB API', status: 'running' },
+          ...app.state.services.map(service => ({ process_name: service.process_name, status: 'running' })),
+        ] }))
+      })
+      await page.route('**/api/process/dependency-graph*', async route => {
+        // Keep a refresh pending long enough to submit the same action twice in one browser turn.
+        await delay(60)
+        try { await route.continue() } catch { /* An intentionally superseded request may already be aborted. */ }
+      })
+      page.on('request', request => {
+        try {
+          if (new URL(request.url()).pathname === '/api/process/dependency-graph') graphRequests++
+        } catch { /* Ignore non-URL internal requests. */ }
+      })
+
+      await page.setViewportSize({ width: 1440, height: 1000 })
+      await page.goto(app.origin + '/process-map')
+      const list = page.locator('.mobile-service-list')
+      const inspector = page.getByRole('complementary', { name: 'Selected service details' })
+      await page.getByRole('heading', { name: 'Light service list', exact: true }).waitFor()
+      await page.waitForFunction(() => document.querySelectorAll('.mobile-service-list button').length === 3)
+      await list.getByRole('button', { name: /Plex/ }).click()
+      await inspector.getByRole('heading', { name: 'Plex', exact: true }).waitFor()
+      assert.equal(await page.getByRole('switch', { name: /Minimal mode/ }).getAttribute('aria-checked'), 'true')
+      assert.equal(graphRequests, 0)
+
+      await page.evaluate(() => window.setTestVisibility(false))
+      assert.equal(await page.evaluate(() => document.hidden), true)
+      await page.evaluate(() => window.setTestVisibility(true))
+      assert.equal(await page.evaluate(() => document.hidden), false)
+      assert.equal(graphRequests, 0, 'hiding and resuming a Minimal page does not load relationships')
+      await inspector.getByRole('heading', { name: 'Plex', exact: true }).waitFor()
+      assert.equal(await list.locator('button').count(), 3, 'Minimal inventory and selected-service state survive visibility changes')
+
+      const waitForGraphRequests = async expected => {
+        const deadline = Date.now() + 10000
+        while (graphRequests < expected && Date.now() < deadline) await delay(25)
+        assert.equal(graphRequests, expected, `expected exactly ${expected} browser graph requests`)
+      }
+      const waitForRefresh = async expectedApiCalls => {
+        await page.waitForFunction(expected => {
+          const text = document.querySelector('.map-panel-readout')?.innerText || ''
+          return text.includes('3/3 services checked') && text.includes(`${expected} map API calls`)
+            && !document.querySelector('.map-refresh')?.disabled
+        }, expectedApiCalls)
+      }
+
+      await page.getByRole('switch', { name: /Minimal mode/ }).click()
+      await page.locator('.process-map-svg').waitFor({ state: 'attached' })
+      await waitForGraphRequests(3)
+      await waitForRefresh(4)
+      await inspector.getByText('1 visible links', { exact: false }).waitFor()
+
+      // Vue disables Refresh while loading. Two same-turn clicks model an already queued
+      // duplicate UI action and must share one in-flight sweep rather than abort/restart it.
+      await page.evaluate(() => {
+        const button = document.querySelector('.map-refresh')
+        button.disabled = false
+        button.click()
+        button.disabled = false
+        button.click()
+      })
+      await waitForGraphRequests(6)
+      await waitForRefresh(8)
+      await delay(100)
+      assert.equal(graphRequests, 6, 'duplicate refresh clicks share the same in-flight dependency sweep')
+      await inspector.getByRole('heading', { name: 'Plex', exact: true }).waitFor()
+      await inspector.getByText('1 visible links', { exact: false }).waitFor()
+
+      await page.evaluate(() => {
+        const realNow = Date.now.bind(Date)
+        window.__mapTestClock = { origin: realNow(), offset: 6 * 60 * 1000 }
+        Date.now = () => window.__mapTestClock.origin + window.__mapTestClock.offset
+      })
+      await page.evaluate(() => window.setTestVisibility(false))
+      await delay(100)
+      assert.equal(graphRequests, 6, 'full mode does not refresh stale graph data while the tab is hidden')
+      await inspector.getByText('1 visible links', { exact: false }).waitFor()
+      await page.evaluate(() => window.setTestVisibility(true))
+      await waitForGraphRequests(9)
+      await waitForRefresh(12)
+      await inspector.getByRole('heading', { name: 'Plex', exact: true }).waitFor()
+      await inspector.getByText('1 visible links', { exact: false }).waitFor()
+
+      await page.evaluate(() => { window.__mapTestClock.offset = 12 * 60 * 1000 })
+      await page.getByRole('switch', { name: /Minimal mode/ }).click()
+      await page.getByRole('heading', { name: 'Light service list', exact: true }).waitFor()
+      await page.evaluate(() => window.setTestVisibility(false))
+      await page.evaluate(() => window.setTestVisibility(true))
+      assert.equal(graphRequests, 9, 'a stale graph remains paused through hide and resume in Minimal mode')
+      assert.equal(await page.getByRole('switch', { name: /Minimal mode/ }).getAttribute('aria-checked'), 'true')
+      await inspector.getByRole('heading', { name: 'Plex', exact: true }).waitFor()
+      await inspector.getByText('1 visible links', { exact: false }).waitFor()
+      assert.deepEqual(errors, [])
+    } finally {
+      await browser?.close()
+      await app.close()
+    }
+  })
+
   test(`${name}: visible tabs share authenticated status, fail over and isolate other credentials`, builtOnly, async () => {
     const app = await fixture({ supported: false })
     let browser

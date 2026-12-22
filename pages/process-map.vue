@@ -35,6 +35,7 @@ const GRAPH_CACHE_TTL_MS = 5 * 60 * 1000
 const GRAPH_CONCURRENCY = 4
 let graphRequestId = 0
 const activeGraphAbortControllers = new Set()
+let activeGraphLoad = null
 let mapLayoutObserver = null
 let mapResizeFallback = null
 let mapResizeListenerAttached = false
@@ -286,9 +287,18 @@ const graphCacheIsFresh = (snapshot) => {
 const abortGraphRequests = () => {
   for (const controller of activeGraphAbortControllers) controller.abort()
   activeGraphAbortControllers.clear()
+  activeGraphLoad = null
 }
 
-const loadGraph = async (processName, { force = false, preserveCache = false } = {}) => {
+const loadGraph = (processName, { force = false, preserveCache = false } = {}) => {
+  const loadKey = JSON.stringify([processName || '', scope.value, force, preserveCache])
+  const currentLoad = activeGraphLoad
+  if (currentLoad?.key === loadKey
+    && currentLoad.requestId === graphRequestId
+    && !currentLoad.controller.signal.aborted) {
+    return currentLoad.promise
+  }
+
   const requestId = ++graphRequestId
   abortGraphRequests()
   const cacheKey = processName ? `${scope.value}:all-services` : ''
@@ -298,7 +308,7 @@ const loadGraph = async (processName, { force = false, preserveCache = false } =
   if (!processName) {
     graph.value = null
     graphLoading.value = false
-    return
+    return Promise.resolve()
   }
   if (force && preserveCache && cached) graphCache.set(cacheKey, cached)
   if (!force && cached) {
@@ -308,7 +318,7 @@ const loadGraph = async (processName, { force = false, preserveCache = false } =
     if (graphCacheIsFresh(cached)) {
       graphMetrics.value.cacheHits += 1
       graphLoading.value = false
-      return
+      return Promise.resolve()
     }
   } else if (!preserveCache) {
     graph.value = null
@@ -319,104 +329,109 @@ const loadGraph = async (processName, { force = false, preserveCache = false } =
   const abortController = new AbortController()
   activeGraphAbortControllers.add(abortController)
   graphProgress.value = { completed: 0, total: services.value.length, failed: 0 }
-  try {
-    const targets = [...new Set(services.value.map(service => service?.process_name || service?.name).filter(Boolean))]
-    const responses = new Array(targets.length)
-    let nextIndex = 0
-    let completed = 0
-    let failed = 0
-    const runWorker = async () => {
-      while (requestId === graphRequestId) {
-        const index = nextIndex++
-        if (index >= targets.length) return
-        graphMetrics.value.apiCalls += 1
-        try {
-          responses[index] = await processService.getDependencyGraph(targets[index], scope.value, { signal: abortController.signal })
+  const loadPromise = Promise.resolve().then(async () => {
+    try {
+      const targets = [...new Set(services.value.map(service => service?.process_name || service?.name).filter(Boolean))]
+      const responses = new Array(targets.length)
+      let nextIndex = 0
+      let completed = 0
+      let failed = 0
+      const runWorker = async () => {
+        while (requestId === graphRequestId) {
+          const index = nextIndex++
+          if (index >= targets.length) return
+          graphMetrics.value.apiCalls += 1
+          try {
+            responses[index] = await processService.getDependencyGraph(targets[index], scope.value, { signal: abortController.signal })
+            graphMetrics.value.successfulCalls += 1
+          } catch {
+            if (!abortController.signal.aborted) {
+              failed += 1
+              graphMetrics.value.failedCalls += 1
+            }
+          } finally {
+            completed += 1
+            if (requestId === graphRequestId) graphProgress.value = { completed, total: targets.length, failed }
+          }
+        }
+      }
+      graphMetrics.value.apiCalls += 1
+      const [, startup] = await Promise.all([
+        Promise.all(Array.from({ length: Math.min(GRAPH_CONCURRENCY, targets.length) }, runWorker)),
+        processService.getStartupStatus({ signal: abortController.signal }).then((result) => {
           graphMetrics.value.successfulCalls += 1
-        } catch {
-          if (!abortController.signal.aborted) {
-            failed += 1
-            graphMetrics.value.failedCalls += 1
-          }
-        } finally {
-          completed += 1
-          if (requestId === graphRequestId) graphProgress.value = { completed, total: targets.length, failed }
+          return result
+        }).catch(() => {
+          if (!abortController.signal.aborted) graphMetrics.value.failedCalls += 1
+          return null
+        }),
+      ])
+      if (requestId !== graphRequestId) return
+
+      if (failed && cached && preserveCache) {
+        graph.value = cached
+        startupStatus.value = cached.startupStatus || null
+        graphProgress.value = { completed: targets.length, total: targets.length, failed }
+        graphError.value = `Some relationship requests were unavailable (${failed}/${targets.length}). The last complete graph remains visible.`
+        return
+      }
+
+      const nodeById = new Map()
+      const edgeByPair = new Map()
+      const strengthRank = { soft_linkage: 0, hard_configured: 1, hard_runtime: 2 }
+      let updatedAt = null
+      for (const response of responses) {
+        for (const node of (Array.isArray(response?.nodes) ? response.nodes : [])) {
+          const id = String(node?.process_name || node?.id || '').trim()
+          if (id && !nodeById.has(id)) nodeById.set(id, node)
         }
-      }
-    }
-    graphMetrics.value.apiCalls += 1
-    const [, startup] = await Promise.all([
-      Promise.all(Array.from({ length: Math.min(GRAPH_CONCURRENCY, targets.length) }, runWorker)),
-      processService.getStartupStatus({ signal: abortController.signal }).then((result) => {
-        graphMetrics.value.successfulCalls += 1
-        return result
-      }).catch(() => {
-        if (!abortController.signal.aborted) graphMetrics.value.failedCalls += 1
-        return null
-      }),
-    ])
-    if (requestId !== graphRequestId) return
-
-    if (failed && cached && preserveCache) {
-      graph.value = cached
-      startupStatus.value = cached.startupStatus || null
-      graphProgress.value = { completed: targets.length, total: targets.length, failed }
-      graphError.value = `Some relationship requests were unavailable (${failed}/${targets.length}). The last complete graph remains visible.`
-      return
-    }
-
-    const nodeById = new Map()
-    const edgeByPair = new Map()
-    const strengthRank = { soft_linkage: 0, hard_configured: 1, hard_runtime: 2 }
-    let updatedAt = null
-    for (const response of responses) {
-      for (const node of (Array.isArray(response?.nodes) ? response.nodes : [])) {
-        const id = String(node?.process_name || node?.id || '').trim()
-        if (id && !nodeById.has(id)) nodeById.set(id, node)
-      }
-      for (const edge of (Array.isArray(response?.edges) ? response.edges : [])) {
-        const source = String(edge?.source || '').trim()
-        const target = String(edge?.target || '').trim()
-        if (!source || !target || source === target) continue
-        const key = `${source}\u0000${target}`
-        const existing = edgeByPair.get(key)
-        if (!existing) edgeByPair.set(key, { ...edge, signals: [...new Set(edge?.signals || [])] })
-        else {
-          existing.signals = [...new Set([...(existing.signals || []), ...(edge?.signals || [])])]
-          if ((strengthRank[edge?.strength] ?? 0) > (strengthRank[existing.strength] ?? 0)) {
-            existing.strength = edge.strength
-            existing.classification = edge.classification
+        for (const edge of (Array.isArray(response?.edges) ? response.edges : [])) {
+          const source = String(edge?.source || '').trim()
+          const target = String(edge?.target || '').trim()
+          if (!source || !target || source === target) continue
+          const key = `${source}\u0000${target}`
+          const existing = edgeByPair.get(key)
+          if (!existing) edgeByPair.set(key, { ...edge, signals: [...new Set(edge?.signals || [])] })
+          else {
+            existing.signals = [...new Set([...(existing.signals || []), ...(edge?.signals || [])])]
+            if ((strengthRank[edge?.strength] ?? 0) > (strengthRank[existing.strength] ?? 0)) {
+              existing.strength = edge.strength
+              existing.classification = edge.classification
+            }
           }
         }
+        if (response?.updated_at && (!updatedAt || response.updated_at > updatedAt)) updatedAt = response.updated_at
       }
-      if (response?.updated_at && (!updatedAt || response.updated_at > updatedAt)) updatedAt = response.updated_at
+      const graphSnapshot = {
+        nodes: [...nodeById.values()],
+        edges: [...edgeByPair.values()],
+        updated_at: updatedAt,
+        fetched_at: Date.now(),
+        progress: { completed: targets.length, total: targets.length, failed },
+        startupStatus: startup,
+      }
+      graph.value = graphSnapshot
+      startupStatus.value = startup
+      graphCache.set(cacheKey, graphSnapshot)
+      graphProgress.value = graphSnapshot.progress
+      if (failed) graphError.value = `Some relationship requests were unavailable (${failed}/${targets.length}). Showing the links DUMB returned.`
+      if (graphCache.size > 3) graphCache.delete(graphCache.keys().next().value)
+    } catch (error) {
+      if (requestId !== graphRequestId || abortController.signal.aborted) return
+      graphError.value = graph.value === cached && cached
+        ? 'Links could not be refreshed. The last loaded relationships remain visible.'
+        : error?.response?.data?.detail || 'Dependencies could not be loaded. The live service inventory is still available.'
+    } finally {
+      activeGraphAbortControllers.delete(abortController)
+      if (activeGraphLoad?.requestId === requestId) activeGraphLoad = null
+      if (requestId === graphRequestId) {
+        graphMetrics.value.lastLoadMs = Math.max(0, Date.now() - loadStartedAt)
+        graphLoading.value = false
+      }
     }
-    const graphSnapshot = {
-      nodes: [...nodeById.values()],
-      edges: [...edgeByPair.values()],
-      updated_at: updatedAt,
-      fetched_at: Date.now(),
-      progress: { completed: targets.length, total: targets.length, failed },
-      startupStatus: startup,
-    }
-    graph.value = graphSnapshot
-    startupStatus.value = startup
-    graphCache.set(cacheKey, graphSnapshot)
-    graphProgress.value = graphSnapshot.progress
-    if (failed) graphError.value = `Some relationship requests were unavailable (${failed}/${targets.length}). Showing the links DUMB returned.`
-    if (graphCache.size > 3) graphCache.delete(graphCache.keys().next().value)
-  } catch (error) {
-    if (requestId !== graphRequestId || abortController.signal.aborted) return
-    graphError.value = graph.value === cached && cached
-      ? 'Links could not be refreshed. The last loaded relationships remain visible.'
-      : error?.response?.data?.detail || 'Dependencies could not be loaded. The live service inventory is still available.'
-  } finally {
-    activeGraphAbortControllers.delete(abortController)
-    if (requestId === graphRequestId) {
-      graphMetrics.value.lastLoadMs = Math.max(0, Date.now() - loadStartedAt)
-      graphLoading.value = false
-    }
-  }
+  })
+  activeGraphLoad = { key: loadKey, requestId, controller: abortController, promise: loadPromise }
+  return loadPromise
 }
 
 const refreshSelectedGraphIfStale = () => {
