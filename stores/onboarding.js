@@ -45,6 +45,7 @@ export const useOnboardingStore = defineStore('onboarding', {
     _guidedMediaSelections: {},
     _setupRuntimeTopologies: {},
     navigationError: '',
+    failedStepId: '',
     step: 1,
     /** @type {CoreServicePayload[]} */
     coreServices: [],
@@ -352,10 +353,12 @@ export const useOnboardingStore = defineStore('onboarding', {
 
     async next() {
       this.navigationError = ''
+      this.failedStepId = ''
       try {
         if (this.currentWizardStep?.id === 'companions') await this.loadMetadata()
         if (this.step < this.wizardSteps.length) this.step++
       } catch (error) {
+        this.failedStepId = this.currentWizardStep?.id || ''
         this.navigationError = setupErrorText(error, 'Could not load service options. Your choices were retained; retry Next.')
       }
     },
@@ -571,6 +574,8 @@ export const useOnboardingStore = defineStore('onboarding', {
       this.preflightError = this.preflightHasBlockingIssues
         ? 'Resolve blocking preflight checks before continuing.'
         : ''
+      if (this.preflightHasBlockingIssues) this.failedStepId = 'preflight'
+      else if (this.failedStepId === 'preflight') this.failedStepId = ''
       this.preflightRunning = false
       return checks
     },
@@ -607,6 +612,7 @@ export const useOnboardingStore = defineStore('onboarding', {
         this.serviceUiServices = Array.isArray(data?.services) ? data.services : []
       } catch (err) {
         this.serviceUiError = 'Failed to update embedded UI settings.'
+        this.failedStepId = 'serviceUi'
         this.serviceUiEnabled = !enabled
       } finally {
         this.serviceUiLoading = false
@@ -653,6 +659,7 @@ export const useOnboardingStore = defineStore('onboarding', {
 
     async submit() {
       if (this.submitting || (!this.coreServices.length && !this.optionalServices.length)) return
+      this.failedStepId = ''
       this.submitting = true
       try {
         if (this._capabilities?.setup_arrangements === true) {
@@ -669,6 +676,7 @@ export const useOnboardingStore = defineStore('onboarding', {
           this.step = this.successStep
         }
       } catch (err) {
+        this.failedStepId = 'review'
         this.lastResponse = setupErrorText(err, err?.message || 'Setup could not start. Review the configuration and try again.')
         this.step = this.errorStep
       } finally { this.submitting = false }

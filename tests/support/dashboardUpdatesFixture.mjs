@@ -85,13 +85,14 @@ const modules = {
  '~/services/useService.js':'export default()=>globalThis.dashboardProtectionBackend',
  '~/services/auth.js':'export const authRepository=()=>globalThis.dashboardProtectionAuthService',
  '~/stores/auth.js':'export const useAuthStore=()=>globalThis.dashboardProtectionAuth',
+ '~/stores/status.js': 'export const useStatusStore=()=>({status:"disconnected",fallbackStatus:"idle",hasSnapshot:false,statusForService:()=>({})})',
  '~/stores/config.js':'export const useConfigStore=()=>({loadAutoRestartPolicy:async()=>{}})',
  '~/stores/ui.js':'export const useUiStore=()=>({sidebarPreferences:{service_order:[]},loadSidebarPreferences:async()=>{}})',
  '~/stores/geekMetrics.js':'export const useGeekMetricsStore=()=>({startPolling(){},stopPolling(){}})',
  '~/components/SetupStatusPanel.vue':"export default{render:()=>null}",
 }
 export const createDashboardUpdatesFixture = async ({ css = '', assets = {} } = {}) => {
- const bundle=await buildVueComponentHarness(entry,{modules,defines:{'import.meta.client':'true'}})
+ const bundle=await buildVueComponentHarness(entry,{modules,defines:{'import.meta.client':'true'},eagerComponents:['MediaProtectionDecisionModal']})
  const server=http.createServer((request,response)=>{
   if(Object.hasOwn(assets,request.url)){response.setHeader('content-type','font/woff2');response.end(assets[request.url]);return}
   if(request.url==='/fixture.js'){response.setHeader('content-type','text/javascript');response.end(bundle);return}

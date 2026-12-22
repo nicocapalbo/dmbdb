@@ -18,21 +18,21 @@ const defaults = {
   branch: 'main', commit_sha: '', mount_backend: 'auto', battery_mode: 'auto',
 }
 const choices = {
-  mount_backend: [{ value: 'auto', label: 'Auto' }, { value: 'builtin', label: 'Clyde engine' }],
+  mount_backend: [{ value: 'auto', label: 'Auto' }, { value: 'builtin', label: 'CLI Debrid engine' }],
   battery_mode: [{ value: 'auto', label: 'Auto' }, { value: 'embedded', label: 'Embedded' }],
 }
 const makeStore = (dependencies = []) => {
   const store = useOnboardingStore(createPinia())
   store.coreServices = [{ name: 'cli_debrid' }]
   store._coreMeta = [{
-    key: 'cli_debrid', name: 'Clyde', dependencies,
+    key: 'cli_debrid', name: 'CLI Debrid', dependencies,
     service_options: { cli_debrid: { ...defaults }, cli_battery: { port: 5001 }, phalanx_db: { port: 5002 } },
     service_option_choices: { cli_debrid: structuredClone(choices) },
   }]
   return store
 }
 
-test('Clyde options expose only advertised choices without changing the stable service identity', () => {
+test('CLI Debrid options expose only advertised choices without changing the stable service identity', () => {
   const store = makeStore()
   store.step = store.wizardSteps.findIndex(step => step.serviceKey === 'cli_debrid') + 1
   assert.equal(store.currentServiceOptions.key, 'cli_debrid')
@@ -41,7 +41,7 @@ test('Clyde options expose only advertised choices without changing the stable s
   assert.deepEqual(store._userServiceOptions, {})
 })
 
-test('embedded Clyde drops retained standalone dependency edits without mutating their saved drafts', () => {
+test('embedded CLI Debrid drops retained standalone dependency edits without mutating their saved drafts', () => {
   const store = makeStore()
   store._userServiceOptions = {
     cli_debrid: { ...defaults, release_version: 'v5.0.1' },
@@ -70,7 +70,7 @@ test('legacy and custom topology keeps only the dependencies actually advertised
   assert.deepEqual(Object.keys(store.reviewPayload.core_services[0].service_options), ['cli_battery', 'phalanx_db'])
 })
 
-test('Clyde release, branch and exact source edits retain their selected targets in review', () => {
+test('CLI Debrid release, branch and exact source edits retain their selected targets in review', () => {
   const store = makeStore()
   const effective = () => ({ ...defaults, ...store.reviewPayload.core_services[0].service_options.cli_debrid })
   store.setUserServiceOptions('cli_debrid', sourceOptionUpdates('branch', 'feature/legacy', defaults))
@@ -88,20 +88,20 @@ test('Clyde release, branch and exact source edits retain their selected targets
   assert.equal(effective().commit_sha, '')
 })
 
-test('Clyde branding preserves saved process names, legacy routes and default symlink data paths', () => {
+test('CLI Debrid keeps its service identity and default symlink data path', () => {
   const action = { id: 'cli_debrid::account', service_key: 'cli_debrid', source: 'cli_debrid' }
-  assert.match(setupChecklistGroups([action])[0].label, /Clyde.*CLI Debrid/)
+  assert.equal(setupChecklistGroups([action])[0].label, 'CLI Debrid')
   assert.equal(setupChecklistGroups([action], [{ id: 'cli_debrid', service_key: 'cli_debrid', process_name: 'CLI Debrid' }])[0].label, 'CLI Debrid')
   const capabilities = { symlink_repair: true }
-  for (const name of ['CLI Debrid', 'Clyde', 'My retained process']) {
+  for (const name of ['CLI Debrid', 'My retained process']) {
     const rows = buildSettingsUtilityCatalog({ capabilities, processes: [{ config_key: 'cli_debrid', process_name: name, config: { enabled: true } }] })
     assert.equal(rows[0].processName, name)
     assert.equal(rows[0].tools[0].href, '/services/' + encodeURIComponent(name) + '?utility=symlinks')
   }
-  assert.deepEqual(buildSettingsUtilityCatalog({ capabilities, processes: [{ config_key: 'cli_debrid', process_name: 'Clyde', config: { enabled: false, symlink_backup_roots: ['/mnt/debrid/clid_symlinks'], symlink_backup_path: '/config/symlink-repair/snapshots/clyde-{timestamp}.json' } }] }), [])
+  assert.deepEqual(buildSettingsUtilityCatalog({ capabilities, processes: [{ config_key: 'cli_debrid', process_name: 'CLI Debrid', config: { enabled: false, symlink_backup_roots: ['/mnt/debrid/clid_symlinks'], symlink_backup_path: '/config/symlink-repair/snapshots/cli-debrid-{timestamp}.json' } }] }), [])
 })
 
-test('native Clyde provider setup is an explicit choice that omits shortcut credentials without deleting them', () => {
+test('native CLI Debrid provider setup is an explicit choice that omits shortcut credentials without deleting them', () => {
   const store = makeStore()
   store._coreMeta[0].debrid_provider_optional = true
   const entry = store.coreServices[0]

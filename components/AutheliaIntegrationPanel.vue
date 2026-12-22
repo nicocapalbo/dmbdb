@@ -1,14 +1,14 @@
 <template>
-  <section class="min-w-0 max-w-full rounded-lg border border-violet-500/35 bg-violet-950/15 p-3 sm:p-4">
-    <div class="flex flex-col items-start gap-3 sm:flex-row sm:justify-between">
+  <section class="dumb-page dumb-panel min-w-0 max-w-full space-y-4 p-4 sm:p-5">
+    <div class="dumb-panel-heading">
       <div class="min-w-0 w-full sm:flex-1">
-        <h2 class="flex min-w-0 items-start gap-2 text-base font-semibold text-violet-100 sm:text-lg">
-          <span class="material-symbols-rounded mt-0.5 shrink-0 text-violet-300">shield_lock</span>
+        <h2 class="flex min-w-0 items-start gap-2 text-base font-semibold text-[var(--app-accent)] sm:text-lg">
+          <span class="material-symbols-rounded mt-0.5 shrink-0 text-[var(--app-accent)]">shield_lock</span>
           <span class="min-w-0 break-words">
             {{ status?.managed?.configured ? 'Authelia integration' : 'Set up this DUMB-managed Authelia instance' }}
           </span>
         </h2>
-        <p class="mt-1 text-sm text-slate-300">
+        <p class="mt-1 text-sm text-[var(--app-text-muted)]">
           <template v-if="status?.managed?.configured">
             Bootstrap is complete. The optional DUMB sign-in, TPA sign-in, and
             ForwardAuth tools remain available whenever you reopen this panel.
@@ -24,7 +24,7 @@
         <button
           v-if="!loading && setupExpanded"
           type="button"
-          class="text-sm text-slate-300 hover:text-white"
+          class="dumb-button text-sm"
           @click="collapseSetup"
         >
           Collapse setup
@@ -33,17 +33,17 @@
           href="https://dumbarr.com/services/optional/authelia/"
           target="_blank"
           rel="noopener noreferrer"
-          class="text-sm text-violet-300 hover:text-violet-200"
+          class="dumb-button text-sm"
         >
           Setup guide ↗
         </a>
       </div>
     </div>
 
-    <div v-if="loading" class="mt-4 text-sm text-slate-400">Loading integration status…</div>
+    <div v-if="loading" class="mt-4 text-sm text-[var(--app-text-muted)]">Loading integration status…</div>
     <div
       v-else-if="!setupExpanded"
-      class="mt-4 grid gap-3 rounded border p-3"
+      class="dumb-panel dumb-panel--quiet mt-4 grid gap-3 p-3"
       :class="status?.managed?.configured
         ? 'border-emerald-500/35 bg-emerald-950/20'
         : 'border-amber-500/35 bg-amber-950/20'"
@@ -59,13 +59,13 @@
           <div class="min-w-0">
             <template v-if="status?.managed?.configured">
               <p class="font-semibold text-emerald-100">Authelia bootstrap complete</p>
-              <p class="mt-0.5 break-all text-xs text-slate-400">
+              <p class="mt-0.5 break-all text-xs text-[var(--app-text-muted)]">
                 {{ status.managed.public_url }} · cookie domain {{ status.managed.cookie_domain }}
               </p>
             </template>
             <template v-else>
               <p class="font-semibold text-amber-100">Authelia setup is not complete</p>
-              <p class="mt-0.5 text-xs text-slate-400">
+              <p class="mt-0.5 text-xs text-[var(--app-text-muted)]">
                 Authelia is installed but intentionally stopped until Step 1 creates
                 its configuration and first user.
               </p>
@@ -78,7 +78,7 @@
             :href="status.managed.public_url"
             target="_blank"
             rel="noopener noreferrer"
-            class="button-small w-full shrink-0 sm:w-auto"
+            class="dumb-button w-full shrink-0 sm:w-auto"
           >
             <span class="material-symbols-rounded !text-[18px]">open_in_new</span>
             <span>Open Authelia portal</span>
@@ -86,7 +86,7 @@
           <button
             v-if="status?.managed?.configured && canEnsureAutheliaTpaRoute"
             type="button"
-            class="button-small w-full shrink-0 sm:w-auto"
+            class="dumb-button w-full shrink-0 sm:w-auto"
             :disabled="busy"
             @click="ensureAutheliaRoute"
           >
@@ -95,14 +95,14 @@
           <button
             v-if="status?.managed?.configured && status?.managed?.authorization_policy === 'two_factor'"
             type="button"
-            class="button-small w-full shrink-0 sm:w-auto"
+            class="dumb-button w-full shrink-0 sm:w-auto"
             @click="setupExpanded = true"
           >
             First 2FA enrollment
           </button>
           <button
             type="button"
-            class="button-small apply w-full shrink-0 sm:w-auto"
+            class="dumb-button dumb-button--primary w-full shrink-0 sm:w-auto"
             @click="setupExpanded = true"
           >
             {{ status?.managed?.configured ? 'Open setup & integrations' : 'Open Authelia setup' }}
@@ -127,17 +127,17 @@
         <span :class="badge(status?.forward_auth?.configured)">ForwardAuth middleware</span>
       </div>
 
-      <div class="rounded border border-sky-500/35 bg-sky-950/25 p-3 text-sm text-sky-100 sm:p-4">
+      <div class="dumb-panel dumb-panel--quiet p-3 text-sm sm:p-4">
         <p class="font-semibold">Only Step 1 is required to run Authelia</p>
-        <p class="mt-1 text-slate-300">
+        <p class="mt-1 text-[var(--app-text-muted)]">
           Onboarding installed Authelia but intentionally left it stopped. Complete Step 1
           to create its configuration and first user, then publish its public HTTPS route.
           Steps 2–4 are optional ways to use the running Authelia instance.
         </p>
       </div>
 
-      <div class="rounded border border-slate-700 bg-slate-900/35 p-3 text-sm text-slate-300 sm:p-4">
-        <p class="font-semibold text-slate-100">Before you begin</p>
+      <div class="dumb-panel dumb-panel--inset p-3 text-sm sm:p-4">
+        <p class="font-semibold text-[var(--app-text)]">Before you begin</p>
         <ul class="mt-2 list-disc space-y-1 pl-4 sm:pl-5">
           <li>
             Choose a dedicated public hostname, such as
@@ -160,10 +160,10 @@
       </div>
 
       <details class="wizard-step" :open="!status?.managed?.configured">
-        <summary>
+        <summary class="dumb-panel-heading">
           <strong>1. Required — Configure and start Authelia</strong>
         </summary>
-        <div class="mt-3 min-w-0 rounded border border-violet-500/30 bg-violet-950/20 p-3 text-sm text-slate-300">
+        <div class="dumb-panel dumb-panel--inset mt-3 min-w-0 p-3 text-sm">
           This is the post-onboarding bootstrap. Until it succeeds, a Stopped or
           Unhealthy service badge is expected. DUMB will create the managed config,
           hash the first user's password, start Authelia, and preserve the generated
@@ -172,12 +172,12 @@
         <form class="mt-4 grid gap-3 lg:grid-cols-2" @submit.prevent="bootstrap">
           <div
             v-if="status?.tpa?.enabled"
-            class="lg:col-span-2 rounded border border-sky-500/35 bg-sky-950/20 p-3"
+            class="lg:col-span-2 rounded border border-[var(--app-accent)] bg-[var(--app-accent-soft)] p-3"
           >
             <div class="flex flex-col items-start gap-2 sm:flex-row sm:justify-between">
               <div class="min-w-0">
-                <p class="text-sm font-semibold text-sky-100">Use an existing TPA domain</p>
-                <p class="mt-1 text-xs text-slate-400">
+                <p class="text-sm font-semibold text-[var(--app-accent)]">Use an existing TPA domain</p>
+                <p class="mt-1 text-xs text-[var(--app-text-muted)]">
                   Select a root FQDN already configured in Traefik Proxy Admin. DUMB
                   will use it as the cookie domain and can create the unprotected
                   Authelia route after bootstrap without changing the domain's TLS settings.
@@ -186,13 +186,13 @@
               <button
                 v-if="tpaDomainsError"
                 type="button"
-                class="text-xs text-sky-300 hover:text-sky-200 sm:shrink-0"
+                class="text-xs text-[var(--app-accent)] hover:text-[var(--app-accent)] sm:shrink-0"
                 @click="loadTpaDomains"
               >
                 Retry discovery
               </button>
             </div>
-            <div v-if="tpaDomainsLoading" class="mt-3 text-sm text-slate-400">
+            <div v-if="tpaDomainsLoading" class="mt-3 text-sm text-[var(--app-text-muted)]">
               Loading TPA domains…
             </div>
             <div
@@ -203,25 +203,25 @@
             </div>
             <div
               v-else-if="!tpaDomains.length"
-              class="mt-3 rounded border border-slate-700 bg-slate-950/30 p-2 text-xs text-slate-400"
+              class="mt-3 rounded border border-[var(--app-border)] bg-[var(--app-panel-deep)] p-2 text-xs text-[var(--app-text-muted)]"
             >
               TPA has no domains yet. Create one in TPA or continue with manual entry.
             </div>
             <div v-else class="mt-3 grid items-start gap-3 lg:grid-cols-2">
               <label class="field">
                 <span>TPA root FQDN</span>
-                <select v-model="selectedTpaDomainId" class="input" @change="applySelectedTpaDomain(true)">
+                <select v-model="selectedTpaDomainId" class="dumb-control input" @change="applySelectedTpaDomain(true)">
                   <option value="">Manual URL and cookie domain</option>
                   <option v-for="domain in tpaDomains" :key="domain.id" :value="domain.id">
                     {{ domain.domain }}{{ domain.is_default ? ' (default)' : '' }}
                   </option>
                 </select>
               </label>
-              <label class="flex items-start gap-2 pt-1 text-sm text-slate-300">
+              <label class="flex items-start gap-2 pt-1 text-sm text-[var(--app-text-muted)]">
                 <input v-model="configureRouteInTpa" type="checkbox" class="mt-0.5 accent-violet-500" />
                 <span>
                   Create or reuse the matching Authelia route in TPA after bootstrap
-                  <small class="mt-1 block text-slate-500">
+                  <small class="mt-1 block text-[var(--app-text-faint)]">
                     Existing domain certificate, resolver, and wildcard settings are preserved.
                   </small>
                 </span>
@@ -230,7 +230,7 @@
           </div>
           <label class="field">
             <span>Authelia public HTTPS URL <small>(required)</small></span>
-            <input v-model="bootstrapForm.public_url" class="input" placeholder="https://auth.example.com" required />
+            <input v-model="bootstrapForm.public_url" class="dumb-control input" placeholder="https://auth.example.com" required />
             <small>
               The address people will open in a browser. Use a dedicated hostname,
               not localhost, port 9091, or a DUMB embedded-UI URL.
@@ -238,7 +238,7 @@
           </label>
           <label class="field">
             <span>Cookie domain <small>(required)</small></span>
-            <input v-model="bootstrapForm.cookie_domain" class="input" placeholder="example.com" required />
+            <input v-model="bootstrapForm.cookie_domain" class="dumb-control input" placeholder="example.com" required />
             <small>
               Usually the parent domain without <code>https://</code>. For
               <code>auth.example.com</code>, use <code>example.com</code>.
@@ -246,7 +246,7 @@
           </label>
           <label class="field">
             <span>Initial admin username <small>(required)</small></span>
-            <input v-model="bootstrapForm.username" class="input" autocomplete="username" required />
+            <input v-model="bootstrapForm.username" class="dumb-control input" autocomplete="username" required />
             <small>This is your first Authelia login, not your existing DUMB username.</small>
           </label>
           <div class="field">
@@ -258,14 +258,14 @@
                 id="authelia-initial-admin-password"
                 v-model="bootstrapForm.password"
                 :type="showBootstrapPassword ? 'text' : 'password'"
-                class="input pr-16"
+                class="dumb-control input pr-16"
                 autocomplete="new-password"
                 minlength="12"
                 required
               />
               <button
                 type="button"
-                class="absolute inset-y-0 right-0 px-3 text-xs font-medium text-slate-400 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-violet-400"
+                class="absolute inset-y-0 right-0 px-3 text-xs font-medium text-[var(--app-text-muted)] hover:text-[var(--app-text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-violet-400"
                 :aria-label="showBootstrapPassword ? 'Hide initial admin password' : 'Show initial admin password'"
                 :aria-pressed="showBootstrapPassword"
                 @click="showBootstrapPassword = !showBootstrapPassword"
@@ -277,12 +277,12 @@
           </div>
           <label class="field">
             <span>Admin email <small>(required)</small></span>
-            <input v-model="bootstrapForm.email" type="email" class="input" placeholder="admin@example.com" required />
+            <input v-model="bootstrapForm.email" type="email" class="dumb-control input" placeholder="admin@example.com" required />
             <small>Used as the identity claim for DUMB and TPA OIDC sign-in.</small>
           </label>
           <label class="field">
             <span>Notification delivery</span>
-            <select v-model="bootstrapForm.notifier_type" class="input">
+            <select v-model="bootstrapForm.notifier_type" class="dumb-control input">
               <option value="filesystem">Filesystem (simplest initial setup)</option>
               <option value="smtp">SMTP (recommended for production)</option>
             </select>
@@ -294,11 +294,11 @@
           <template v-if="bootstrapForm.notifier_type === 'smtp'">
             <label class="field">
               <span>SMTP address</span>
-              <input v-model="bootstrapForm.smtp_address" class="input" placeholder="submissions://smtp.example.com:465" />
+              <input v-model="bootstrapForm.smtp_address" class="dumb-control input" placeholder="submissions://smtp.example.com:465" />
             </label>
             <label class="field">
               <span>SMTP username</span>
-              <input v-model="bootstrapForm.smtp_username" class="input" />
+              <input v-model="bootstrapForm.smtp_username" class="dumb-control input" />
             </label>
             <div class="field">
               <label for="authelia-smtp-password">SMTP password</label>
@@ -307,12 +307,12 @@
                   id="authelia-smtp-password"
                   v-model="bootstrapForm.smtp_password"
                   :type="showSmtpPassword ? 'text' : 'password'"
-                  class="input pr-16"
+                  class="dumb-control input pr-16"
                   autocomplete="new-password"
                 />
                 <button
                   type="button"
-                  class="absolute inset-y-0 right-0 px-3 text-xs font-medium text-slate-400 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-violet-400"
+                  class="absolute inset-y-0 right-0 px-3 text-xs font-medium text-[var(--app-text-muted)] hover:text-[var(--app-text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-violet-400"
                   :aria-label="showSmtpPassword ? 'Hide SMTP password' : 'Show SMTP password'"
                   :aria-pressed="showSmtpPassword"
                   @click="showSmtpPassword = !showSmtpPassword"
@@ -323,31 +323,31 @@
             </div>
             <label class="field">
               <span>SMTP sender</span>
-              <input v-model="bootstrapForm.smtp_sender" class="input" placeholder="Authelia <admin@example.com>" />
+              <input v-model="bootstrapForm.smtp_sender" class="dumb-control input" placeholder="Authelia <admin@example.com>" />
             </label>
           </template>
-          <details class="lg:col-span-2 rounded border border-slate-700 bg-slate-950/30 p-3">
-            <summary class="cursor-pointer text-sm font-medium text-slate-200">
-              Advanced bootstrap options <span class="font-normal text-slate-500">(optional)</span>
+          <details class="dumb-panel dumb-panel--inset lg:col-span-2 p-3">
+            <summary class="dumb-panel-heading cursor-pointer text-sm font-medium">
+              Advanced bootstrap options <span class="font-normal text-[var(--app-text-faint)]">(optional)</span>
             </summary>
             <div class="mt-3 grid gap-3 lg:grid-cols-2">
               <label class="field">
                 <span>Display name</span>
-                <input v-model="bootstrapForm.display_name" class="input" placeholder="Example Admin" />
+                <input v-model="bootstrapForm.display_name" class="dumb-control input" placeholder="Example Admin" />
               </label>
               <label class="field">
                 <span>Groups</span>
-                <input v-model="bootstrapGroups" class="input" placeholder="admins, operators" />
+                <input v-model="bootstrapGroups" class="dumb-control input" placeholder="admins, operators" />
                 <small>Keep <code>admins</code> if you plan to restrict DUMB or TPA by group.</small>
               </label>
               <label class="field">
                 <span>Default redirect URL</span>
-                <input v-model="bootstrapForm.default_redirection_url" class="input" placeholder="https://home.example.com" />
+                <input v-model="bootstrapForm.default_redirection_url" class="dumb-control input" placeholder="https://home.example.com" />
                 <small>Safe to leave blank. Used after someone visits Authelia directly.</small>
               </label>
               <label class="field">
                 <span>Default protected-route policy</span>
-                <select v-model="bootstrapForm.authorization_policy" class="input">
+                <select v-model="bootstrapForm.authorization_policy" class="dumb-control input">
                   <option value="two_factor">Two factor (recommended)</option>
                   <option value="one_factor">One factor</option>
                 </select>
@@ -355,8 +355,8 @@
               </label>
             </div>
           </details>
-          <div class="lg:col-span-2 rounded border border-slate-600 bg-slate-950/35 p-3 text-sm text-slate-300">
-            <p class="font-semibold text-slate-100">
+          <div class="lg:col-span-2 rounded border border-[var(--app-border)] bg-[var(--app-panel-deep)] p-3 text-sm text-[var(--app-text-muted)]">
+            <p class="font-semibold text-[var(--app-text)]">
               {{ tpaRouteWillConfigure ? 'TPA route that will be configured' : 'Public route you will need' }}
             </p>
             <div class="mt-2 grid min-w-0 gap-x-3 gap-y-1 sm:grid-cols-[12rem_minmax(0,1fr)]">
@@ -378,7 +378,7 @@
             <p v-if="tpaRouteWillConfigure && !tpaRouteCompatible" class="mt-2 text-xs text-rose-300">
               The public hostname must equal or be below the selected TPA root FQDN.
             </p>
-            <p v-else class="mt-2 text-xs text-slate-400">
+            <p v-else class="mt-2 text-xs text-[var(--app-text-muted)]">
               <template v-if="tpaRouteWillConfigure">
                 DUMB will safely create this route after Authelia starts, or reuse an
                 exact compatible route. A hostname conflict will stop route creation
@@ -396,7 +396,7 @@
             encrypted database values unrecoverable.
           </div>
           <button
-            class="button-small apply w-full justify-self-start sm:w-auto"
+            class="dumb-button dumb-button--primary w-full justify-self-start sm:w-auto"
             :disabled="busy || (tpaRouteWillConfigure && !tpaRouteCompatible)"
           >
             {{ busy ? 'Bootstrapping…' : 'Bootstrap and start Authelia' }}
@@ -406,16 +406,16 @@
 
       <div
         v-if="status?.managed?.configured && canEnsureAutheliaTpaRoute"
-        class="rounded border border-sky-500/35 bg-sky-950/20 p-3 text-sm text-slate-300"
+        class="rounded border border-[var(--app-accent)] bg-[var(--app-accent-soft)] p-3 text-sm text-[var(--app-text-muted)]"
       >
-        <p class="font-semibold text-sky-100">Authelia public route</p>
-        <p class="mt-1 text-xs text-slate-400">
+        <p class="font-semibold text-[var(--app-accent)]">Authelia public route</p>
+        <p class="mt-1 text-xs text-[var(--app-text-muted)]">
           Create or repair the unprotected Authelia portal route in TPA. This route
           must work before DUMB or TPA can discover Authelia's OIDC endpoints.
         </p>
         <button
           type="button"
-          class="button-small mt-3 w-full sm:w-auto"
+          class="dumb-button mt-3 w-full sm:w-auto"
           :disabled="busy"
           @click="ensureAutheliaRoute"
         >
@@ -425,20 +425,20 @@
 
       <div
         v-if="status?.managed?.configured && status?.managed?.authorization_policy === 'two_factor'"
-        class="rounded border border-emerald-500/35 bg-emerald-950/20 p-3 text-sm text-slate-300 sm:p-4"
+        class="rounded border border-emerald-500/35 bg-emerald-950/20 p-3 text-sm text-[var(--app-text-muted)] sm:p-4"
       >
         <div class="flex min-w-0 items-start gap-2">
           <span class="material-symbols-rounded shrink-0 text-emerald-300">phonelink_lock</span>
           <div class="min-w-0">
             <p class="font-semibold text-emerald-100">First login — enroll your authenticator</p>
-            <p class="mt-1 text-xs text-slate-400">
+            <p class="mt-1 text-xs text-[var(--app-text-muted)]">
               Authelia requires a one-time identity check before it shows the QR code
               for an authenticator app. Keep this signed-in DUMB tab open while you
               complete the login in another tab.
             </p>
           </div>
         </div>
-        <ol class="mt-3 list-decimal space-y-1.5 pl-5 text-xs text-slate-300 sm:text-sm">
+        <ol class="mt-3 list-decimal space-y-1.5 pl-5 text-xs text-[var(--app-text-muted)] sm:text-sm">
           <li>
             Complete Step 2 below, then open DUMB in another tab and choose
             <strong>Continue with Authelia</strong>.
@@ -463,10 +463,10 @@
 
         <div
           v-if="status?.managed?.verification_code_helper"
-          class="mt-4 rounded border border-slate-600 bg-slate-950/35 p-3"
+          class="mt-4 rounded border border-[var(--app-border)] bg-[var(--app-panel-deep)] p-3"
         >
-          <p class="font-semibold text-slate-100">Filesystem verification code</p>
-          <p class="mt-1 text-xs text-slate-400">
+          <p class="font-semibold text-[var(--app-text)]">Filesystem verification code</p>
+          <p class="mt-1 text-xs text-[var(--app-text-muted)]">
             DUMB reads only the newest code from its fixed managed notification file.
             The recipient, full message, and revocation link are never returned. The
             code is not logged or saved by this page and clears automatically after 60 seconds.
@@ -476,17 +476,17 @@
               class="min-w-0 rounded border border-emerald-500/40 bg-emerald-950/35 px-3 py-2 text-center text-lg font-semibold tracking-[0.2em] text-emerald-100"
               aria-live="polite"
             >{{ verificationCode }}</code>
-            <button type="button" class="button-small w-full sm:w-auto" @click="copyVerificationCode">
+            <button type="button" class="dumb-button w-full sm:w-auto" @click="copyVerificationCode">
               Copy code
             </button>
-            <button type="button" class="button-small w-full sm:w-auto" @click="clearVerificationCode">
+            <button type="button" class="dumb-button w-full sm:w-auto" @click="clearVerificationCode">
               Hide &amp; clear
             </button>
           </div>
           <button
             v-else
             type="button"
-            class="button-small mt-3 w-full sm:w-auto"
+            class="dumb-button mt-3 w-full sm:w-auto"
             :disabled="verificationCodeLoading || !status?.dumb_auth?.enabled"
             @click="revealVerificationCode"
           >
@@ -503,7 +503,7 @@
           <p
             v-if="verificationCodeMessage"
             class="mt-2 text-xs"
-            :class="verificationCodeMessageKind === 'error' ? 'text-rose-300' : 'text-sky-200'"
+            :class="verificationCodeMessageKind === 'error' ? 'text-rose-300' : 'text-[var(--app-accent)]'"
             aria-live="polite"
           >
             {{ verificationCodeMessage }}
@@ -511,12 +511,12 @@
         </div>
         <div
           v-else-if="status?.managed?.notifier_type === 'smtp'"
-          class="mt-4 rounded border border-sky-500/30 bg-sky-950/20 p-3 text-xs text-sky-100"
+          class="mt-4 rounded border border-[var(--app-accent)] bg-[var(--app-accent-soft)] p-3 text-xs text-[var(--app-accent)]"
         >
           This instance uses SMTP. Authelia sends the identity-verification code to
           the email address on the user account, so DUMB does not retrieve or display it.
         </div>
-        <div v-else class="mt-4 rounded border border-slate-600 bg-slate-950/35 p-3 text-xs text-slate-300">
+        <div v-else class="mt-4 rounded border border-[var(--app-border)] bg-[var(--app-panel-deep)] p-3 text-xs text-[var(--app-text-muted)]">
           This backend does not advertise the protected verification-code helper.
           If DUMB was already running when this integration was updated, restart the
           DUMB API so it loads the new route. Otherwise update DUMB, or read
@@ -530,7 +530,7 @@
         :open="status?.managed?.configured && !status?.managed?.clients?.includes('dumb')"
       >
         <summary><strong>2. Recommended — Use Authelia for DUMB sign-in</strong></summary>
-        <p class="mt-3 text-sm text-slate-300">
+        <p class="mt-3 text-sm text-[var(--app-text-muted)]">
           Optional. This creates a dedicated DUMB OIDC client and changes the DUMB
           login page to offer Authelia.
           <template v-if="hybridSupported">
@@ -546,7 +546,7 @@
             <span>DUMB public HTTPS URL</span>
             <input
               v-model="dumbForm.dumb_public_url"
-              class="input"
+              class="dumb-control input"
               placeholder="https://dumb.example.com"
               required
             />
@@ -557,21 +557,21 @@
           </label>
           <label class="field">
             <span>DUMB auth mode</span>
-            <select v-model="dumbForm.mode" class="input">
+            <select v-model="dumbForm.mode" class="dumb-control input">
               <option v-if="hybridSupported" value="hybrid">SSO + local fallback (recommended)</option>
               <option value="oidc">SSO only</option>
             </select>
           </label>
           <div
             v-if="tpaSupportsApplicationRoute('dumb') && tpaDomains.length"
-            class="lg:col-span-2 rounded border border-sky-500/35 bg-sky-950/20 p-3"
+            class="lg:col-span-2 rounded border border-[var(--app-accent)] bg-[var(--app-accent-soft)] p-3"
           >
             <div class="grid items-start gap-3 lg:grid-cols-2">
-              <label class="flex items-start gap-2 text-sm text-slate-300">
+              <label class="flex items-start gap-2 text-sm text-[var(--app-text-muted)]">
                 <input v-model="configureDumbRouteInTpa" type="checkbox" class="mt-0.5 accent-violet-500" />
                 <span>
                   Ensure the Authelia portal route and create or reuse the DUMB public route in TPA
-                  <small class="mt-1 block text-slate-500">
+                  <small class="mt-1 block text-[var(--app-text-faint)]">
                     <template v-if="status?.dumb_frontend?.enabled">
                       The route targets the DUMB-managed frontend over loopback.
                     </template>
@@ -585,7 +585,7 @@
               </label>
               <label class="field">
                 <span>TPA root FQDN for DUMB</span>
-                <select v-model="selectedTpaDomainId" class="input" @change="applyDumbRouteSuggestion(true)">
+                <select v-model="selectedTpaDomainId" class="dumb-control input" @change="applyDumbRouteSuggestion(true)">
                   <option v-for="domain in tpaDomains" :key="domain.id" :value="domain.id">
                     {{ domain.domain }}{{ domain.is_default ? ' (default)' : '' }}
                   </option>
@@ -600,7 +600,7 @@
                 <span>Frontend target host</span>
                 <input
                   v-model="dumbRouteTargetHost"
-                  class="input"
+                  class="dumb-control input"
                   placeholder="dmbdb_dev or a reachable IP"
                   required
                 />
@@ -616,7 +616,7 @@
                   type="number"
                   min="1"
                   max="65535"
-                  class="input"
+                  class="dumb-control input"
                   required
                 />
                 <small>The dmbdb development server normally listens on port 3005.</small>
@@ -628,17 +628,17 @@
             >
               The DUMB public hostname must equal or be below the selected TPA root FQDN.
             </p>
-            <p v-else class="mt-2 text-xs text-slate-400">
+            <p v-else class="mt-2 text-xs text-[var(--app-text-muted)]">
               TPA preserves the selected domain's TLS settings and rejects hostname
               conflicts without modifying the existing service.
             </p>
           </div>
           <label class="field lg:col-span-2">
             <span>Allowed Authelia groups <small>(blank allows every authenticated user)</small></span>
-            <input v-model="dumbAllowedGroups" class="input" placeholder="admins, operators" />
+            <input v-model="dumbAllowedGroups" class="dumb-control input" placeholder="admins, operators" />
             <small>Use <code>admins</code> to restrict DUMB to the initial admin group.</small>
           </label>
-          <div class="lg:col-span-2 rounded border border-slate-700 bg-slate-950/30 p-3 text-xs text-slate-400">
+          <div class="lg:col-span-2 rounded border border-[var(--app-border)] bg-[var(--app-panel-deep)] p-3 text-xs text-[var(--app-text-muted)]">
             DUMB handles the callback URL, client ID, client secret, and Authelia's
             internal token/userinfo addresses automatically.
           </div>
@@ -647,7 +647,7 @@
             <span>I tested SSO and accept the lockout risk of removing local login.</span>
           </label>
           <button
-            class="button-small apply w-full justify-self-start sm:w-auto"
+            class="dumb-button dumb-button--primary w-full justify-self-start sm:w-auto"
             :disabled="busy || !status?.managed?.configured || (dumbTpaRouteWillConfigure && (!dumbTpaRouteCompatible || !dumbRouteTargetReady))"
           >
             Link DUMB authentication
@@ -659,7 +659,7 @@
         class="wizard-step text-sm text-amber-100"
       >
         <p class="font-semibold">2. DUMB sign-in linking is unavailable</p>
-        <p class="mt-1 text-slate-300">
+        <p class="mt-1 text-[var(--app-text-muted)]">
           This backend does not advertise the <code>auth_oidc</code> capability.
           You can still bootstrap Authelia and use the TPA or ForwardAuth integrations.
         </p>
@@ -667,7 +667,7 @@
 
       <details class="wizard-step">
         <summary><strong>3. Optional — Use Authelia for TPA admin sign-in</strong></summary>
-        <p class="mt-3 text-sm text-slate-300">
+        <p class="mt-3 text-sm text-[var(--app-text-muted)]">
           Skip this if you do not use Traefik Proxy Admin. This creates a separate
           TPA OIDC client for TPA's own admin login; it does not automatically
           protect every service managed by TPA.
@@ -681,7 +681,7 @@
           </div>
           <label class="field">
             <span>TPA public HTTPS URL</span>
-            <input v-model="tpaForm.tpa_public_url" class="input" placeholder="https://proxy.example.com" required />
+            <input v-model="tpaForm.tpa_public_url" class="dumb-control input" placeholder="https://proxy.example.com" required />
             <small>
               The browser/OAuth URL for TPA. Do not use <code>127.0.0.1:3004</code>
               or DUMB's <code>/ui/traefik_proxy_admin</code> path.
@@ -689,19 +689,19 @@
           </label>
           <label class="field">
             <span>TPA admin groups</span>
-            <input v-model="tpaAdminGroups" class="input" placeholder="admins" />
+            <input v-model="tpaAdminGroups" class="dumb-control input" placeholder="admins" />
             <small>Users need one of these Authelia groups to receive TPA admin access.</small>
           </label>
           <div
             v-if="tpaSupportsApplicationRoute('tpa') && tpaDomains.length"
-            class="lg:col-span-2 rounded border border-sky-500/35 bg-sky-950/20 p-3"
+            class="lg:col-span-2 rounded border border-[var(--app-accent)] bg-[var(--app-accent-soft)] p-3"
           >
             <div class="grid items-start gap-3 lg:grid-cols-2">
-              <label class="flex items-start gap-2 text-sm text-slate-300">
+              <label class="flex items-start gap-2 text-sm text-[var(--app-text-muted)]">
                 <input v-model="configureTpaAdminRouteInTpa" type="checkbox" class="mt-0.5 accent-violet-500" />
                 <span>
                   Create or reuse TPA's own public route
-                  <small class="mt-1 block text-slate-500">
+                  <small class="mt-1 block text-[var(--app-text-faint)]">
                     No TPA service-auth middleware is attached. TPA's built-in admin
                     authentication protects its UI and API.
                   </small>
@@ -709,7 +709,7 @@
               </label>
               <label class="field">
                 <span>TPA root FQDN</span>
-                <select v-model="selectedTpaDomainId" class="input" @change="applyTpaRouteSuggestion(true)">
+                <select v-model="selectedTpaDomainId" class="dumb-control input" @change="applyTpaRouteSuggestion(true)">
                   <option v-for="domain in tpaDomains" :key="domain.id" :value="domain.id">
                     {{ domain.domain }}{{ domain.is_default ? ' (default)' : '' }}
                   </option>
@@ -722,26 +722,26 @@
             >
               The TPA public hostname must equal or be below the selected TPA root FQDN.
             </p>
-            <p v-else class="mt-2 text-xs text-slate-400">
+            <p v-else class="mt-2 text-xs text-[var(--app-text-muted)]">
               This route targets the DUMB-managed TPA listener over loopback and
               preserves the selected domain's existing TLS settings.
             </p>
           </div>
-          <label class="flex items-center gap-2 text-sm text-slate-300">
+          <label class="flex items-center gap-2 text-sm text-[var(--app-text-muted)]">
             <input v-model="tpaForm.configure_admin_sso" type="checkbox" />
             Use Authelia for TPA admin sign-in
           </label>
-          <label class="flex items-center gap-2 text-sm text-slate-300">
+          <label class="flex items-center gap-2 text-sm text-[var(--app-text-muted)]">
             <input v-model="tpaForm.allow_local_fallback" type="checkbox" />
             Keep TPA local break-glass login (recommended)
           </label>
-          <div class="lg:col-span-2 rounded border border-slate-700 bg-slate-950/30 p-3 text-xs text-slate-400">
+          <div class="lg:col-span-2 rounded border border-[var(--app-border)] bg-[var(--app-panel-deep)] p-3 text-xs text-[var(--app-text-muted)]">
             TPA must already have its first local admin account. DUMB registers the
             client and securely transfers its secret; you do not enter internal TPA
             or Authelia service addresses.
           </div>
           <button
-            class="button-small apply w-full justify-self-start sm:w-auto"
+            class="dumb-button dumb-button--primary w-full justify-self-start sm:w-auto"
             :disabled="busy || !status?.managed?.configured || !status?.tpa?.enabled || (tpaAdminRouteWillConfigure && !tpaAdminRouteCompatible)"
           >
             Link and restart TPA
@@ -751,18 +751,18 @@
 
       <details class="wizard-step">
         <summary><strong>4. Optional — Protect other apps with ForwardAuth</strong></summary>
-        <div class="mt-4 text-sm text-slate-300">
+        <div class="mt-4 text-sm text-[var(--app-text-muted)]">
           <p>
             Use this for an app that does not have its own OIDC login. It creates
             <code>dumb-authelia-forward-auth@file</code>, which you can attach to
             selected TPA services one at a time.
           </p>
-          <ul class="mt-2 list-disc space-y-1 pl-5 text-slate-400">
+          <ul class="mt-2 list-disc space-y-1 pl-5 text-[var(--app-text-muted)]">
             <li>Do not attach it to the Authelia route itself.</li>
             <li>Do not stack it with TPA Service SSO on the same router.</li>
             <li>Creating the middleware does not protect anything until you attach it to a route.</li>
           </ul>
-          <button class="button-small apply mt-3 w-full sm:w-auto" :disabled="busy || !status?.managed?.configured" @click="configureForwardAuth">
+          <button class="dumb-button dumb-button--primary mt-3 w-full sm:w-auto" :disabled="busy || !status?.managed?.configured" @click="configureForwardAuth">
             Create/update middleware
           </button>
         </div>
@@ -860,7 +860,7 @@ const tpaForm = reactive({
 const messageClass = computed(() => ({
   'border-emerald-500/40 bg-emerald-950/30 text-emerald-100': messageKind.value === 'success',
   'border-red-500/40 bg-red-950/30 text-red-100': messageKind.value === 'error',
-  'border-sky-500/40 bg-sky-950/30 text-sky-100': messageKind.value === 'info',
+  'border-[var(--app-accent)] bg-[var(--app-accent-soft)] text-[var(--app-text)]': messageKind.value === 'info',
 }))
 const autheliaPort = computed(() => Number(status.value?.managed?.port || 9091))
 const autheliaHost = computed(() => {
@@ -933,10 +933,8 @@ const tpaAdminRouteCompatible = computed(() =>
   publicUrlMatchesSelectedDomain(tpaForm.tpa_public_url)
 )
 const badge = (ready) => [
-  'rounded-full border px-2 py-1',
-  ready
-    ? 'border-emerald-500/40 bg-emerald-950/30 text-emerald-200'
-    : 'border-slate-600 bg-slate-900/40 text-slate-400',
+  'dumb-badge',
+  ready ? 'dumb-badge--signal' : 'dumb-badge--danger',
 ]
 const list = (text) => text.split(/[\s,]+/).map((item) => item.trim()).filter(Boolean)
 
@@ -1271,26 +1269,55 @@ onBeforeUnmount(clearVerificationCode)
 
 <style scoped>
 .wizard-step {
-  @apply min-w-0 rounded border border-slate-700 bg-slate-900/35 p-3 sm:p-4;
+  min-width: 0;
+  border: 1px solid var(--app-border);
+  border-radius: 1rem;
+  background: var(--app-bg-soft);
+  padding: .75rem;
 }
 
 .wizard-step summary {
-  @apply cursor-pointer break-words text-sm text-slate-100 sm:text-base;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  color: var(--app-text);
+  font-size: .95rem;
+}
+
+.wizard-step summary:hover {
+  background: color-mix(in srgb, var(--app-accent) 7%, var(--app-surface));
 }
 
 .field {
-  @apply grid min-w-0 content-start gap-1 text-sm text-slate-300;
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: .25rem;
+  color: var(--app-text-muted);
+  font-size: .875rem;
 }
 
 .field small {
-  @apply text-slate-500;
+  color: var(--app-text-faint);
 }
 
 .input {
-  @apply block w-full min-w-0 max-w-full rounded border border-slate-600 bg-slate-900 px-3 py-2 text-white outline-none;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 2.55rem;
+  border: 1px solid var(--app-border);
+  border-radius: .65rem;
+  background: var(--app-panel-deep);
+  padding: .5rem .75rem;
+  color: var(--app-text);
+  outline: none;
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
 }
 
-.input:focus {
-  border-color: rgb(139 92 246);
+.input:focus-visible {
+  border-color: var(--app-accent);
+  outline: 2px solid color-mix(in srgb, var(--app-accent) 42%, transparent);
+  outline-offset: 2px;
 }
 </style>

@@ -25,9 +25,9 @@ const categories = [
   },
   {
     key: 'media-playback',
-    title: 'Media servers and playback',
-    description: 'Browse and play movies, shows, music, and audiobooks.',
-    serviceKeys: ['aiostreams', 'audiobookshelf', 'mediastorm', 'emby', 'jellyfin', 'plex', 'silo']
+    title: 'Media libraries and playback',
+    description: 'Browse and play movies, shows, music, audiobooks, and digital books.',
+    serviceKeys: ['aiostreams', 'audiobookshelf', 'kavita', 'mediastorm', 'emby', 'jellyfin', 'plex', 'silo']
   },
   {
     key: 'requests-discovery',

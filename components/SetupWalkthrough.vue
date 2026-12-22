@@ -121,21 +121,21 @@ async function reloadPosition() {
 </script>
 
 <template>
-  <section class="space-y-4 rounded-xl border border-cyan-700 bg-gray-900 p-5 text-white" data-setup-walkthrough>
-    <div class="flex flex-wrap items-start justify-between gap-3">
+  <section class="dumb-page dumb-panel space-y-4 p-5" data-setup-walkthrough>
+    <div class="dumb-panel-heading">
       <div>
         <h3 class="text-xl font-semibold">Finish connecting your apps</h3>
         <p class="mt-1 text-sm text-gray-300">Work through one step at a time. Your saved setup stays available if you pause.</p>
       </div>
-      <button type="button" class="rounded border px-3 py-2 disabled:opacity-50" :disabled="positionLoading" data-setup-walkthrough-pause @click="pause">Pause walkthrough</button>
+      <button type="button" class="dumb-button" :disabled="positionLoading" data-setup-walkthrough-pause @click="pause">Pause walkthrough</button>
     </div>
     <p v-if="busy" role="status" class="text-sm text-gray-200">DUMB is applying or checking a step. Wait for its result before changing it.</p>
     <p v-if="positionLoading" role="status" class="text-sm text-gray-200">Loading your saved walkthrough position…</p>
     <p v-if="visibility.positionError" role="alert" class="text-sm text-amber-200">{{ visibility.positionError }}</p>
     <p v-else-if="visibility.syncError" role="alert" class="text-sm text-amber-200">Walkthrough position could not be synchronized. {{ visibility.syncError }}</p>
-    <button v-if="!positionLoading && !positionConfirmed" type="button" class="text-sm text-cyan-200 underline disabled:opacity-50" :disabled="visibility.saving" @click="reloadPosition">Retry loading walkthrough position</button>
-    <button v-else-if="visibility.positionError" type="button" class="text-sm text-cyan-200 underline disabled:opacity-50" :disabled="positionLoading || visibility.saving" @click="save({})">Retry saving walkthrough position</button>
-    <button v-else-if="visibility.syncError" type="button" class="text-sm text-cyan-200 underline disabled:opacity-50" :disabled="positionLoading || visibility.saving" @click="reloadPosition">Retry loading walkthrough position</button>
+    <button v-if="!positionLoading && !positionConfirmed" type="button" class="dumb-button" :disabled="visibility.saving" @click="reloadPosition">Retry loading walkthrough position</button>
+    <button v-else-if="visibility.positionError" type="button" class="dumb-button" :disabled="positionLoading || visibility.saving" @click="save({})">Retry saving walkthrough position</button>
+    <button v-else-if="visibility.syncError" type="button" class="dumb-button" :disabled="positionLoading || visibility.saving" @click="reloadPosition">Retry loading walkthrough position</button>
     <p v-if="positionLocalOnly" role="status" class="text-xs text-amber-200" data-setup-walkthrough-local>Navigation on this page remains available; your position is not being saved.</p>
     <p v-else-if="visibility.mode === 'browser'" class="text-xs text-gray-300">This backend saves walkthrough position only in this browser.</p>
     <p v-else-if="!positionLoading && positionConfirmed && visibility.mode === 'server'" class="text-xs text-gray-300">Walkthrough position syncs through {{ visibility.scopeLabel }}.</p>
@@ -143,13 +143,13 @@ async function reloadPosition() {
       <input type="checkbox" :checked="preference.includeOptionalChecks" :disabled="busy || positionLoading" @change="optionalChanged">
       Include optional workflow checks
     </label>
-    <p class="text-sm text-gray-300" data-setup-walkthrough-count>{{ summary.verified }} checked · {{ summary.manual }} confirmed by you · {{ summary.remaining.length }} still need attention</p>
+    <p class="flex flex-wrap gap-2 text-sm text-gray-300" :aria-label="`${summary.verified} checked; ${summary.manual} confirmed by you; ${summary.unverified} configured, not verified; ${summary.remaining.length} still need attention`" data-setup-walkthrough-count><span class="dumb-badge">{{ summary.verified }} checked</span><span class="dumb-badge">{{ summary.manual }} confirmed by you</span><span class="dumb-badge">{{ summary.unverified }} configured, not verified</span><span class="dumb-badge dumb-badge--signal">{{ summary.remaining.length }} still need attention</span></p>
 
     <template v-if="!positionLoading && active && !summaryOpen">
-      <article class="space-y-4 rounded-lg border border-gray-600 p-4" :data-setup-walkthrough-action="active.id">
+      <article class="dumb-panel dumb-panel--quiet space-y-4 p-4" :data-setup-walkthrough-action="active.id">
         <div class="flex flex-wrap items-start justify-between gap-2">
           <h4 class="text-lg font-semibold">{{ active.label || 'Review this app connection' }}</h4>
-          <span class="text-sm text-cyan-200">{{ active.required ? 'Needed for this connection' : 'Optional' }}</span>
+          <span class="dumb-badge" :class="active.required ? 'dumb-badge--signal' : ''">{{ active.required ? 'Needed for this connection' : 'Optional' }}</span>
         </div>
         <p role="status" data-setup-walkthrough-outcome>{{ outcome.label }}</p>
         <p v-if="active.reason" class="text-sm text-gray-200">{{ active.reason }}</p>
@@ -165,25 +165,25 @@ async function reloadPosition() {
         <SetupActionForm v-else-if="activeFields.length || active.previewable || active.explicit_only" :key="run.run_id + ':' + active.id"
           v-model="draft" :action="active" :fields="activeFields" :context-fields="fields" :actions="run.actions || []" :services="run.services || []"
           :busy="busy" :request-error="requestError" expanded guided @operate="$emit('operate', $event)" />
-        <p v-if="outcome.resolved && nextUnfinished" class="rounded-lg border border-cyan-500 p-3 text-sm text-cyan-100" data-setup-next-step>This step is recorded. Next: {{ nextUnfinished.label || 'the next unfinished step' }}. Choose Next step to review and apply it separately.</p>
+        <p v-if="outcome.resolved && nextUnfinished" class="dumb-panel dumb-panel--inset p-3 text-sm" data-setup-next-step>This step is recorded. Next: {{ nextUnfinished.label || 'the next unfinished step' }}. Choose Next step to review and apply it separately.</p>
         <div class="flex flex-wrap gap-3 text-sm">
           <template v-if="active.kind !== 'native_transition'">
-          <button type="button" class="rounded border px-3 py-2 disabled:opacity-50" :disabled="busy" @click="operate('recheck')">Recheck this step</button>
-          <button v-if="active.retryable && !activeFields.length && !active.previewable && !active.explicit_only" type="button" class="rounded border px-3 py-2 disabled:opacity-50" :disabled="busy" @click="operate('apply')">Retry this step</button>
-          <button v-if="canConfirm" type="button" class="underline disabled:opacity-50" :disabled="busy" @click="operate('confirm')">I completed this in the app</button>
-          <button v-if="canDefer" type="button" class="underline disabled:opacity-50" :disabled="busy" @click="operate('defer')">Do this later</button>
+          <button type="button" class="dumb-button" :disabled="busy" @click="operate('recheck')">Recheck this step</button>
+          <button v-if="active.retryable && !activeFields.length && !active.previewable && !active.explicit_only" type="button" class="dumb-button" :disabled="busy" @click="operate('apply')">Retry this step</button>
+          <button v-if="canConfirm" type="button" class="dumb-button" :disabled="busy" @click="operate('confirm')">I completed this in the app</button>
+          <button v-if="canDefer" type="button" class="dumb-button" :disabled="busy" @click="operate('defer')">Do this later</button>
           </template>
           <a v-if="safeSetupLink(active.ui_url)" :href="safeSetupLink(active.ui_url)" target="_blank" rel="noopener noreferrer" class="text-cyan-200 underline">Open app in a new tab</a>
           <a v-if="safeSetupLink(active.docs_url)" :href="safeSetupLink(active.docs_url)" target="_blank" rel="noopener noreferrer" class="text-cyan-200 underline">Setup guide</a>
         </div>
-        <details v-if="hasCheckDetails" class="rounded border border-gray-600 p-3" data-setup-walkthrough-evidence>
+        <details v-if="hasCheckDetails" class="dumb-panel dumb-panel--inset p-3" data-setup-walkthrough-evidence>
           <summary class="cursor-pointer text-sm text-cyan-200">Connection check details</summary>
           <SetupCheckEvidence class="mt-3" :evidence="active.evidence" />
         </details>
       </article>
       <div class="flex flex-wrap justify-between gap-3">
-        <button type="button" class="rounded border px-3 py-2 disabled:opacity-50" :disabled="busy || activeIndex <= 0" @click="previous">Previous step</button>
-        <button type="button" class="rounded bg-cyan-700 px-3 py-2 disabled:opacity-50" :disabled="busy" data-setup-walkthrough-next @click="next">{{ outcome.complete || outcome.manual || outcome.state === 'deferred' ? 'Next step' : 'See another task' }}</button>
+        <button type="button" class="dumb-button" :disabled="busy || activeIndex <= 0" @click="previous">Previous step</button>
+        <button type="button" class="dumb-button dumb-button--primary" :disabled="busy" data-setup-walkthrough-next @click="next">{{ outcome.complete || outcome.manual || outcome.state === 'deferred' ? 'Next step' : 'See another task' }}</button>
       </div>
       <p class="text-sm text-gray-300">Moving to another task does not mark this one complete.</p>
     </template>
@@ -192,6 +192,7 @@ async function reloadPosition() {
       <p v-if="!summary.total" class="text-sm text-gray-300">Refresh the saved setup to see the steps available for these apps.</p>
       <p v-else-if="summary.remaining.length" class="text-sm text-gray-200">{{ summary.requiredRemaining }} {{ summary.requiredRemaining === 1 ? 'required task remains' : 'required tasks remain' }} and {{ summary.deferred }} {{ summary.deferred === 1 ? 'task was left' : 'tasks were left' }} for later.</p>
       <p v-else class="text-sm text-gray-200">You can return to the checklist or choose additional optional checks. Connection checks do not prove that every item in your library plays.</p>
+      <p v-if="summary.unverified" class="text-sm text-gray-200">{{ summary.unverified }} saved {{ summary.unverified === 1 ? 'step has' : 'steps have' }} no completed automatic verification and remain visible in the full checklist.</p>
       <div v-if="summary.confirmations.length" class="space-y-1 text-sm text-gray-200" data-setup-walkthrough-confirmations>
         <p>{{ summary.manual }} {{ summary.manual === 1 ? 'step was' : 'steps were' }} confirmed by you. {{ summary.manual === 1 ? 'It is' : 'They are' }} recorded separately from automatically checked connections.</p>
         <ul class="list-disc space-y-1 pl-5"><li v-for="item in summary.confirmations" :key="item.action.id">{{ item.action.label }} · {{ item.outcome.label }}</li></ul>
@@ -199,10 +200,10 @@ async function reloadPosition() {
       <ul v-if="summary.remaining.length" class="list-disc space-y-1 pl-5 text-sm text-gray-300">
         <li v-for="item in summary.remaining" :key="item.action.id">{{ item.action.label }} · {{ item.outcome.label }}</li>
       </ul>
-      <button v-if="summary.remaining.length" type="button" class="rounded border px-3 py-2" :disabled="busy" @click="reviewRemaining">Review unfinished steps</button>
-      <button type="button" class="rounded bg-cyan-700 px-3 py-2" @click="pause">Return to checklist</button>
+      <button v-if="summary.remaining.length" type="button" class="dumb-button" :disabled="busy" @click="reviewRemaining">Review unfinished steps</button>
+      <button type="button" class="dumb-button dumb-button--primary" @click="pause">Return to checklist</button>
     </section>
-    <button type="button" class="text-sm text-cyan-200 underline disabled:opacity-50" :disabled="busy || positionLoading" @click="refreshCurrent">Refresh app choices and status</button>
+    <button type="button" class="dumb-button" :disabled="busy || positionLoading" @click="refreshCurrent">Refresh app choices and status</button>
     <p class="text-sm text-gray-300">Pausing closes this guide. Work already accepted by DUMB keeps running.</p>
   </section>
 </template>

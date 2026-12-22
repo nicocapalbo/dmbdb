@@ -1,9 +1,9 @@
 <template>
-  <div class="rounded-lg border border-slate-700 bg-slate-800 p-4 sm:p-6">
-    <div class="mb-4 flex flex-col items-start gap-3 sm:flex-row sm:justify-between">
+  <div class="dumb-page dumb-panel p-4 sm:p-6">
+    <div class="dumb-panel-heading mb-4">
       <div class="min-w-0">
         <h3 class="text-lg font-semibold">Sign-in provider</h3>
-        <p class="mt-1 max-w-4xl text-sm text-slate-400">
+        <p class="mt-1 max-w-4xl text-sm text-[var(--app-text-muted)]">
           Choose how people sign in to DUMB. Local accounts are stored by DUMB;
           OIDC delegates sign-in to Authelia, Google, or another identity provider.
           Hybrid mode keeps local accounts available as recovery access.
@@ -13,34 +13,34 @@
         href="https://dumbarr.com/features/authentication/#single-sign-on"
         target="_blank"
         rel="noopener noreferrer"
-        class="shrink-0 text-sm text-sky-300 hover:text-sky-200"
+        class="dumb-button shrink-0 text-sm"
       >
         SSO docs ↗
       </a>
     </div>
 
     <div
-      class="mb-4 rounded border border-sky-500/35 bg-sky-950/25 p-3 text-sm text-slate-300"
+      class="dumb-panel dumb-panel--quiet mb-4 p-3 text-sm"
     >
-      <p class="font-semibold text-sky-100">How SSO setup works</p>
+      <p class="font-semibold text-[var(--app-accent)]">How SSO setup works</p>
       <ol class="mt-2 list-decimal space-y-1 pl-5">
         <li>Choose a safe rollout mode and provider preset.</li>
         <li>Create an OIDC/OAuth web application at that provider.</li>
         <li>Register the exact DUMB redirect URI shown below.</li>
         <li>Enter the issued client ID and secret, then check discovery before saving.</li>
       </ol>
-      <p class="mt-2 text-xs text-slate-400">
+      <p class="mt-2 text-xs text-[var(--app-text-muted)]">
         A preset fills known provider metadata; it cannot create the provider-side
         application or obtain its client credentials. DUMB-managed Authelia is the
         exception: DUMB creates that client automatically when you link it.
       </p>
     </div>
 
-    <div v-if="loading" class="text-sm text-slate-400">Loading provider settings…</div>
+    <div v-if="loading" class="text-sm text-[var(--app-text-muted)]">Loading provider settings…</div>
     <form v-else class="grid min-w-0 gap-4 lg:grid-cols-2" @submit.prevent="save">
       <label class="field">
-        <span class="text-slate-200">Authentication mode</span>
-        <select v-model="form.mode" class="input">
+        <span class="text-[var(--app-text)]">Authentication mode</span>
+        <select v-model="form.mode" class="dumb-control input">
           <option value="local">Local accounts only</option>
           <option v-if="hybridSupported" value="hybrid">SSO + local fallback (recommended)</option>
           <option value="oidc">SSO only</option>
@@ -49,8 +49,8 @@
       </label>
 
       <label v-if="form.mode !== 'local'" class="field">
-        <span class="text-slate-200">Provider preset</span>
-        <select v-model="selectedPresetId" class="input" @change="applySelectedPreset">
+        <span class="text-[var(--app-text)]">Provider preset</span>
+        <select v-model="selectedPresetId" class="dumb-control input" @change="applySelectedPreset">
           <option v-for="preset in providerPresetOptions" :key="preset.id" :value="preset.id">
             {{ preset.label }}
           </option>
@@ -60,18 +60,18 @@
 
       <div
         v-if="form.mode !== 'local'"
-        class="lg:col-span-2 rounded border border-slate-700 bg-slate-900/40 p-3 text-sm text-slate-300"
+        class="dumb-panel dumb-panel--inset lg:col-span-2 p-3 text-sm"
       >
-        <p class="font-semibold text-slate-100">{{ selectedPreset.label }}</p>
-        <p class="mt-1 text-slate-400">{{ selectedPreset.description }}</p>
+        <p class="font-semibold text-[var(--app-text)]">{{ selectedPreset.label }}</p>
+        <p class="mt-1 text-[var(--app-text-muted)]">{{ selectedPreset.description }}</p>
       </div>
 
       <div
         v-if="form.mode !== 'local' && managedAutheliaSelected"
-        class="lg:col-span-2 rounded border border-violet-500/40 bg-violet-950/25 p-3 text-sm text-violet-100"
+        class="dumb-panel dumb-panel--quiet lg:col-span-2 p-3 text-sm"
       >
         <p class="font-semibold">DUMB-managed Authelia detected</p>
-        <p class="mt-1 text-slate-300">
+        <p class="mt-1 text-[var(--app-text-muted)]">
           Issuer:
           <code class="break-all">{{ managedAutheliaIssuer }}</code>.
           Saving this provider creates or reuses Authelia's dedicated
@@ -81,7 +81,7 @@
         </p>
         <NuxtLink
           to="/services/Authelia"
-          class="mt-2 inline-flex text-violet-300 hover:text-violet-200"
+          class="dumb-button mt-2"
         >
           Open the Authelia setup and integration wizard →
         </NuxtLink>
@@ -89,16 +89,16 @@
 
       <template v-if="form.mode !== 'local'">
         <label class="field">
-          <span class="text-slate-200">Sign-in button label</span>
-          <input v-model="form.provider_name" class="input" :placeholder="selectedPreset.providerName" />
+          <span class="text-[var(--app-text)]">Sign-in button label</span>
+          <input v-model="form.provider_name" class="dumb-control input" :placeholder="selectedPreset.providerName" />
           <small>This appears on DUMB's login page, for example “Continue with Google.”</small>
         </label>
 
         <label class="field">
-          <span class="text-slate-200">Issuer URL</span>
+          <span class="text-[var(--app-text)]">Issuer URL</span>
           <input
             v-model="form.issuer_url"
-            class="input"
+            class="dumb-control input"
             :placeholder="selectedPreset.issuerPlaceholder"
             :readonly="managedAutheliaSelected"
             required
@@ -110,10 +110,10 @@
         </label>
 
         <label class="field">
-          <span class="text-slate-200">Discovery URL <span class="text-slate-500">(optional)</span></span>
+          <span class="text-[var(--app-text)]">Discovery URL <span class="text-[var(--app-text-faint)]">(optional)</span></span>
           <input
             v-model="form.discovery_url"
-            class="input"
+            class="dumb-control input"
             placeholder="Derived as <issuer>/.well-known/openid-configuration"
             :readonly="managedAutheliaSelected"
           />
@@ -124,10 +124,10 @@
         </label>
 
         <label class="field">
-          <span class="text-slate-200">Client ID</span>
+          <span class="text-[var(--app-text)]">Client ID</span>
           <input
             v-model="form.client_id"
-            class="input"
+            class="dumb-control input"
             autocomplete="off"
             :readonly="managedAutheliaSelected"
             required
@@ -139,14 +139,14 @@
         </label>
 
         <label v-if="!managedAutheliaSelected" class="field">
-          <span class="text-slate-200">
+          <span class="text-[var(--app-text)]">
             Client secret
             <span v-if="secretConfigured" class="text-emerald-400">(configured; blank keeps it)</span>
           </span>
           <input
             v-model="form.client_secret"
             type="password"
-            class="input"
+            class="dumb-control input"
             autocomplete="new-password"
             :required="!secretConfigured"
           />
@@ -156,18 +156,18 @@
           </small>
         </label>
         <div v-else class="field">
-          <span class="text-slate-200">Client secret</span>
-          <div class="rounded border border-slate-700 bg-slate-950/40 px-3 py-2 text-slate-400">
+          <span class="text-[var(--app-text)]">Client secret</span>
+          <div class="dumb-panel dumb-panel--inset px-3 py-2 text-[var(--app-text-muted)]">
             {{ managedProviderLinked ? 'Generated and securely configured' : 'Generated automatically when linked' }}
           </div>
           <small>You do not need to generate, copy, or paste this secret.</small>
         </div>
 
         <label class="field">
-          <span class="text-slate-200">Redirect URI</span>
+          <span class="text-[var(--app-text)]">Redirect URI</span>
           <input
             v-model="form.redirect_uri"
-            class="input"
+            class="dumb-control input"
             placeholder="https://dumb.example.com/api/auth/oidc/callback"
             required
           />
@@ -182,8 +182,8 @@
         </label>
 
         <label class="field">
-          <span class="text-slate-200">Scopes</span>
-          <input v-model="scopesText" class="input" placeholder="openid profile email" />
+          <span class="text-[var(--app-text)]">Scopes</span>
+          <input v-model="scopesText" class="dumb-control input" placeholder="openid profile email" />
           <small>
             <code>openid</code> is required. Presets request only the normal profile,
             email, and provider-supported group claims needed for sign-in.
@@ -191,14 +191,14 @@
         </label>
 
         <label class="field">
-          <span class="text-slate-200">Allowed groups <span class="text-slate-500">(optional)</span></span>
-          <input v-model="allowedGroupsText" class="input" placeholder="admins, operators" />
+          <span class="text-[var(--app-text)]">Allowed groups <span class="text-[var(--app-text-faint)]">(optional)</span></span>
+          <input v-model="allowedGroupsText" class="dumb-control input" placeholder="admins, operators" />
           <small>{{ selectedPreset.groupsHint }}</small>
         </label>
 
-        <div class="lg:col-span-2 rounded border border-slate-700 bg-slate-900/40 p-3">
-          <p class="text-sm font-semibold text-slate-100">Provider connection safety</p>
-          <p class="mt-1 text-xs text-slate-400">
+        <div class="dumb-panel dumb-panel--quiet lg:col-span-2 p-3">
+          <p class="text-sm font-semibold text-[var(--app-text)]">Provider connection safety</p>
+          <p class="mt-1 text-xs text-[var(--app-text-muted)]">
             These options control which provider endpoints the DUMB backend is
             allowed to contact. They do not change browser-to-DUMB TLS.
           </p>
@@ -256,7 +256,7 @@
         <button
           v-if="form.mode !== 'local'"
           type="button"
-          class="button-small w-full border border-sky-500/50 hover:bg-sky-900/40 sm:w-auto"
+          class="dumb-button w-full sm:w-auto"
           :disabled="busy || !providerTestAvailable"
           :title="providerTestAvailable
             ? 'Fetch and validate the provider discovery document without saving'
@@ -265,11 +265,11 @@
         >
           Check discovery
         </button>
-        <button type="submit" class="button-small apply w-full sm:w-auto" :disabled="busy">
+        <button type="submit" class="dumb-button dumb-button--primary w-full sm:w-auto" :disabled="busy">
           {{ busy ? 'Saving…' : saveButtonLabel }}
         </button>
       </div>
-      <p v-if="form.mode !== 'local'" class="lg:col-span-2 text-xs text-slate-400">
+      <p v-if="form.mode !== 'local'" class="lg:col-span-2 text-xs text-[var(--app-text-muted)]">
         <strong>Check discovery</strong> validates issuer metadata and endpoint safety
         without changing login. <strong>{{ saveButtonLabel }}</strong> persists the
         provider and selected authentication mode.
@@ -383,7 +383,7 @@ const authenticationModeHelp = computed(() => {
 const messageClass = computed(() => ({
   'border-emerald-500/40 bg-emerald-950/25 text-emerald-100': messageKind.value === 'success',
   'border-red-500/40 bg-red-950/25 text-red-100': messageKind.value === 'error',
-  'border-sky-500/40 bg-sky-950/25 text-sky-100': messageKind.value === 'info',
+  'border-[var(--app-accent)] bg-[var(--app-accent-soft)] text-[var(--app-text)]': messageKind.value === 'info',
 }))
 
 const list = (value) => String(value || '').split(/[\s,]+/).filter(Boolean)
@@ -602,34 +602,69 @@ onMounted(load)
 
 <style scoped>
 .field {
-  @apply grid min-w-0 content-start gap-1 text-sm text-slate-300;
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: .25rem;
+  color: var(--app-text-muted);
+  font-size: .875rem;
 }
 
 .field small {
-  @apply text-xs leading-5 text-slate-500;
+  color: var(--app-text-faint);
+  font-size: .75rem;
+  line-height: 1.5rem;
 }
 
 .input {
-  @apply block w-full min-w-0 max-w-full rounded border border-slate-600 bg-slate-900 px-3 py-2 text-white outline-none;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 2.55rem;
+  border: 1px solid var(--app-border);
+  border-radius: .65rem;
+  background: var(--app-panel-deep);
+  padding: .5rem .75rem;
+  color: var(--app-text);
+  outline: none;
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
 }
 
-.input:focus {
-  border-color: rgb(14 165 233);
+.input:focus-visible {
+  border-color: var(--app-accent);
+  outline: 2px solid color-mix(in srgb, var(--app-accent) 42%, transparent);
+  outline-offset: 2px;
 }
 
 .input[readonly] {
-  @apply cursor-default bg-slate-950/50 text-slate-300;
+  cursor: default;
+  background: var(--app-bg-soft);
+  color: var(--app-text-muted);
 }
 
 .safety-option {
-  @apply flex items-start gap-2 rounded border border-slate-700 bg-slate-950/30 p-3 text-sm text-slate-300;
+  display: flex;
+  align-items: flex-start;
+  gap: .5rem;
+  border: 1px solid var(--app-border);
+  border-radius: .75rem;
+  background: var(--app-panel-deep);
+  padding: .75rem;
+  color: var(--app-text-muted);
+  font-size: .875rem;
 }
 
 .safety-option strong {
-  @apply block text-slate-200;
+  display: block;
+  color: var(--app-text);
 }
 
 .safety-option small {
-  @apply mt-1 block text-xs leading-5 text-slate-500;
+  display: block;
+  margin-top: .25rem;
+  color: var(--app-text-faint);
+  font-size: .75rem;
+  line-height: 1.5rem;
 }
 </style>

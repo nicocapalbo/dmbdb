@@ -111,8 +111,6 @@ for (const [name, browserType] of [['chromium', chromium], ['firefox', firefox]]
       assert.equal(calls.some(call => call.method === 'POST' && /setup\/plan|start-core|\/setup\/runs$/.test(call.path)), false)
       assert.doesNotMatch(await page.evaluate(() => JSON.stringify({ ...localStorage })), /private-packaged-fixture-password|\/mnt\/media/)
       await page.setViewportSize({ width: 430, height: 900 })
-      const hideSidebar = page.getByRole('button', { name: 'Hide sidebar', exact: true })
-      if (await hideSidebar.count()) await hideSidebar.click()
       await page.getByRole('button', { name: 'Show sidebar', exact: true }).waitFor()
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
       if (process.env.DUMB_ACTION_SCREENSHOT_DIR) {

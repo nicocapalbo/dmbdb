@@ -56,7 +56,7 @@ const fallbackSelectionDetails = {
 const settingRoleMeta = {
   actually_varied: {
     label: 'Actually varied',
-    classes: 'border-sky-500/50 bg-sky-950/40 text-sky-200',
+    classes: 'border-[var(--app-accent)] bg-[var(--app-accent-soft)] text-[var(--app-accent)]',
     help: 'This streaming-oriented value changes across the predefined candidate profiles and contributes to the bundle comparison.',
   },
   fixed_constraint: {
@@ -66,7 +66,7 @@ const settingRoleMeta = {
   },
   bundled_assumption: {
     label: 'Bundled assumption',
-    classes: 'border-violet-500/50 bg-violet-950/35 text-violet-200',
+    classes: 'border-[var(--app-accent)] bg-[var(--app-accent-soft)] text-[var(--app-accent)]',
     help: 'This value is part of a predefined profile bundle. It may change from the current command, but it is not varied independently, so the result does not prove this individual value is optimal.',
   },
   infinidysk_recommended: {
@@ -81,12 +81,12 @@ const settingRoleMeta = {
   },
   preserved: {
     label: 'Preserved',
-    classes: 'border-slate-600 bg-slate-900 text-slate-300',
+    classes: 'border-[var(--app-border)] bg-[var(--app-bg-soft)] text-[var(--app-text-muted)]',
     help: 'This existing user value is carried into every candidate unchanged and is not evaluated by the optimizer.',
   },
   legacy: {
     label: 'Legacy result',
-    classes: 'border-slate-600 bg-slate-900 text-slate-300',
+    classes: 'border-[var(--app-border)] bg-[var(--app-bg-soft)] text-[var(--app-text-muted)]',
     help: 'This older job recorded the tested value but did not record its optimizer role or previous value.',
   },
 }
@@ -337,33 +337,33 @@ onUnmounted(stopPolling)
 </script>
 
 <template>
-  <div class="grow overflow-y-auto px-4 pb-6">
+  <div class="dumb-page grow overflow-y-auto px-4 pb-6">
     <div class="mx-auto max-w-7xl space-y-4">
-      <div class="rounded-lg border border-sky-500/35 bg-sky-950/20 p-4">
+      <div class="dumb-panel dumb-panel--quiet p-4">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 class="flex items-center gap-2 text-lg font-semibold text-slate-100">
-              <span class="material-symbols-rounded text-sky-300">speed</span>
+            <h2 class="flex items-center gap-2 text-lg font-semibold text-[var(--app-text)]">
+              <span class="material-symbols-rounded text-[var(--app-accent)]">speed</span>
               InfiniDysk rclone streaming optimizer
             </h2>
-            <p class="mt-1 max-w-4xl text-sm text-slate-300">
+            <p class="mt-1 max-w-4xl text-sm text-[var(--app-text-muted)]">
               Tests bounded rclone profiles through a separate read-only mount, InfiniDysk's real WebDAV server, and your configured Usenet providers. The live mount and its cache are left alone.
             </p>
           </div>
-          <a href="https://dumbarr.com/features/rclone-optimizer/" target="_blank" rel="noopener noreferrer" class="button-small border border-slate-50/20 hover:apply" title="Open the rclone streaming optimizer documentation in a new tab.">
+          <a href="https://dumbarr.com/features/rclone-optimizer/" target="_blank" rel="noopener noreferrer" class="dumb-button" title="Open the rclone streaming optimizer documentation in a new tab.">
             <span class="material-symbols-rounded !text-[18px]">help</span>
             Docs
           </a>
         </div>
-        <div class="mt-3 grid gap-2 text-xs text-slate-300 sm:grid-cols-2 lg:grid-cols-4">
-          <div class="rounded border border-slate-700 bg-slate-950/40 p-2" title="Candidate reads travel through InfiniDysk to the configured Usenet providers and can consume real provider traffic."><strong>Real provider reads</strong><br>Data and rate limits apply.</div>
-          <div class="rounded border border-slate-700 bg-slate-950/40 p-2" title="The optimizer does not clear the production or provider cache. Recent and older selections are only cache-likelihood heuristics."><strong>No cache purge</strong><br>Warm/cold likelihood stays separate.</div>
-          <div class="rounded border border-slate-700 bg-slate-950/40 p-2" title="Testing stops early when InfiniDysk reports strong error, retry, failover, throttle, authentication, or open-circuit signals."><strong>Provider guard</strong><br>Errors, throttling, and open circuits stop testing.</div>
-          <div class="rounded border border-slate-700 bg-slate-950/40 p-2" title="A recommendation is reported for review. DUMB changes rclone only after you explicitly choose Apply recommendation."><strong>Review first</strong><br>Settings are never auto-applied.</div>
+        <div class="mt-3 grid gap-2 text-xs text-[var(--app-text-muted)] sm:grid-cols-2 lg:grid-cols-4">
+          <div class="dumb-panel dumb-panel--inset p-2" title="Candidate reads travel through InfiniDysk to the configured Usenet providers and can consume real provider traffic."><strong>Real provider reads</strong><br>Data and rate limits apply.</div>
+          <div class="dumb-panel dumb-panel--inset p-2" title="The optimizer does not clear the production or provider cache. Recent and older selections are only cache-likelihood heuristics."><strong>No cache purge</strong><br>Warm/cold likelihood stays separate.</div>
+          <div class="dumb-panel dumb-panel--inset p-2" title="Testing stops early when InfiniDysk reports strong error, retry, failover, throttle, authentication, or open-circuit signals."><strong>Provider guard</strong><br>Errors, throttling, and open circuits stop testing.</div>
+          <div class="dumb-panel dumb-panel--inset p-2" title="A recommendation is reported for review. DUMB changes rclone only after you explicitly choose Apply recommendation."><strong>Review first</strong><br>Settings are never auto-applied.</div>
         </div>
       </div>
 
-      <div class="rounded-lg border border-amber-500/50 bg-amber-950/25 p-4 text-amber-100" role="alert">
+      <div class="dumb-alert dumb-alert--warning p-4" role="alert">
         <div class="flex items-start gap-3">
           <span class="material-symbols-rounded mt-0.5 text-amber-300">warning</span>
           <div>
@@ -375,21 +375,21 @@ onUnmounted(stopPolling)
         </div>
       </div>
 
-      <div v-if="job" class="rounded-lg border border-slate-700 bg-slate-900/60 p-4" aria-live="polite">
+      <div v-if="job" class="dumb-panel dumb-panel--quiet p-4" aria-live="polite">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p class="font-semibold text-slate-100">Latest job · {{ job.status }}</p>
-            <p class="text-sm text-slate-400">{{ job.stage }}<span v-if="job.updated_at"> · {{ new Date(job.updated_at).toLocaleString() }}</span></p>
+            <p class="font-semibold text-[var(--app-text)]">Latest job · {{ job.status }}</p>
+            <p class="text-sm text-[var(--app-text-muted)]">{{ job.stage }}<span v-if="job.updated_at"> · {{ new Date(job.updated_at).toLocaleString() }}</span></p>
           </div>
           <div class="flex flex-wrap gap-2">
-            <button v-if="isActive" :disabled="actionPending" class="rounded bg-rose-800 px-3 py-1.5 text-sm hover:bg-rose-700 disabled:opacity-50" title="Stop the background benchmark and clean up its isolated mount and cache." @click="cancelJob">Cancel test</button>
-            <button v-if="canApply" :disabled="actionPending" class="rounded bg-emerald-700 px-3 py-1.5 text-sm hover:bg-emerald-600 disabled:opacity-50" title="Write the recommended managed rclone flags, stop rclone, detach and verify removal of its production FUSE mount, restart the service, and retain the previous command for rollback." @click="applyRecommendation">Apply recommendation</button>
-            <button v-if="canRollback" :disabled="actionPending" class="rounded bg-amber-700 px-3 py-1.5 text-sm hover:bg-amber-600 disabled:opacity-50" title="Restore the previously saved rclone command using the same stop, verified-unmount, restart, and mount-readiness checks." @click="rollbackRecommendation">Roll back</button>
+            <button v-if="isActive" :disabled="actionPending" class="dumb-button dumb-button--danger" title="Stop the background benchmark and clean up its isolated mount and cache." @click="cancelJob">Cancel test</button>
+            <button v-if="canApply" :disabled="actionPending" class="dumb-button dumb-button--primary" title="Write the recommended managed rclone flags, stop rclone, detach and verify removal of its production FUSE mount, restart the service, and retain the previous command for rollback." @click="applyRecommendation">Apply recommendation</button>
+            <button v-if="canRollback" :disabled="actionPending" class="dumb-button" title="Restore the previously saved rclone command using the same stop, verified-unmount, restart, and mount-readiness checks." @click="rollbackRecommendation">Roll back</button>
           </div>
         </div>
         <div v-if="isActive" class="mt-3">
-          <div class="h-2 overflow-hidden rounded bg-slate-800"><div class="h-full bg-sky-500 transition-all" :style="{ width: `${progress}%` }" /></div>
-          <div class="mt-2 grid gap-2 text-xs text-slate-300 sm:grid-cols-2 lg:grid-cols-4">
+          <div class="h-2 overflow-hidden rounded bg-[var(--app-surface-muted)]"><div class="h-full bg-[var(--app-accent)] transition-all" :style="{ width: `${progress}%` }" /></div>
+          <div class="mt-2 grid gap-2 text-xs text-[var(--app-text-muted)] sm:grid-cols-2 lg:grid-cols-4">
             <div title="The rclone settings profile currently being benchmarked.">Candidate: {{ job.live?.candidate || 'preparing' }}</div>
             <div title="Bytes consumed by completed optimizer sample reads in the current candidate.">Read: {{ formatBytes(job.live?.bytes_read) }}</div>
             <div title="InfiniDysk's current active-read count, which can include activity not created by the optimizer.">InfiniDysk reads: {{ infinidyskMetrics(job.live).active_reads ?? '—' }}</div>
@@ -410,11 +410,11 @@ onUnmounted(stopPolling)
         </div>
       </div>
 
-      <div v-if="job?.recommendation" class="rounded-lg border border-emerald-500/35 bg-emerald-950/15 p-4">
+      <div v-if="job?.recommendation" class="dumb-panel dumb-panel--quiet p-4">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h3 class="font-semibold text-emerald-100">Recommendation: {{ job.recommendation.label }}</h3>
-            <p class="mt-1 text-sm text-slate-300">{{ job.recommendation.reason }}</p>
+            <p class="mt-1 text-sm text-[var(--app-text-muted)]">{{ job.recommendation.reason }}</p>
             <p class="mt-2 rounded border border-amber-500/40 bg-amber-950/25 px-3 py-2 text-sm text-amber-100" title="Profiles are compared as complete bundles; the optimizer does not run an independent controlled experiment for every individual flag.">
               <strong>Bundle recommendation, not per-setting proof.</strong>
               {{ job.recommendation.confidence_note || 'The winning profile performed best as a complete predefined bundle. Individual bundled values were not independently optimized.' }}
@@ -425,51 +425,51 @@ onUnmounted(stopPolling)
           </span>
         </div>
         <div class="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-          <div v-for="entry in settingComparison(job.recommendation)" :key="entry.flag" class="rounded border border-slate-700 bg-slate-950/45 p-2 text-xs" :title="settingHelp(entry)">
+          <div v-for="entry in settingComparison(job.recommendation)" :key="entry.flag" class="rounded border border-[var(--app-border)] bg-[var(--app-panel-deep)] p-2 text-xs" :title="settingHelp(entry)">
             <div class="flex flex-wrap items-start justify-between gap-1">
-              <span class="font-mono text-slate-300">{{ entry.flag }}</span>
+              <span class="font-mono text-[var(--app-text-muted)]">{{ entry.flag }}</span>
               <span class="rounded border px-1.5 py-0.5 text-[10px]" :class="settingRole(entry).classes">{{ settingRole(entry).label }}</span>
             </div>
-            <div class="mt-1 font-mono font-semibold text-slate-100">{{ settingTransition(entry) }}</div>
-            <div class="mt-1 text-[11px] text-slate-500">{{ settingImpact(entry) }}</div>
+            <div class="mt-1 font-mono font-semibold text-[var(--app-text)]">{{ settingTransition(entry) }}</div>
+            <div class="mt-1 text-[11px] text-[var(--app-text-faint)]">{{ settingImpact(entry) }}</div>
           </div>
         </div>
         <div class="mt-3 grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
-          <div class="rounded bg-slate-950/35 p-2" title="Average time for scored samples to read the configured startup-buffer target.">Startup buffer<br><strong>{{ job.recommendation.summary?.startup_ms?.toFixed?.(0) ?? '—' }} ms</strong></div>
-          <div class="rounded bg-slate-950/35 p-2" title="Average delay from opening a selected file until the first response byte was received.">First byte<br><strong>{{ job.recommendation.summary?.ttfb_ms?.toFixed?.(0) ?? '—' }} ms</strong></div>
-          <div class="rounded bg-slate-950/35 p-2" title="Average early sequential read throughput across scored samples.">Throughput<br><strong>{{ job.recommendation.summary?.throughput_mib_s?.toFixed?.(1) ?? '—' }} MiB/s</strong></div>
-          <div class="rounded bg-slate-950/35 p-2" title="Average delay for the optimizer's bounded read near the end of each selected file.">Seek<br><strong>{{ job.recommendation.summary?.seek_ms?.toFixed?.(0) ?? '—' }} ms</strong></div>
+          <div class="rounded bg-[var(--app-panel-deep)] p-2" title="Average time for scored samples to read the configured startup-buffer target.">Startup buffer<br><strong>{{ job.recommendation.summary?.startup_ms?.toFixed?.(0) ?? '—' }} ms</strong></div>
+          <div class="rounded bg-[var(--app-panel-deep)] p-2" title="Average delay from opening a selected file until the first response byte was received.">First byte<br><strong>{{ job.recommendation.summary?.ttfb_ms?.toFixed?.(0) ?? '—' }} ms</strong></div>
+          <div class="rounded bg-[var(--app-panel-deep)] p-2" title="Average early sequential read throughput across scored samples.">Throughput<br><strong>{{ job.recommendation.summary?.throughput_mib_s?.toFixed?.(1) ?? '—' }} MiB/s</strong></div>
+          <div class="rounded bg-[var(--app-panel-deep)] p-2" title="Average delay for the optimizer's bounded read near the end of each selected file.">Seek<br><strong>{{ job.recommendation.summary?.seek_ms?.toFixed?.(0) ?? '—' }} ms</strong></div>
         </div>
-        <div class="mt-3 grid gap-2 text-xs text-slate-300 sm:grid-cols-2">
-          <div class="rounded border border-slate-700 p-2" title="Average startup-buffer time for selected files modified within the last seven days. Recent age suggests—but does not prove—a warmer cache path.">Recent / likely warm startup: <strong>{{ warmColdSummary.recent != null ? `${warmColdSummary.recent.toFixed(0)} ms` : 'not sampled' }}</strong></div>
-          <div class="rounded border border-slate-700 p-2" title="Average startup-buffer time for selected files older than seven days. Older age suggests—but does not prove—a colder cache path.">Older / likely cold startup: <strong>{{ warmColdSummary.older != null ? `${warmColdSummary.older.toFixed(0)} ms` : 'not sampled' }}</strong></div>
+        <div class="mt-3 grid gap-2 text-xs text-[var(--app-text-muted)] sm:grid-cols-2">
+          <div class="rounded border border-[var(--app-border)] p-2" title="Average startup-buffer time for selected files modified within the last seven days. Recent age suggests—but does not prove—a warmer cache path.">Recent / likely warm startup: <strong>{{ warmColdSummary.recent != null ? `${warmColdSummary.recent.toFixed(0)} ms` : 'not sampled' }}</strong></div>
+          <div class="rounded border border-[var(--app-border)] p-2" title="Average startup-buffer time for selected files older than seven days. Older age suggests—but does not prove—a colder cache path.">Older / likely cold startup: <strong>{{ warmColdSummary.older != null ? `${warmColdSummary.older.toFixed(0)} ms` : 'not sampled' }}</strong></div>
         </div>
       </div>
 
-      <details v-if="job?.results?.length" class="rounded-lg border border-slate-700 bg-slate-900/45" open>
-        <summary class="cursor-pointer px-4 py-3 font-semibold">Candidate report</summary>
-        <div class="border-t border-slate-700 p-4">
-          <h4 class="font-semibold text-slate-100">What this test did—and did not—optimize</h4>
+      <details v-if="job?.results?.length" class="dumb-panel dumb-panel--quiet" open>
+        <summary class="dumb-panel-heading cursor-pointer px-4 py-3 font-semibold">Candidate report</summary>
+        <div class="border-t border-[var(--app-border)] p-4">
+          <h4 class="font-semibold text-[var(--app-text)]">What this test did—and did not—optimize</h4>
           <div class="mt-3 grid gap-2 text-xs sm:grid-cols-2 lg:grid-cols-4">
             <div v-for="(meta, role) in settingRoleMeta" v-show="role !== 'legacy'" :key="role" class="rounded border p-3" :class="meta.classes" :title="meta.help"><strong>{{ meta.label }}</strong><p class="mt-1 opacity-90">{{ meta.help }}</p></div>
           </div>
-          <p class="mt-3 rounded border border-slate-700 bg-slate-950/35 p-3 text-xs text-slate-300">
+          <p class="mt-3 rounded border border-[var(--app-border)] bg-[var(--app-panel-deep)] p-3 text-xs text-[var(--app-text-muted)]">
             <strong>Preserved settings are outside this optimizer's intended streaming dimensions.</strong>
             Apart from the temporary mount path, cache directory, loopback RC, read-only, log-level, and optional bandwidth plumbing required to isolate the test, DUMB carries all other existing rclone flags into every candidate unchanged. Their values are not exposed here because a command can contain credentials. They are expected not to determine this comparison, but an unusual custom rclone flag can still affect behavior and should be reviewed manually.
           </p>
           <div class="mt-3">
-            <h5 class="text-sm font-medium text-slate-200">Fixed across every candidate</h5>
+            <h5 class="text-sm font-medium text-[var(--app-text)]">Fixed across every candidate</h5>
             <div class="mt-2 grid gap-2 text-xs sm:grid-cols-2 lg:grid-cols-3">
-              <div v-for="constraint in fixedConstraintSummary" :key="constraint.label" class="rounded border border-amber-500/30 bg-amber-950/15 p-2" :title="constraint.help"><span class="text-slate-400">{{ constraint.label }}</span><br><strong class="text-amber-100">{{ constraint.value }}</strong></div>
+              <div v-for="constraint in fixedConstraintSummary" :key="constraint.label" class="rounded border border-amber-500/30 bg-amber-950/15 p-2" :title="constraint.help"><span class="text-[var(--app-text-muted)]">{{ constraint.label }}</span><br><strong class="text-amber-100">{{ constraint.value }}</strong></div>
             </div>
-            <p class="mt-2 text-xs text-slate-400" title="The startup buffer is part of how startup time is measured; it is not an rclone value being optimized.">Measurement target: {{ job.limits?.startup_buffer_mib ?? '—' }} MiB must be read before the startup-buffer timer is satisfied. The provider-byte budget is {{ job.limits?.max_test_download_gib ?? '—' }} GiB for the complete test, not a candidate setting.</p>
+            <p class="mt-2 text-xs text-[var(--app-text-muted)]" title="The startup buffer is part of how startup time is measured; it is not an rclone value being optimized.">Measurement target: {{ job.limits?.startup_buffer_mib ?? '—' }} MiB must be read before the startup-buffer timer is satisfied. The provider-byte budget is {{ job.limits?.max_test_download_gib ?? '—' }} GiB for the complete test, not a candidate setting.</p>
           </div>
         </div>
-        <div class="overflow-x-auto border-t border-slate-700">
+        <div class="overflow-x-auto border-t border-[var(--app-border)]">
           <table class="w-full min-w-[760px] text-left text-sm">
-            <thead class="bg-slate-800 text-xs uppercase text-slate-300"><tr><th class="p-2" title="Bounded rclone settings profile tested through an isolated shadow mount.">Profile</th><th class="p-2" title="Average time to fill the configured startup-buffer target.">Startup</th><th class="p-2" title="Average time to receive the first byte after opening a file.">First byte</th><th class="p-2" title="Average early sequential read rate.">Throughput</th><th class="p-2" title="Average bounded seek-read latency near the end of a file.">Seek</th><th class="p-2" title="Peak resident memory observed for the candidate rclone process tree.">Memory</th><th class="p-2" title="Samples used for scoring versus samples excluded because they failed or were incomplete.">Samples</th><th class="p-2" title="InfiniDysk trace availability, retained matches, observed provider bytes, and provider-guard state.">InfiniDysk</th></tr></thead>
+            <thead class="bg-[var(--app-surface-muted)] text-xs uppercase text-[var(--app-text-muted)]"><tr><th class="p-2" title="Bounded rclone settings profile tested through an isolated shadow mount.">Profile</th><th class="p-2" title="Average time to fill the configured startup-buffer target.">Startup</th><th class="p-2" title="Average time to receive the first byte after opening a file.">First byte</th><th class="p-2" title="Average early sequential read rate.">Throughput</th><th class="p-2" title="Average bounded seek-read latency near the end of a file.">Seek</th><th class="p-2" title="Peak resident memory observed for the candidate rclone process tree.">Memory</th><th class="p-2" title="Samples used for scoring versus samples excluded because they failed or were incomplete.">Samples</th><th class="p-2" title="InfiniDysk trace availability, retained matches, observed provider bytes, and provider-guard state.">InfiniDysk</th></tr></thead>
             <tbody>
-              <tr v-for="result in job.results" :key="result.id" class="border-t border-slate-800">
+              <tr v-for="result in job.results" :key="result.id" class="border-t border-[var(--app-border)]">
                 <td class="p-2 font-medium">{{ result.label }}</td>
                 <td class="p-2">{{ result.summary?.startup_ms != null ? `${result.summary.startup_ms.toFixed(0)} ms` : '—' }}</td>
                 <td class="p-2">{{ result.summary?.ttfb_ms != null ? `${result.summary.ttfb_ms.toFixed(0)} ms` : '—' }}</td>
@@ -477,32 +477,32 @@ onUnmounted(stopPolling)
                 <td class="p-2">{{ result.summary?.seek_ms != null ? `${result.summary.seek_ms.toFixed(0)} ms` : '—' }}</td>
                 <td class="p-2">{{ result.resources?.rss_mib != null ? `${result.resources.rss_mib.toFixed(0)} MiB` : '—' }}</td>
                 <td class="p-2">{{ result.summary?.scored_samples || 0 }} scored / {{ result.summary?.excluded_samples || 0 }} excluded</td>
-                <td class="p-2"><span v-if="result.trace_capture?.available === false" class="text-amber-300" title="InfiniDysk stream tracing could not be enabled or queried for this candidate.">trace capture unavailable</span><span v-else-if="result.trace_capture?.available === true" title="Number of retained InfiniDysk stream sessions matched to this candidate's selected paths and time window.">{{ result.trace_count || 0 }} traces</span><span v-else class="text-slate-400" title="This older result did not record whether InfiniDysk trace capture was available.">trace status unknown</span> · <span title="Increase in InfiniDysk's total provider-fetched bytes across this candidate. Unrelated InfiniDysk activity can affect this delta.">{{ formatBytes(result.provider_bytes_delta) }} fetched</span><span v-if="result.provider_guard_stop" class="ml-1 text-amber-300" title="The remaining candidate matrix stopped because InfiniDysk reported strong provider error, retry, failover, throttle, authentication, or open-circuit signals.">guard stop</span></td>
+                <td class="p-2"><span v-if="result.trace_capture?.available === false" class="text-amber-300" title="InfiniDysk stream tracing could not be enabled or queried for this candidate.">trace capture unavailable</span><span v-else-if="result.trace_capture?.available === true" title="Number of retained InfiniDysk stream sessions matched to this candidate's selected paths and time window.">{{ result.trace_count || 0 }} traces</span><span v-else class="text-[var(--app-text-muted)]" title="This older result did not record whether InfiniDysk trace capture was available.">trace status unknown</span> · <span title="Increase in InfiniDysk's total provider-fetched bytes across this candidate. Unrelated InfiniDysk activity can affect this delta.">{{ formatBytes(result.provider_bytes_delta) }} fetched</span><span v-if="result.provider_guard_stop" class="ml-1 text-amber-300" title="The remaining candidate matrix stopped because InfiniDysk reported strong provider error, retry, failover, throttle, authentication, or open-circuit signals.">guard stop</span></td>
               </tr>
             </tbody>
           </table>
         </div>
-        <div class="space-y-2 border-t border-slate-700 p-3">
-          <details v-for="result in job.results" :key="`${result.id}-settings`" class="rounded border border-slate-700 bg-slate-950/35 p-2 text-xs text-slate-300" open>
-            <summary class="cursor-pointer font-medium text-slate-200" title="Show every optimizer-relevant effective rclone value used for this candidate, including current-to-tested changes and its evaluation role.">{{ result.label }} · complete settings compared</summary>
+        <div class="space-y-2 border-t border-[var(--app-border)] p-3">
+          <details v-for="result in job.results" :key="`${result.id}-settings`" class="rounded border border-[var(--app-border)] bg-[var(--app-panel-deep)] p-2 text-xs text-[var(--app-text-muted)]" open>
+            <summary class="cursor-pointer font-medium text-[var(--app-text)]" title="Show every optimizer-relevant effective rclone value used for this candidate, including current-to-tested changes and its evaluation role.">{{ result.label }} · complete settings compared</summary>
             <div class="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-              <div v-for="entry in settingComparison(result)" :key="`${result.id}-${entry.flag}`" class="rounded border border-slate-800 bg-slate-950/45 p-2" :title="settingHelp(entry)">
+              <div v-for="entry in settingComparison(result)" :key="`${result.id}-${entry.flag}`" class="rounded border border-[var(--app-border)] bg-[var(--app-panel-deep)] p-2" :title="settingHelp(entry)">
                 <div class="flex flex-wrap items-start justify-between gap-1">
-                  <span class="font-mono text-slate-300">{{ entry.flag }}</span>
+                  <span class="font-mono text-[var(--app-text-muted)]">{{ entry.flag }}</span>
                   <span class="rounded border px-1.5 py-0.5 text-[10px]" :class="settingRole(entry).classes">{{ settingRole(entry).label }}</span>
                 </div>
-                <div class="mt-1 font-mono font-semibold text-slate-100">{{ settingTransition(entry) }}</div>
-                <div v-if="entry.changed_from_current === true" class="mt-1 text-slate-500">current → tested</div>
-                <div v-else-if="entry.changed_from_current === false" class="mt-1 text-slate-500">unchanged from current</div>
-                <div class="mt-1 text-[11px] text-slate-500">{{ settingImpact(entry) }}</div>
+                <div class="mt-1 font-mono font-semibold text-[var(--app-text)]">{{ settingTransition(entry) }}</div>
+                <div v-if="entry.changed_from_current === true" class="mt-1 text-[var(--app-text-faint)]">current → tested</div>
+                <div v-else-if="entry.changed_from_current === false" class="mt-1 text-[var(--app-text-faint)]">unchanged from current</div>
+                <div class="mt-1 text-[11px] text-[var(--app-text-faint)]">{{ settingImpact(entry) }}</div>
               </div>
             </div>
-            <p class="mt-2 text-slate-500">Apart from isolation/safety plumbing, every other existing user flag was preserved unchanged and was not evaluated. Values are intentionally omitted because commands can contain credentials.</p>
-            <p class="mt-1" :class="result.shadow_mount_cleanup_verified ? 'text-emerald-300' : 'text-slate-500'">Isolated candidate shadow mount: {{ result.shadow_mount_cleanup_verified ? 'removal verified' : 'cleanup status unavailable for this older result' }}</p>
+            <p class="mt-2 text-[var(--app-text-faint)]">Apart from isolation/safety plumbing, every other existing user flag was preserved unchanged and was not evaluated. Values are intentionally omitted because commands can contain credentials.</p>
+            <p class="mt-1" :class="result.shadow_mount_cleanup_verified ? 'text-emerald-300' : 'text-[var(--app-text-faint)]'">Isolated candidate shadow mount: {{ result.shadow_mount_cleanup_verified ? 'removal verified' : 'cleanup status unavailable for this older result' }}</p>
           </details>
-          <details v-for="result in job.results" :key="`${result.id}-infinidysk`" class="rounded border border-slate-700 bg-slate-950/35 p-2 text-xs text-slate-300">
-            <summary class="cursor-pointer font-medium text-slate-200" title="Expand InfiniDysk overview-window metrics and candidate-matched retained stream traces for this rclone profile.">{{ result.label }} · InfiniDysk provider evidence</summary>
-            <p class="mt-2 text-slate-500" title="These four values come from InfiniDysk's overview metrics after the candidate. They can include unrelated InfiniDysk activity, which is why the media stack should be idle during testing.">Overview-window snapshot—not candidate-only. Matched retained traces below are the candidate-specific evidence.</p>
+          <details v-for="result in job.results" :key="`${result.id}-infinidysk`" class="rounded border border-[var(--app-border)] bg-[var(--app-panel-deep)] p-2 text-xs text-[var(--app-text-muted)]">
+            <summary class="cursor-pointer font-medium text-[var(--app-text)]" title="Expand InfiniDysk overview-window metrics and candidate-matched retained stream traces for this rclone profile.">{{ result.label }} · InfiniDysk provider evidence</summary>
+            <p class="mt-2 text-[var(--app-text-faint)]" title="These four values come from InfiniDysk's overview metrics after the candidate. They can include unrelated InfiniDysk activity, which is why the media stack should be idle during testing.">Overview-window snapshot—not candidate-only. Matched retained traces below are the candidate-specific evidence.</p>
             <div class="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
               <div title="Median provider-fetch latency in InfiniDysk's current overview window: 50% of observed provider fetches completed at or below this time."><span class="underline decoration-dotted underline-offset-2">Provider p50</span>: {{ infinidyskMetrics(result).after?.provider_latency_p50_ms ?? '—' }} ms</div>
               <div title="95th-percentile provider-fetch latency in InfiniDysk's current overview window: 95% completed at or below this time, while the slowest 5% took longer."><span class="underline decoration-dotted underline-offset-2">Provider p95</span>: {{ infinidyskMetrics(result).after?.provider_latency_p95_ms ?? '—' }} ms</div>
@@ -510,25 +510,25 @@ onUnmounted(stopPolling)
               <div title="InfiniDysk in-flight article throttle events reported by the overview snapshot. A nonzero or increasing value indicates provider/read concurrency was constrained."><span class="underline decoration-dotted underline-offset-2">Throttle events</span>: {{ infinidyskMetrics(result).after?.throttle_events ?? '—' }}</div>
             </div>
             <p v-if="result.trace_capture?.available === false" class="mt-2 text-amber-300">InfiniDysk stream tracing was unavailable for this candidate. The performance measurements remain available, but no provider trace correlation was possible.</p>
-            <p v-else-if="result.trace_capture == null" class="mt-2 text-slate-500">This older job did not record trace-capture availability. Its performance measurements remain available, but the absence of matching traces cannot be classified.</p>
-            <p v-else-if="!result.stream_traces?.length" class="mt-2 text-slate-500">Trace capture was available, but no retained stream trace matched this candidate's selected paths.</p>
-            <div class="mt-3 rounded border border-slate-800 bg-slate-950/40 p-2">
+            <p v-else-if="result.trace_capture == null" class="mt-2 text-[var(--app-text-faint)]">This older job did not record trace-capture availability. Its performance measurements remain available, but the absence of matching traces cannot be classified.</p>
+            <p v-else-if="!result.stream_traces?.length" class="mt-2 text-[var(--app-text-faint)]">Trace capture was available, but no retained stream trace matched this candidate's selected paths.</p>
+            <div class="mt-3 rounded border border-[var(--app-border)] bg-[var(--app-panel-deep)] p-2">
               <div class="flex flex-wrap items-center justify-between gap-1">
-                <h6 class="font-medium text-slate-200" title="These values aggregate all retained InfiniDysk stream sessions matched to this candidate's selected paths and test time window.">Candidate-matched retained trace summary</h6>
-                <span class="text-slate-500">{{ retainedTraceSummary(result).matched }} matched</span>
+                <h6 class="font-medium text-[var(--app-text)]" title="These values aggregate all retained InfiniDysk stream sessions matched to this candidate's selected paths and test time window.">Candidate-matched retained trace summary</h6>
+                <span class="text-[var(--app-text-faint)]">{{ retainedTraceSummary(result).matched }} matched</span>
               </div>
               <div class="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
-                <div title="Unique provider nicknames recorded across every candidate-matched retained stream trace."><span class="underline decoration-dotted underline-offset-2">Providers</span><br><strong :class="retainedTraceSummary(result).available ? 'text-slate-100' : 'text-slate-500'">{{ retainedTraceSummary(result).providers }}</strong></div>
-                <div title="Sum of retry counts recorded across all candidate-matched retained stream traces."><span class="underline decoration-dotted underline-offset-2">Retries</span><br><strong :class="retainedTraceSummary(result).available ? 'text-slate-100' : 'text-slate-500'">{{ retainedTraceSummary(result).available ? retainedTraceSummary(result).retries : 'not available' }}</strong></div>
-                <div title="Sum of bytes served recorded across all candidate-matched retained stream traces."><span class="underline decoration-dotted underline-offset-2">Bytes</span><br><strong :class="retainedTraceSummary(result).available ? 'text-slate-100' : 'text-slate-500'">{{ retainedTraceSummary(result).available ? formatBytes(retainedTraceSummary(result).bytesServed) : 'not available' }}</strong></div>
-                <div title="Cumulative retained-event time spent waiting on provider work across all candidate-matched traces."><span class="underline decoration-dotted underline-offset-2">Provider wait</span><br><strong :class="retainedTraceSummary(result).available ? 'text-slate-100' : 'text-slate-500'">{{ retainedTraceSummary(result).available ? `${retainedTraceSummary(result).providerWaitMs} ms` : 'not available' }}</strong></div>
-                <div title="Cumulative retained-event time spent acquiring provider connections across all candidate-matched traces."><span class="underline decoration-dotted underline-offset-2">Connection wait</span><br><strong :class="retainedTraceSummary(result).available ? 'text-slate-100' : 'text-slate-500'">{{ retainedTraceSummary(result).available ? `${retainedTraceSummary(result).connectionWaitMs} ms` : 'not available' }}</strong></div>
+                <div title="Unique provider nicknames recorded across every candidate-matched retained stream trace."><span class="underline decoration-dotted underline-offset-2">Providers</span><br><strong :class="retainedTraceSummary(result).available ? 'text-[var(--app-text)]' : 'text-[var(--app-text-faint)]'">{{ retainedTraceSummary(result).providers }}</strong></div>
+                <div title="Sum of retry counts recorded across all candidate-matched retained stream traces."><span class="underline decoration-dotted underline-offset-2">Retries</span><br><strong :class="retainedTraceSummary(result).available ? 'text-[var(--app-text)]' : 'text-[var(--app-text-faint)]'">{{ retainedTraceSummary(result).available ? retainedTraceSummary(result).retries : 'not available' }}</strong></div>
+                <div title="Sum of bytes served recorded across all candidate-matched retained stream traces."><span class="underline decoration-dotted underline-offset-2">Bytes</span><br><strong :class="retainedTraceSummary(result).available ? 'text-[var(--app-text)]' : 'text-[var(--app-text-faint)]'">{{ retainedTraceSummary(result).available ? formatBytes(retainedTraceSummary(result).bytesServed) : 'not available' }}</strong></div>
+                <div title="Cumulative retained-event time spent waiting on provider work across all candidate-matched traces."><span class="underline decoration-dotted underline-offset-2">Provider wait</span><br><strong :class="retainedTraceSummary(result).available ? 'text-[var(--app-text)]' : 'text-[var(--app-text-faint)]'">{{ retainedTraceSummary(result).available ? `${retainedTraceSummary(result).providerWaitMs} ms` : 'not available' }}</strong></div>
+                <div title="Cumulative retained-event time spent acquiring provider connections across all candidate-matched traces."><span class="underline decoration-dotted underline-offset-2">Connection wait</span><br><strong :class="retainedTraceSummary(result).available ? 'text-[var(--app-text)]' : 'text-[var(--app-text-faint)]'">{{ retainedTraceSummary(result).available ? `${retainedTraceSummary(result).connectionWaitMs} ms` : 'not available' }}</strong></div>
               </div>
-              <p v-if="!retainedTraceSummary(result).available" class="mt-2 text-slate-500">These fields remain visible so the report is explicit: no candidate-matched retained trace was available from which to calculate them.</p>
+              <p v-if="!retainedTraceSummary(result).available" class="mt-2 text-[var(--app-text-faint)]">These fields remain visible so the report is explicit: no candidate-matched retained trace was available from which to calculate them.</p>
             </div>
             <div v-if="result.stream_traces?.length" class="mt-2 space-y-1">
-              <p class="font-medium text-slate-400">Individual matched traces</p>
-              <div v-for="trace in result.stream_traces" :key="trace.session_id" class="rounded border border-slate-800 p-2" title="A retained InfiniDysk stream session matched to one of this candidate's selected mount-relative paths and test time window.">
+              <p class="font-medium text-[var(--app-text-muted)]">Individual matched traces</p>
+              <div v-for="trace in result.stream_traces" :key="trace.session_id" class="rounded border border-[var(--app-border)] p-2" title="A retained InfiniDysk stream session matched to one of this candidate's selected mount-relative paths and test time window.">
                 <span class="font-mono" title="The InfiniDysk request path recorded for this matched stream session.">{{ trace.path }}</span><br>
                 <span title="Provider nicknames recorded in the matched session's retained events.">Providers: {{ trace.providers?.join(', ') || 'none recorded' }}</span>
                 · <span title="Sum of retry counts recorded by retained events for this matched session.">retries: {{ trace.retries || 0 }}</span>
@@ -541,53 +541,53 @@ onUnmounted(stopPolling)
         </div>
       </details>
 
-      <div class="rounded-lg border border-slate-700 bg-slate-900/50 p-4">
+      <div class="dumb-panel dumb-panel--quiet p-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <div><h3 class="font-semibold">1. Select test content</h3><p class="text-xs text-slate-400" title="Recent and older labels estimate cache likelihood only. InfiniDysk's provider metrics and traces show what actually happened.">DUMB suggests a representative starting set from active InfiniDysk Arr categories. Keep those files, replace them, or combine them with your own choices—up to eight total. Age is only a cache-likelihood heuristic.</p></div>
-          <button :disabled="loadingContent || isActive" class="rounded bg-slate-700 px-3 py-1.5 text-sm hover:bg-slate-600 disabled:opacity-50" title="Scan active InfiniDysk content categories again and generate a fresh representative automatic selection." @click="loadContent">{{ loadingContent ? 'Scanning…' : 'Rescan content' }}</button>
+          <div><h3 class="font-semibold">1. Select test content</h3><p class="text-xs text-[var(--app-text-muted)]" title="Recent and older labels estimate cache likelihood only. InfiniDysk's provider metrics and traces show what actually happened.">DUMB suggests a representative starting set from active InfiniDysk Arr categories. Keep those files, replace them, or combine them with your own choices—up to eight total. Age is only a cache-likelihood heuristic.</p></div>
+          <button :disabled="loadingContent || isActive" class="dumb-button" title="Scan active InfiniDysk content categories again and generate a fresh representative automatic selection." @click="loadContent">{{ loadingContent ? 'Scanning…' : 'Rescan content' }}</button>
         </div>
         <div v-if="content" class="mt-3">
-          <div class="mb-2 flex flex-wrap items-center gap-2 text-xs text-slate-400"><span title="Directory entries inspected during the bounded metadata scan.">{{ content.scanned }} entries scanned</span><span>·</span><span title="Choose between one and eight files. Automatic suggestions are optional.">{{ selectedPaths.length }}/8 selected</span><span v-if="content.truncated" title="Discovery stopped at its time or entry bound instead of enumerating the complete remote library.">· bounded scan stopped early</span></div>
-          <div v-if="automaticSelectionPaths.length" class="mb-2 flex flex-wrap items-center justify-between gap-2 rounded border border-sky-500/35 bg-sky-950/20 px-3 py-2 text-xs text-slate-300">
-            <span><strong class="text-sky-200">Automatic starting set:</strong> {{ automaticSelectionPaths.length }} representative files are pinned to the top and labeled with why they were chosen. You may keep, replace, or mix these selections.</span>
-            <button :disabled="isActive" class="rounded border border-sky-500/40 px-2 py-1 text-sky-200 hover:bg-sky-900/40 disabled:opacity-50" title="Discard your current choices and restore DUMB's representative automatic selection." @click="restoreAutomaticSelection">Restore automatic selection</button>
+          <div class="mb-2 flex flex-wrap items-center gap-2 text-xs text-[var(--app-text-muted)]"><span title="Directory entries inspected during the bounded metadata scan.">{{ content.scanned }} entries scanned</span><span>·</span><span title="Choose between one and eight files. Automatic suggestions are optional.">{{ selectedPaths.length }}/8 selected</span><span v-if="content.truncated" title="Discovery stopped at its time or entry bound instead of enumerating the complete remote library.">· bounded scan stopped early</span></div>
+          <div v-if="automaticSelectionPaths.length" class="mb-2 flex flex-wrap items-center justify-between gap-2 rounded border border-[var(--app-accent)] bg-[var(--app-accent-soft)] px-3 py-2 text-xs text-[var(--app-text-muted)]">
+            <span><strong class="text-[var(--app-accent)]">Automatic starting set:</strong> {{ automaticSelectionPaths.length }} representative files are pinned to the top and labeled with why they were chosen. You may keep, replace, or mix these selections.</span>
+            <button :disabled="isActive" class="dumb-button" title="Discard your current choices and restore DUMB's representative automatic selection." @click="restoreAutomaticSelection">Restore automatic selection</button>
           </div>
-          <div v-if="content.active_categories?.length" class="mb-2 rounded border border-slate-700 bg-slate-950/35 px-3 py-2 text-xs text-slate-400" title="DUMB derives these categories from enabled Arr instances linked to InfiniDysk and scans them through the configured production mount for metadata only.">
-            <strong class="text-slate-300">Content source:</strong>
+          <div v-if="content.active_categories?.length" class="mb-2 rounded border border-[var(--app-border)] bg-[var(--app-panel-deep)] px-3 py-2 text-xs text-[var(--app-text-muted)]" title="DUMB derives these categories from enabled Arr instances linked to InfiniDysk and scans them through the configured production mount for metadata only.">
+            <strong class="text-[var(--app-text-muted)]">Content source:</strong>
             {{ content.content_base }}
             <span> · active categories:</span>
-            <span v-for="(category, index) in content.active_categories" :key="category.category" :class="category.available ? 'text-slate-300' : 'text-amber-300'">
+            <span v-for="(category, index) in content.active_categories" :key="category.category" :class="category.available ? 'text-[var(--app-text-muted)]' : 'text-amber-300'">
               {{ index ? ', ' : ' ' }}{{ category.category }} ({{ category.available ? `${category.found} found` : 'missing' }})
             </span>
           </div>
-          <input v-model="search" class="w-full rounded border border-slate-600 bg-slate-950 px-3 py-2 text-sm" placeholder="Filter available media paths" title="Filter the displayed media list by its friendly InfiniDysk content path. Automatic suggestions remain pinned when they match the filter." />
-          <div class="mt-2 max-h-64 overflow-auto rounded border border-slate-700">
-            <label v-for="file in filteredFiles" :key="file.path" class="flex cursor-pointer items-start gap-2 border-b border-slate-800 px-3 py-2 text-sm last:border-0 hover:bg-slate-800/50" :class="automaticSelectionDetails(file) ? 'bg-sky-950/15' : ''" :title="automaticSelectionDetails(file)?.reason || `Use ${fileDisplayPath(file)} as one of the optimizer's test files.`">
+          <input v-model="search" class="dumb-control w-full px-3 py-2 text-sm" placeholder="Filter available media paths" title="Filter the displayed media list by its friendly InfiniDysk content path. Automatic suggestions remain pinned when they match the filter." />
+          <div class="mt-2 max-h-64 overflow-auto rounded border border-[var(--app-border)]">
+            <label v-for="file in filteredFiles" :key="file.path" class="flex cursor-pointer items-start gap-2 border-b border-[var(--app-border)] px-3 py-2 text-sm last:border-0 hover:bg-[var(--app-surface-muted)]" :class="automaticSelectionDetails(file) ? 'bg-[var(--app-accent-soft)]' : ''" :title="automaticSelectionDetails(file)?.reason || `Use ${fileDisplayPath(file)} as one of the optimizer's test files.`">
               <input type="checkbox" class="mt-1" :checked="selectedSet.has(file.path)" :disabled="isActive" :aria-label="`${selectedSet.has(file.path) ? 'Remove' : 'Add'} ${fileDisplayPath(file)}`" @change="togglePath(file.path)" />
               <span class="min-w-0 flex-1">
                 <span class="flex min-w-0 items-center gap-2">
                   <span class="block min-w-0 flex-1 truncate">{{ fileDisplayPath(file) }}</span>
-                  <span v-if="automaticSelectionDetails(file)" class="shrink-0 rounded border border-sky-500/40 bg-sky-950/40 px-1.5 py-0.5 text-[10px] font-medium text-sky-200" :title="automaticSelectionDetails(file).reason">{{ automaticSelectionDetails(file).label }}</span>
+                  <span v-if="automaticSelectionDetails(file)" class="shrink-0 rounded border border-[var(--app-accent)] bg-[var(--app-accent-soft)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--app-accent)]" :title="automaticSelectionDetails(file).reason">{{ automaticSelectionDetails(file).label }}</span>
                 </span>
-                <span class="text-xs text-slate-500">{{ file.size_label }} · {{ file.age_bucket }}</span>
-                <span v-if="automaticSelectionDetails(file)" class="block truncate text-xs text-sky-300/75" :title="automaticSelectionDetails(file).reason">{{ automaticSelectionDetails(file).reason }}</span>
+                <span class="text-xs text-[var(--app-text-faint)]">{{ file.size_label }} · {{ file.age_bucket }}</span>
+                <span v-if="automaticSelectionDetails(file)" class="block truncate text-xs text-[var(--app-accent)]/75" :title="automaticSelectionDetails(file).reason">{{ automaticSelectionDetails(file).reason }}</span>
               </span>
             </label>
           </div>
         </div>
       </div>
 
-      <div class="rounded-lg border border-slate-700 bg-slate-900/50 p-4">
+      <div class="dumb-panel dumb-panel--quiet p-4">
         <h3 class="font-semibold">2. Set safety limits</h3>
         <div class="mt-3 rounded border border-amber-500/45 bg-amber-950/25 px-3 py-2 text-sm text-amber-100" role="note">
           <strong>Default starting placeholders only—not recommendations.</strong>
           DUMB does not calculate these values from your CPU, RAM, cache disk, ISP bandwidth, InfiniDysk workload, or provider limits. Review and change every value for this deployment before testing; the values below become the real limits used by the job.
         </div>
         <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <label class="text-xs text-slate-400" title="Controls how many bounded rclone profiles are tested. More profiles consume more time and provider traffic."><span class="flex items-center gap-1">Test depth <span class="material-symbols-rounded !text-[15px] text-slate-500" aria-hidden="true">help</span></span><select v-model="depth" :disabled="isActive" class="mt-1 w-full rounded border border-slate-600 bg-slate-950 px-2 py-2 text-sm text-slate-100" title="Quick tests 2 profiles, Standard tests 4, and Thorough tests 6. Choose based on your available time and provider budget."><option value="quick">Quick · 2 profiles</option><option value="standard">Standard · 4 profiles</option><option value="thorough">Thorough · 6 profiles</option></select></label>
-          <label v-for="field in limitFields" :key="field.key" class="text-xs text-slate-400" :title="field.help">
-            <span class="flex items-center gap-1">{{ field.label }} <span class="material-symbols-rounded !text-[15px] text-slate-500" aria-hidden="true">help</span></span>
-            <input v-model.number="limits[field.key]" type="number" :min="field.min" :max="field.max" :step="field.step" :disabled="isActive" class="mt-1 w-full rounded border border-slate-600 bg-slate-950 px-2 py-2 text-sm text-slate-100" :title="field.help" />
+          <label class="text-xs text-[var(--app-text-muted)]" title="Controls how many bounded rclone profiles are tested. More profiles consume more time and provider traffic."><span class="flex items-center gap-1">Test depth <span class="material-symbols-rounded !text-[15px] text-[var(--app-text-faint)]" aria-hidden="true">help</span></span><select v-model="depth" :disabled="isActive" class="dumb-control mt-1 w-full px-2 py-2 text-sm" title="Quick tests 2 profiles, Standard tests 4, and Thorough tests 6. Choose based on your available time and provider budget."><option value="quick">Quick · 2 profiles</option><option value="standard">Standard · 4 profiles</option><option value="thorough">Thorough · 6 profiles</option></select></label>
+          <label v-for="field in limitFields" :key="field.key" class="text-xs text-[var(--app-text-muted)]" :title="field.help">
+            <span class="flex items-center gap-1">{{ field.label }} <span class="material-symbols-rounded !text-[15px] text-[var(--app-text-faint)]" aria-hidden="true">help</span></span>
+            <input v-model.number="limits[field.key]" type="number" :min="field.min" :max="field.max" :step="field.step" :disabled="isActive" class="dumb-control mt-1 w-full px-2 py-2 text-sm" :title="field.help" />
           </label>
         </div>
         <p class="mt-3 text-xs text-amber-200/85" title="These controls reduce risk but cannot guarantee an exact provider-byte total or prevent every temporary rclone cache overshoot.">Rclone's maximum VFS cache size is an eviction target, not an absolute byte-perfect ceiling. The test/provider budget bounds requested reads and also reconciles InfiniDysk's observed provider-byte delta after each profile; rclone read-ahead can cause a small final overshoot. The optimizer enforces the free-disk and memory checks during reads.</p>
@@ -595,7 +595,7 @@ onUnmounted(stopPolling)
 
       <div v-if="error" class="rounded border border-rose-500/40 bg-rose-950/30 p-3 text-sm text-rose-200">{{ error }}</div>
       <div class="flex justify-end">
-        <button :disabled="actionPending || isActive || !selectedPaths.length || loadingContent" class="rounded bg-sky-700 px-5 py-2 font-medium hover:bg-sky-600 disabled:cursor-not-allowed disabled:opacity-50" title="Start the background benchmark with the files, profile depth, and deployment-specific limits currently shown. Nothing is applied automatically." @click="startJob">
+        <button :disabled="actionPending || isActive || !selectedPaths.length || loadingContent" class="dumb-button dumb-button--primary px-5 py-2" title="Start the background benchmark with the files, profile depth, and deployment-specific limits currently shown. Nothing is applied automatically." @click="startJob">
           {{ actionPending ? 'Working…' : 'Start background optimization' }}
         </button>
       </div>

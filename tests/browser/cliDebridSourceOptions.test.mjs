@@ -16,7 +16,7 @@ before(async () => {
     import { createPinia } from 'pinia'
     import { useOnboardingStore } from './stores/onboarding.js'
     import Options from './components/onboarding/Step4ServiceOptions.vue'
-    const input = window.__clydeInput
+    const input = window.__cliDebridInput
     const pinia = createPinia()
     const store = useOnboardingStore(pinia)
     store.coreServices = [{ name: 'cli_debrid' }]
@@ -26,18 +26,18 @@ before(async () => {
     const app = createApp(Options)
     app.use(pinia)
     app.mount('#app')
-    window.clydeOptions = {
+    window.cliDebridOptions = {
       snapshot: () => JSON.parse(JSON.stringify({
         edits: store._userServiceOptions,
         effective: { ...store.currentServiceOptions.options, ...store._userServiceOptions.cli_debrid },
         payload: store.reviewPayload,
-        writes: window.__clydeWrites || [],
+        writes: window.__cliDebridWrites || [],
       })),
       replaceMetadata: metadata => { store._coreMeta = [metadata] },
     }
     addEventListener('pagehide', () => app.unmount(), { once: true })
   `, { modules: {
-    '~/services/useService.js': "export default () => ({ configService: { updateConfig() { (window.__clydeWrites ||= []).push('update'); throw new Error('Unexpected configuration write') } } })",
+    '~/services/useService.js': "export default () => ({ configService: { updateConfig() { (window.__cliDebridWrites ||= []).push('update'); throw new Error('Unexpected configuration write') } } })",
     '~/stores/processes.js': "export const useProcessesStore = () => ({ projectName: 'DUMB' })",
     '~/stores/setupArrangements.js': 'export const useSetupArrangementsStore = () => ({})',
   } })
@@ -52,31 +52,31 @@ before(async () => {
 after(async () => { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); await wizard.close() })
 
 const metadata = (source = {}) => ({
-  key: 'cli_debrid', name: 'Clyde', dependencies: [],
+  key: 'cli_debrid', name: 'CLI Debrid', dependencies: [],
   service_options: { cli_debrid: {
     release_version_enabled: true, release_version: 'v5.0.0', branch_enabled: false,
     branch: 'main', commit_sha: '', mount_backend: 'auto', battery_mode: 'auto', ...source,
   }, cli_battery: { port: 5001 }, phalanx_db: { port: 5002 } },
   service_option_descriptions: { cli_debrid: { mount_backend: 'Mount support', battery_mode: 'Download API support' } },
   service_option_choices: { cli_debrid: {
-    mount_backend: [{ value: 'auto', label: 'Auto' }, { value: 'builtin', label: 'Clyde engine' }, { value: 'zurg', label: 'Managed Zurg' }, { value: 'external', label: 'Existing external mount' }],
+    mount_backend: [{ value: 'auto', label: 'Auto' }, { value: 'builtin', label: 'CLI Debrid engine' }, { value: 'zurg', label: 'Managed Zurg' }, { value: 'external', label: 'Existing external mount' }],
     battery_mode: [{ value: 'auto', label: 'Auto' }, { value: 'embedded', label: 'Embedded' }],
   } },
 })
 const optionInput = (page, key) => page.locator('dt').filter({ hasText: new RegExp('^\\s*' + key + '\\s*$') })
   .locator('xpath=following-sibling::dd[1]').locator('input')
-const snapshot = page => page.evaluate(() => clydeOptions.snapshot())
+const snapshot = page => page.evaluate(() => cliDebridOptions.snapshot())
 async function open(browser, input) {
   const page = await browser.newPage()
-  await page.addInitScript(value => { window.__clydeInput = value }, input)
+  await page.addInitScript(value => { window.__cliDebridInput = value }, input)
   await page.goto(origin)
-  await page.waitForFunction(() => window.clydeOptions)
+  await page.waitForFunction(() => window.cliDebridOptions)
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
   return page
 }
 
 for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
-  test(name + ': opening Clyde options preserves exact release, prerelease, branch and SHA selections', { timeout: 90000 }, async () => {
+  test(name + ': opening CLI Debrid options preserves exact release, prerelease, branch and SHA selections', { timeout: 90000 }, async () => {
     const browser = await type.launch()
     try {
       for (const source of [
@@ -87,7 +87,7 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
         const input = metadata(source)
         const page = await open(browser, { metadata: input })
         try {
-          await page.getByRole('heading', { name: 'Configure Clyde (formerly CLI Debrid) Options', exact: true }).waitFor()
+          await page.getByRole('heading', { name: 'Configure CLI Debrid Options', exact: true }).waitFor()
           assert.equal(await page.getByText('Use PreRelease Version?', { exact: true }).count(), 0)
           const state = await snapshot(page)
           assert.deepEqual(state.effective, input.service_options.cli_debrid)
@@ -112,7 +112,7 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
     } finally { await browser.close() }
   })
 
-  test(name + ': Clyde mount and Battery choices follow advertised topology without replacing retained values', { timeout: 90000 }, async () => {
+  test(name + ': CLI Debrid mount and Battery choices follow advertised topology without replacing retained values', { timeout: 90000 }, async () => {
     const browser = await type.launch()
     try {
       const input = metadata({ battery_mode: 'standalone', mount_backend: 'external' })
@@ -127,13 +127,13 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       const state = await snapshot(page)
       assert.equal(state.effective.mount_backend, 'builtin')
       assert.equal(state.effective.battery_mode, 'embedded')
-      assert.deepEqual(state.writes, [], 'Selecting DUMB support cannot rewrite native Clyde settings')
+      assert.deepEqual(state.writes, [], 'Selecting DUMB support cannot rewrite native CLI Debrid settings')
       assert.deepEqual(Object.keys(state.payload.core_services[0].service_options), ['cli_debrid'])
-      await page.getByText('They do not change the mount configuration inside Clyde.', { exact: false }).waitFor()
+      await page.getByText('They do not change the mount configuration inside CLI Debrid.', { exact: false }).waitFor()
     } finally { await browser.close() }
   })
 
-  test(name + ': old CLI metadata keeps standalone options and never acquires unadvertised Clyde controls', { timeout: 90000 }, async () => {
+  test(name + ': old CLI metadata keeps standalone options and never acquires unadvertised CLI Debrid controls', { timeout: 90000 }, async () => {
     const browser = await type.launch()
     try {
       const input = metadata()
@@ -150,13 +150,13 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       assert.equal(state.payload.core_services[0].service_options.cli_battery.port, 5111)
       assert.equal('phalanx_db' in state.payload.core_services[0].service_options, false)
       assert.deepEqual(state.writes, [])
-      await page.evaluate(next => clydeOptions.replaceMetadata(next), { ...input, service_option_choices: metadata().service_option_choices })
+      await page.evaluate(next => cliDebridOptions.replaceMetadata(next), { ...input, service_option_choices: metadata().service_option_choices })
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)))
       assert.equal(await page.getByRole('combobox').count(), 0, 'A choices map cannot invent a field absent from service_options')
     } finally { await browser.close() }
   })
 
-  test(name + ': Clyde provider setup can continue natively without forcing or deleting a RealDebrid key', { timeout: 90000 }, async () => {
+  test(name + ': CLI Debrid provider setup can continue natively without forcing or deleting a RealDebrid key', { timeout: 90000 }, async () => {
     const browser = await type.launch()
     const page = await browser.newPage()
     const input = {
@@ -170,11 +170,11 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       await page.goto(wizard.origin)
       await page.waitForFunction(() => window.setupWizard)
       await page.evaluate(() => setupWizard.jump('provider:0'))
-      await page.getByRole('heading', { name: 'Configure Clyde providers', exact: true }).waitFor()
+      await page.getByRole('heading', { name: 'Configure CLI Debrid providers', exact: true }).waitFor()
       const key = page.getByPlaceholder('Enter API key', { exact: true })
       assert.equal(await key.inputValue(), 'retained-fixture-key')
       assert.equal(await key.getAttribute('type'), 'password')
-      await page.getByRole('radio', { name: 'Configure providers in Clyde', exact: true }).check()
+      await page.getByRole('radio', { name: 'Configure providers in CLI Debrid', exact: true }).check()
       assert.equal(await key.count(), 0)
       let payload = (await page.evaluate(() => setupWizard.snapshot())).payload.core_services[0]
       assert.equal('debrid_key' in payload, false)
@@ -182,13 +182,13 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       assert.equal('_providerConfiguration' in payload, false)
       await page.getByRole('button', { name: 'Next', exact: true }).click()
       await page.getByRole('button', { name: 'Back', exact: true }).click()
-      await page.getByRole('heading', { name: 'Configure Clyde providers', exact: true }).waitFor()
-      assert.equal(await page.getByRole('radio', { name: 'Configure providers in Clyde', exact: true }).isChecked(), true)
+      await page.getByRole('heading', { name: 'Configure CLI Debrid providers', exact: true }).waitFor()
+      assert.equal(await page.getByRole('radio', { name: 'Configure providers in CLI Debrid', exact: true }).isChecked(), true)
       await page.getByRole('radio', { name: 'Use the optional RealDebrid shortcut for Zurg', exact: true }).check()
       assert.equal(await key.inputValue(), 'retained-fixture-key')
       await key.fill('')
       assert.equal(await page.getByRole('button', { name: 'Next', exact: true }).isDisabled(), true)
-      await page.getByRole('radio', { name: 'Configure providers in Clyde', exact: true }).check()
+      await page.getByRole('radio', { name: 'Configure providers in CLI Debrid', exact: true }).check()
       assert.equal(await page.getByRole('button', { name: 'Next', exact: true }).isEnabled(), true)
       payload = (await page.evaluate(() => setupWizard.snapshot())).payload.core_services[0]
       assert.equal('debrid_key' in payload, false)
@@ -198,10 +198,10 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       await fresh.goto(wizard.origin)
       await fresh.waitForFunction(() => window.setupWizard)
       await fresh.evaluate(() => setupWizard.jump('provider:0'))
-      await fresh.getByRole('heading', { name: 'Configure Clyde providers', exact: true }).waitFor()
+      await fresh.getByRole('heading', { name: 'Configure CLI Debrid providers', exact: true }).waitFor()
       assert.equal(await fresh.getByRole('button', { name: 'Next', exact: true }).isDisabled(), true)
       assert.equal(await fresh.getByPlaceholder('Enter API key', { exact: true }).count(), 0)
-      await fresh.getByRole('radio', { name: 'Configure providers in Clyde', exact: true }).check()
+      await fresh.getByRole('radio', { name: 'Configure providers in CLI Debrid', exact: true }).check()
       await fresh.getByRole('button', { name: 'Next', exact: true }).click()
       const freshState = await fresh.evaluate(() => setupWizard.snapshot())
       assert.equal(freshState.step.id, 'companions')
@@ -224,7 +224,7 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       await page.waitForFunction(() => window.setupWizard)
       await page.evaluate(() => setupWizard.jump('provider:0'))
       await page.getByRole('heading', { name: 'Configure CLI Debrid Debrid Service', exact: true }).waitFor()
-      assert.equal(await page.getByRole('radio', { name: 'Configure providers in Clyde', exact: true }).count(), 0)
+      assert.equal(await page.getByRole('radio', { name: 'Configure providers in CLI Debrid', exact: true }).count(), 0)
       const next = page.getByRole('button', { name: 'Next', exact: true })
       assert.equal(await next.isDisabled(), true)
       await page.getByRole('radio', { name: 'RealDebrid', exact: true }).check()

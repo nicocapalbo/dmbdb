@@ -9,11 +9,12 @@ const names = new Map([
   ['prowlarr', 'Shares your search sources with your library apps'], ['plex', 'Lets you browse and play your library'],
   ['jellyfin', 'Lets you browse and play your library'], ['emby', 'Lets you browse and play your library'],
   ['silo', 'Lets you browse and play your library'],
-  ['audiobookshelf', 'Lets you browse and listen to audiobooks and podcasts'], ['seerr', 'Lets people request movies and shows'],
+  ['audiobookshelf', 'Lets you browse and listen to audiobooks and podcasts'],
+  ['kavita', 'Lets you read comics, manga, ebooks, and PDFs'], ['seerr', 'Lets people request movies and shows'],
   ['tautulli', 'Shows activity and playback history'], ['maintainerr', 'Helps manage what stays in your library'],
   ['sabnzbd', 'Downloads and unpacks local Usenet files; configure its connections manually'],
 ])
-const flow = ['infinidysk', 'decypharr', 'altmount', 'prowlarr', 'sonarr', 'radarr', 'lidarr', 'readarr', 'chaptarr', 'whisparr', 'bazarr', 'plex', 'jellyfin', 'emby', 'silo', 'audiobookshelf', 'seerr']
+const flow = ['infinidysk', 'decypharr', 'altmount', 'prowlarr', 'sonarr', 'radarr', 'lidarr', 'readarr', 'chaptarr', 'whisparr', 'bazarr', 'plex', 'jellyfin', 'emby', 'silo', 'audiobookshelf', 'kavita', 'seerr']
 export const setupReviewServiceName = service => service?.name || service?.label || service?.service_key || service?.key || service?.id || 'App'
 export const setupReviewServicePurpose = service => names.get(service?.service_key || String(service?.id || service?.key || '').split('.')[0]) || 'Adds the feature you selected'
 export function setupReviewServiceGroups(services = []) {

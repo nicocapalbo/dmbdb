@@ -21,7 +21,10 @@ const confirmationMatches = computed(() => (
   confirmation.value === String(preview.value?.confirmation || props.processName)
 ))
 const canApply = computed(() => (
-  !!preview.value && confirmationMatches.value && !loading.value && !applying.value
+  !!preview.value
+  && confirmationMatches.value
+  && !loading.value
+  && !applying.value
 ))
 const configActionLabel = computed(() => (
   preview.value?.default_instance_after_removal
@@ -72,10 +75,23 @@ const apply = async () => {
     )
     emit('completed', result)
   } catch (candidate) {
-    preview.value = null
+    if (candidate?.code === 'ACTION_BUSY') {
+      preview.value = null
+      confirmation.value = ''
+      error.value = candidate.message
+      return
+    }
+    const detail = errorDetail(candidate, 'The service could not be reset.')
     confirmation.value = ''
-    error.value = candidate?.code === 'ACTION_BUSY' ? candidate.message
-      : 'Operation not confirmed. Check service state and logs, then review a new preview.'
+    if (/preview|paths changed/i.test(detail)) {
+      await loadPreview()
+      if (preview.value) {
+        error.value = 'The preview was refreshed. Review the paths and confirm again.'
+      }
+    } else {
+      preview.value = null
+      error.value = detail
+    }
   } finally {
     applying.value = false
   }
@@ -156,9 +172,7 @@ watch([action, () => props.processName], () => {
           </label>
         </div>
 
-        <div v-if="error" class="rounded border border-red-500/40 bg-red-950/30 p-3 text-sm text-red-100" role="alert">{{ error }}
-          <button type="button" class="underline" :disabled="applying || loading" @click="loadPreview">Refresh preview</button>
-        </div>
+        <div v-if="error" class="rounded border border-red-500/40 bg-red-950/30 p-3 text-sm text-red-100" role="alert">{{ error }}</div>
       </div>
 
       <div class="flex flex-wrap justify-end gap-2 border-t border-slate-700 px-4 py-3">

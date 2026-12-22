@@ -20,6 +20,7 @@ const entry = [
   "Object.defineProperties(fixtureProcesses,{getProcessesList:{get:()=>fixtureProcesses.processesList},enabledProcesses:{get:()=>fixtureProcesses.processesList}})",
   "const app=createApp(App);app.use(createPinia());const status=useStatusStore();status.applyPayload({type:'status',processes:fixtureProcesses.processesList.map(p=>({...p,status:'running',healthy:true,health_status:'healthy'}))})",
   "globalThis.fixtureFreshStatus=()=>status.applyPayload({type:'status',processes:fixtureProcesses.processesList.map(p=>({...p,status:'running',healthy:true,health_status:'healthy'}))})",
+  "globalThis.fixtureHealthStatus=(processName,healthStatus)=>status.applyPayload({type:'status',processes:fixtureProcesses.processesList.map(p=>({process_name:p.process_name,status:'running',healthy:healthStatus==='healthy'?true:healthStatus==='unhealthy'?false:null,health_status:p.process_name===processName?healthStatus:'healthy'}))})",
   "globalThis.fixtureStatusState=()=>({installationPaused:status.installationPaused})",
   "const Link={props:['to'],setup:(props,{slots,attrs})=>()=>h('a',{...attrs,href:typeof props.to==='string'?props.to:'/services/'+encodeURIComponent(props.to.params?.serviceId||'')},slots.default?.())}",
   "app.component('NuxtLink',Link)",
@@ -57,6 +58,46 @@ const fixture = async () => {
   return {state,origin:'http://127.0.0.1:'+server.address().port,close:()=>new Promise(resolve=>{server.close(resolve);server.closeAllConnections()})}
 }
 for(const [name,browserType] of [['chromium',chromium],['firefox',firefox]]) {
+  test(name+': service cards expose health with visible text and an accessible name', {timeout:60000},async()=>{
+    const app=await fixture();let browser
+    try {
+      browser=await browserType.launch({headless:true});const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message))
+      await page.route('**/*',r=>new URL(r.request().url()).origin===app.origin?r.continue():r.abort());await page.goto(app.origin)
+      const media=page.getByTestId('fixture-media-card'),open=media.locator('.service-tile__open'),health=media.locator('.service-tile__badge--health')
+      await health.waitFor({state:'attached'})
+      assert.equal((await health.innerText()).trim(),'Health: Healthy')
+      assert.equal((await media.locator('.service-tile__status').textContent()).trim(), 'running')
+      assert.equal(await open.getAttribute('aria-label'),'Open Example Media; status running; health Healthy')
+      await page.evaluate(()=>window.fixtureHealthStatus('Example Media','degraded'))
+      await page.getByText('Health: Degraded').waitFor({state:'attached'})
+      assert.equal(await open.getAttribute('aria-label'),'Open Example Media; status running; health Degraded')
+      await page.evaluate(()=>window.fixtureHealthStatus('Example Media',null))
+      await page.getByText('Health: Unknown').waitFor({state:'attached'})
+      assert.equal(await open.getAttribute('aria-label'),'Open Example Media; status running; health Unknown')
+      assert.deepEqual(errors,[])
+    } finally {await browser?.close();await app.close()}
+  })
+  test(name + ': service search filters by keyboard and restores focus on Escape', { timeout: 30000 }, async () => {
+    const app = await fixture()
+    let browser
+    try {
+      browser = await browserType.launch({ headless: true })
+      const page = await browser.newPage()
+      page.setDefaultTimeout(5000)
+      await page.goto(app.origin)
+      const trigger = page.getByRole('button', { name: /Find service/ })
+      await trigger.focus()
+      await page.keyboard.press('Enter')
+      const dialog = page.getByRole('dialog', { name: 'Command palette' })
+      await dialog.waitFor()
+      await page.keyboard.type('Example')
+      await dialog.getByText('Example Media').waitFor()
+      assert.equal(await dialog.getByText('Unrelated app').count(), 0)
+      await page.keyboard.press('Escape')
+      await dialog.waitFor({ state: 'hidden' })
+      assert.ok(await trigger.evaluate(el => document.activeElement === el))
+    } finally { await browser?.close(); await app.close() }
+  })
   test(name+': a service bundle leaves unrelated availability live and invalidates only affected resume snapshots', {timeout:60000},async()=>{
     const app=await fixture();let browser
     try {

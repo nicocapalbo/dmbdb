@@ -1,15 +1,17 @@
 <script setup>
 import { onUnmounted } from 'vue'
+import { queueInitialStatus } from '~/helper/initialStatus.js'
 import useService from "~/services/useService.js";
 import { useStatusStore } from "~/stores/status.js";
-import { queueInitialStatus } from '~/helper/initialStatus.js'
 import {PROCESS_STATUS, SERVICE_ACTIONS} from "~/constants/enums.js";
 import {performServiceAction} from "~/composables/serviceActions.js";
 import { extractRestartInfo } from "~/helper/restartInfo.js";
 import { useConfigStore } from "~/stores/config.js";
+import { serviceBrandUrl } from '~/helper/serviceBrands.js'
 import { formatBytes, resourceColorClass } from "~/helper/formatMetrics.js";
 import {
   normalizeServiceHealthStatus,
+  serviceHealthLabel,
   serviceHealthDotClass,
   serviceHealthTitle,
 } from "~/helper/serviceHealth.js";
@@ -25,12 +27,17 @@ const props = defineProps({
   geekMetrics: { type: Object, default: null },
   databaseHealth: { type: Object, default: null },
   showDragHandle: { type: Boolean, default: false },
+  reorderEnabled: { type: Boolean, default: false },
+  canMoveUp: { type: Boolean, default: false },
+  canMoveDown: { type: Boolean, default: false },
+  reorderBusy: { type: Boolean, default: false },
+  touchReorderUnlocked: { type: Boolean, default: false },
   expanded: { type: Boolean, default: false },
   updateStatus: { type: Object, default: null },
   updateLoading: { type: Boolean, default: false },
   uiLaunchUrl: { type: String, default: '' },
 })
-const emit = defineEmits(['drag-handle-touchstart', 'install-update'])
+const emit = defineEmits(['drag-handle-touchstart', 'install-update', 'move-service-up', 'move-service-down'])
 
 const status = ref(PROCESS_STATUS.UNKNOWN) // Process status
 const health = ref(null)
@@ -48,6 +55,7 @@ const displayHealthStatus = computed(() => normalizeServiceHealthStatus(
   liveField('health_status', healthStatus.value),
   displayHealth.value,
 ))
+const displayHealthLabel = computed(() => serviceHealthLabel(displayHealthStatus.value))
 const displayHealthReason = computed(() => liveField('health_reason', healthReason.value))
 const displayHealthDetails = computed(() => liveField('health_details', healthDetails.value))
 const displayRestart = computed(() => liveField('restart', restartInfo.value))
@@ -58,6 +66,68 @@ const isApiService = computed(() => {
   const name = normalizeName(props.process?.process_name)
   return name === 'dumbapi' || name === 'dmbapi'
 })
+// Match the icon to the service family, including multi-instance names.
+const serviceIcon = computed(() => {
+  const key = normalizeName(props.process.config_key || props.process.process_name)
+  if (/^(plex|jellyfin|emby|silo)/.test(key)) return 'play_circle'
+  if (/^(radarr|riven)/.test(key)) return 'movie'
+  if (/^sonarr/.test(key)) return 'tv'
+  if (/^(lidarr|navidrome)/.test(key)) return 'headphones'
+  if (/^(postgres|redis|maria)/.test(key)) return 'database'
+  if (/^(prowlarr|zilean)/.test(key)) return 'travel_explore'
+  if (/^(sabnzbd|qbittorrent|decypharr)/.test(key)) return 'downloading'
+  if (/^(dumb|dmb)/.test(key)) return 'hub'
+  return 'deployed_code'
+})
+const serviceLogoFailed = ref(false)
+const serviceLogoUrl = computed(() => serviceLogoFailed.value ? '' : serviceBrandUrl(props.process))
+const serviceMotionKey = computed(() => normalizeName(props.process?.config_key || props.process?.process_name))
+const serviceMotionAccents = Object.freeze({
+  jellyfin: '#00a4dc', plex: '#e5a00d', emby: '#52b54b', silo: '#48d597',
+  audiobookshelf: '#f19b38', kavita: '#6650e8', navidrome: '#c945f3', kometa: '#e04a70',
+  pulsarr: '#ff4d8d', tautulli: '#ff6c5c', mediastorm: '#66d5f3',
+  sonarr: '#35c759', radarr: '#f18a32', lidarr: '#00b4f0', readarr: '#5eae53',
+  whisparr: '#f45e9a', prowlarr: '#e2b50e', bazarr: '#44a5f5', chaptarr: '#d975e8',
+  cleanuparr: '#84cc16', neutarr: '#38bdf8', seerr: '#9b7bf7', overseerr: '#9b7bf7',
+  zilean: '#e34d59', jackett: '#efb348', flaresolverr: '#f26836',
+  sabnzbd: '#198f50', qbittorrent: '#2f67ba', transmission: '#d84c3f', deluge: '#d5853c',
+  slskd: '#8f6df2', rclone: '#3f8cff',
+  riven: '#4f80ff', decypharr: '#19b9d1', infinidysk: '#38bdf8', altmount: '#35c5d6',
+  clidebrid: '#52bfff', aiostreams: '#9b7bf7', zurg: '#4f80ff', dumb: '#38bdf8',
+  dumbapi: '#38bdf8', dumbapiservice: '#38bdf8', dumbfrontend: '#22d3ee',
+  postgresql: '#336791', postgres: '#336791', redis: '#dc514a', mariadb: '#365d96',
+  mysql: '#00758f', pgadmin: '#e3523b', traefik: '#24a1c1', traefikproxyadmin: '#24a1c1',
+  cloudflare: '#f38020', cloudflared: '#f38020', authelia: '#ec6c2c', profilarr: '#a78bfa',
+  maintainerr: '#a78bfa',
+})
+const serviceMotionFamily = computed(() => {
+  const key = serviceMotionKey.value
+  if (/^(dumb|dmb)(api|frontend)?(service)?$/.test(key)) return 'bridge'
+  if (/^(jellyfin|plex|emby|silo|audiobookshelf|kavita|navidrome|kometa|pulsarr|tautulli|mediastorm)/.test(key)) return 'library'
+  if (/^(sonarr|radarr|lidarr|readarr|whisparr|bazarr|chaptarr|cleanuparr|neutarr|seerr|overseerr|jellyseerr|maintainerr|profilarr)/.test(key)) return 'catalog'
+  if (/^(prowlarr|zilean|flaresolverr|jackett)/.test(key)) return 'discovery'
+  if (/^(sabnzbd|qbittorrent|transmission|deluge|aria2|slskd|rclone)/.test(key)) return 'transfer'
+  if (/^(riven|decypharr|altmount|infinidysk|clidebrid|aiostreams|zurg)/.test(key)) return 'bridge'
+  if (/^(postgres|redis|mariadb|mysql|sqlite|pgadmin)/.test(key)) return 'data'
+  return 'platform'
+})
+const serviceMotionStyle = computed(() => {
+  // Give each tile its own phase so the dashboard does not pulse in lockstep.
+  const key = serviceMotionKey.value
+  let hash = 0
+  for (const char of key) hash = ((hash << 5) - hash + char.charCodeAt(0)) | 0
+  const accent = Object.entries(serviceMotionAccents)
+    .sort(([a], [b]) => b.length - a.length)
+    .find(([name]) => key.startsWith(name))?.[1]
+  const familyAccents = {
+    library: '#38d7d0', catalog: '#8b8bff', discovery: '#38d7d0',
+    transfer: '#48d597', bridge: '#52bfff', data: '#f0b968', platform: '#a78bfa',
+  }
+  return {
+    '--service-motion-delay': `${-(Math.abs(hash) % 18) / 10}s`,
+    '--service-motion-accent': accent || familyAccents[serviceMotionFamily.value] || familyAccents.platform,
+  }
+})
 const showServiceControls = computed(() => !isApiService.value)
 const statusDotClass = computed(() => {
   if (displayStatus.value === PROCESS_STATUS.RUNNING) {
@@ -65,11 +135,11 @@ const statusDotClass = computed(() => {
       ? serviceHealthDotClass(displayHealthStatus.value)
       : 'bg-green-400'
   }
-  if (displayStatus.value === PROCESS_STATUS.STOPPED) return 'bg-slate-500'
-  return 'bg-blue-400'
+  if (displayStatus.value === PROCESS_STATUS.STOPPED) return 'bg-red-400'
+  return 'bg-yellow-400'
 })
 const statusTitle = computed(() => {
-  if (displayStatus.value === PROCESS_STATUS.RUNNING && displayHealthStatus.value) {
+  if (displayHealthStatus.value) {
     return serviceHealthTitle(
       displayHealthStatus.value,
       displayHealthReason.value,
@@ -82,6 +152,14 @@ const showUpdateAction = computed(() => props.updateStatus?.status === 'update_a
 const updateActionTitle = computed(() => {
   const version = String(props.updateStatus?.available_version || '').trim()
   return version ? `Install update ${version}` : 'Install available update'
+})
+const updateAvailableLabel = computed(() => {
+  const version = String(props.updateStatus?.available_version || '').trim()
+  return version ? `Update available: ${version}` : 'Update available'
+})
+const serviceOpenLabel = computed(() => {
+  const base = `Open ${props.process?.process_name}; status ${displayStatus.value}; health ${displayHealthLabel.value}`
+  return showUpdateAction.value ? `${base}; ${updateAvailableLabel.value}` : base
 })
 
 const pickRestartStat = (stats, keys) => {
@@ -209,9 +287,10 @@ const databaseHealthBadgeLabel = computed(() => {
 })
 const databaseHealthTitle = computed(() => {
   if (!props.databaseHealth) return ''
+  const score = props.databaseHealth.score == null ? NaN : Number(props.databaseHealth.score)
   const parts = [
     `Database Health: ${props.databaseHealth.pressure || 'unknown'}`,
-    `Score: ${props.databaseHealth.score != null && Number.isFinite(Number(props.databaseHealth.score)) ? Number(props.databaseHealth.score) : '-'}/100`,
+    `Score: ${Number.isFinite(score) ? score : '-'}/100`,
   ]
   if (props.databaseHealth.provider) parts.push(`Provider: ${props.databaseHealth.provider}`)
   if (props.databaseHealth.mode) parts.push(`Mode: ${props.databaseHealth.mode}`)
@@ -235,6 +314,10 @@ const updateStatus = async () => {
     const data = statusStore.refreshService
       ? await statusStore.refreshService(props.process.process_name)
       : await processService.fetchProcessStatusDetails(props.process.process_name, { includeHealth: true, timeout: 10000 })
+    statusStore.setStatusForService?.({
+      ...data,
+      process_name: data?.process_name || props.process.process_name,
+    })
     status.value = data.status
     health.value = data.healthy
     healthStatus.value = data.health_status
@@ -251,16 +334,12 @@ const executeAction = async (selectedAction) => {
   try {
 
     await performServiceAction(props.process.process_name, selectedAction, (processResponse) => {
-      if (processResponse?.status === 'protection_required') {
-        toast.error({ title: 'Playback protected', message: 'Open the service to review active playback and confirm.' })
-        return
-      }
       updateStatus()
       toast.success({ title: 'Success!', message: `${processResponse.process_name} ${processResponse.status}` })
     })
   } catch (err) {
     console.error(`Failed to execute action: ${err.message}`);
-    toast.error({ title: 'Error!', message: err.message })
+    toast.error({ title: 'Error!', message: err?.message || 'An error occurred while performing the action.' })
   } finally {
     loading.value = false; // Stop loading spinner
   }
@@ -288,73 +367,139 @@ watch(() => props.process?.process_name, () => {
 </script>
 
 <template>
-  <div
-    class="w-full bg-gray-800 rounded-lg shadow-md p-2.5 md:p-3 flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between hover:bg-gray-800/70 min-w-0 text-left"
-    @click="goToService"
+  <article
+    class="service-tile"
+    :data-service-status="displayStatus"
+    :data-health-status="displayHealthStatus || 'unknown'"
+    :data-service-motion="serviceMotionFamily"
+    :data-service-motion-key="serviceMotionKey"
+    :style="serviceMotionStyle"
   >
-    <span class="flex flex-col gap-1 min-w-0 flex-1 sm:flex-row sm:items-center sm:gap-2">
-      <span class="flex items-center gap-1.5 md:gap-2 min-w-0">
-        <span v-if="expanded" aria-hidden="true" class="material-symbols-rounded opacity-70">{{ /postgres|database|redis/i.test(process.process_name) ? 'database' : /plex|emby|jellyfin/i.test(process.process_name) ? 'movie' : 'dns' }}</span>
+    <button
+      type="button"
+      class="service-tile__open"
+      :aria-label="serviceOpenLabel"
+      @click="goToService"
+    >
+      <span class="service-tile__identity">
+        <span class="service-tile__symbol" aria-hidden="true">
+          <span class="service-tile__motion" />
+          <img v-if="serviceLogoUrl" :src="serviceLogoUrl" alt="" loading="lazy" decoding="async" @error="serviceLogoFailed = true" />
+          <span v-else class="material-symbols-rounded">{{ serviceIcon }}</span>
+        </span>
+        <span class="service-tile__name">{{ process.process_name }}</span>
         <span
-          :class="statusDotClass"
-          :data-service-status="displayStatus"
-          :title="statusTitle"
-          class="w-3 h-3 md:w-4 md:h-4 rounded-full flex-none"
-        />
-        <button type="button" class="text-sm md:text-lg font-bold leading-tight break-words min-w-0 text-left" @click.stop="goToService">{{ process.process_name }}</button>
-        <span v-if="loading" class="material-symbols-rounded !text-[22px] animate-spin shrink-0">cached</span>
+          v-if="showUpdateAction"
+          class="service-tile__update-indicator"
+          :title="updateAvailableLabel"
+          :aria-label="updateAvailableLabel"
+        >
+          <span class="material-symbols-rounded" aria-hidden="true">north</span>
+        </span>
+        <span v-if="loading" class="material-symbols-rounded service-tile__loading animate-spin" aria-label="Refreshing status">cached</span>
       </span>
-      <span class="flex items-center gap-1.5 flex-wrap min-w-0">
-        <span v-if="expanded" class="text-xs break-words">
-          {{ displayStatus }} · {{ displayHealthStatus || 'No health report' }}
-          <span v-if="displayHealthReason" class="block opacity-80">{{ displayHealthReason }}</span>
+      <span class="service-tile__badges">
+        <span class="service-tile__status" :data-service-status="displayStatus" :title="statusTitle">
+          <span :class="statusDotClass" class="service-tile__status-dot" aria-hidden="true" />
+          {{ displayStatus }}
+        </span>
+        <span
+          class="service-tile__badge service-tile__badge--health"
+          :data-health-status="displayHealthStatus || 'unknown'"
+        >
+          Health: {{ displayHealthLabel }}
+        </span>
+        <span v-if="expanded && displayHealthReason" class="service-tile__badge service-tile__badge--detail">
+          {{ displayHealthReason }}
         </span>
         <span
           v-if="showRestartBadge"
-          class="text-[10px] md:text-[11px] px-1.5 py-0.5 rounded-full border border-slate-600/60 bg-slate-700/40 text-slate-200 shrink-0"
+          class="service-tile__badge"
           :title="restartTitle || ''"
         >
-          R {{ restartCount }}
+          {{ restartCount }} restarts
         </span>
         <template v-if="geekMetrics">
           <span
-            class="text-[10px] font-mono px-1.5 py-0.5 rounded-full border"
+            class="service-tile__badge service-tile__badge--metric"
             :class="cpuBadgeClass"
             :title="`CPU: ${geekMetrics.cpu_percent?.toFixed(1) ?? '-'}%`"
           >
-            {{ Math.round(geekMetrics.cpu_percent ?? 0) }}%
+            {{ Math.round(geekMetrics.cpu_percent ?? 0) }}% CPU
           </span>
           <span
             v-if="geekMetrics.rss != null"
-            class="text-[10px] font-mono px-1.5 py-0.5 rounded-full border border-slate-600/60 bg-slate-700/40 text-slate-200 shrink-0"
+            class="service-tile__badge service-tile__badge--metric"
             :title="`Memory RSS: ${formatBytes(geekMetrics.rss)}`"
           >
-            {{ formatBytes(geekMetrics.rss) }}
+            {{ formatBytes(geekMetrics.rss) }} memory
           </span>
         </template>
         <span
           v-if="databaseHealth"
-          class="text-[10px] font-mono px-1.5 py-0.5 rounded-full border shrink-0"
+          class="service-tile__badge service-tile__badge--metric"
           :class="databaseHealthBadgeClass"
           :title="databaseHealthTitle"
         >
           {{ databaseHealthBadgeLabel }}
         </span>
       </span>
-    </span>
+      <span class="material-symbols-rounded service-tile__open-icon" aria-hidden="true">arrow_outward</span>
+    </button>
 
-    <span class="flex items-center gap-2 self-end sm:self-center shrink-0">
+    <div
+      class="service-tile__controls"
+      role="group"
+      :aria-label="`${process.process_name} controls`"
+      :aria-busy="reorderBusy ? 'true' : undefined"
+    >
       <span
-        v-if="showDragHandle"
-        class="material-symbols-rounded !text-[18px] text-slate-400"
+        v-if="showDragHandle && touchReorderUnlocked"
+        class="material-symbols-rounded service-tile__drag-handle"
         title="Drag to reorder tiles"
+        aria-hidden="true"
         @click.stop.prevent
         @touchstart.stop.prevent="emit('drag-handle-touchstart', $event)"
       >
         drag_indicator
       </span>
 
-      <!--ACTION BUTTONS-->
+      <template v-if="reorderEnabled">
+        <VTooltip>
+          <button
+            type="button"
+            class="service-tile__action service-tile__reorder-action"
+            :aria-label="`Move ${process.process_name} up`"
+            :aria-disabled="!canMoveUp || reorderBusy ? 'true' : undefined"
+            :disabled="!canMoveUp || reorderBusy"
+            :data-reorder-direction="'up'"
+            title="Move up"
+            @dragstart.stop.prevent
+            @click.stop="!reorderBusy && emit('move-service-up')"
+          >
+            <span class="material-symbols-rounded !text-[20px]" aria-hidden="true">arrow_upward</span>
+          </button>
+          <template #popper>Move up</template>
+        </VTooltip>
+        <VTooltip>
+          <button
+            type="button"
+            class="service-tile__action service-tile__reorder-action"
+            :aria-label="`Move ${process.process_name} down`"
+            :aria-disabled="!canMoveDown || reorderBusy ? 'true' : undefined"
+            :disabled="!canMoveDown || reorderBusy"
+            :data-reorder-direction="'down'"
+            title="Move down"
+            @dragstart.stop.prevent
+            @click.stop="!reorderBusy && emit('move-service-down')"
+          >
+            <span class="material-symbols-rounded !text-[20px]" aria-hidden="true">arrow_downward</span>
+          </button>
+          <template #popper>Move down</template>
+        </VTooltip>
+      </template>
+
+      <span class="flex-1" />
       <VTooltip v-if="uiLaunchUrl">
         <a
           :href="uiLaunchUrl"
@@ -362,7 +507,7 @@ watch(() => props.process?.process_name, () => {
           rel="noopener noreferrer"
           :aria-label="`Open ${process.process_name} in New Tab`"
           :title="`Open ${process.process_name} in New Tab`"
-          class="px-2 py-1.5 rounded bg-white/10 hover:bg-white/20"
+          class="service-tile__action"
           draggable="false"
           data-service-launch
           @click.stop
@@ -370,57 +515,47 @@ watch(() => props.process?.process_name, () => {
           @touchstart.stop
           @dragstart.stop.prevent
         >
-          <span class="material-symbols-rounded !text-[22px]" aria-hidden="true">open_in_new</span>
+          <span class="material-symbols-rounded !text-[20px]" aria-hidden="true">open_in_new</span>
         </a>
         <template #popper>Open in New Tab</template>
       </VTooltip>
       <template v-if="showServiceControls">
         <VTooltip>
-          <button class="px-2 py-1.5 rounded bg-white/10 hover:bg-white/20" :disabled="displayStatus === PROCESS_STATUS.RUNNING || loading" @click.stop="executeAction(SERVICE_ACTIONS.START)">
-            <span class="material-symbols-rounded !text-[22px] font-fill">play_arrow</span>
+          <button type="button" class="service-tile__action" :aria-label="`Start ${process.process_name}`" :disabled="displayStatus === PROCESS_STATUS.RUNNING || loading" @click="executeAction(SERVICE_ACTIONS.START)">
+            <span class="material-symbols-rounded !text-[20px] font-fill" aria-hidden="true">play_arrow</span>
           </button>
-
-          <template #popper>
-            Start service
-          </template>
+          <template #popper>Start service</template>
         </VTooltip>
         <VTooltip>
-          <button class="px-2 py-1.5 rounded bg-white/10 hover:bg-white/20" :disabled="displayStatus === PROCESS_STATUS.STOPPED || loading" @click.stop="executeAction(SERVICE_ACTIONS.STOP)">
-            <span class="material-symbols-rounded !text-[22px] font-fill">stop</span>
+          <button type="button" class="service-tile__action" :aria-label="`Stop ${process.process_name}`" :disabled="displayStatus === PROCESS_STATUS.STOPPED || loading" @click="executeAction(SERVICE_ACTIONS.STOP)">
+            <span class="material-symbols-rounded !text-[20px] font-fill" aria-hidden="true">stop</span>
           </button>
-
-          <template #popper>
-            Stop service
-          </template>
+          <template #popper>Stop service</template>
         </VTooltip>
         <VTooltip>
-          <button class="px-2 py-1.5 rounded bg-white/10 hover:bg-white/20" :disabled="loading" @click.stop="executeAction(SERVICE_ACTIONS.RESTART)">
-            <span class="material-symbols-rounded !text-[22px] font-fill">refresh</span>
+          <button type="button" class="service-tile__action" :aria-label="`Restart ${process.process_name}`" :disabled="loading" @click="executeAction(SERVICE_ACTIONS.RESTART)">
+            <span class="material-symbols-rounded !text-[20px] font-fill" aria-hidden="true">refresh</span>
           </button>
-
-          <template #popper>
-            Restart service
-          </template>
+          <template #popper>Restart service</template>
         </VTooltip>
       </template>
+
       <VTooltip v-if="showUpdateAction">
         <button
-          class="px-2 py-1.5 rounded bg-emerald-500/20 text-emerald-100 hover:bg-emerald-500/30 disabled:opacity-60"
+          type="button"
+          class="service-tile__action service-tile__action--update"
+          :aria-label="updateActionTitle"
           :disabled="loading || updateLoading"
-          @click.stop="emit('install-update')"
+          @click="emit('install-update')"
         >
           <span
-            class="material-symbols-rounded !text-[22px]"
+            class="material-symbols-rounded !text-[20px]"
             :class="updateLoading ? 'animate-spin' : 'font-fill'"
-          >
-            {{ updateLoading ? 'sync' : 'download' }}
-          </span>
+            aria-hidden="true"
+          >{{ updateLoading ? 'sync' : 'download' }}</span>
         </button>
-
-        <template #popper>
-          {{ updateActionTitle }}
-        </template>
+        <template #popper>{{ updateActionTitle }}</template>
       </VTooltip>
-    </span>
-  </div>
+    </div>
+  </article>
 </template>

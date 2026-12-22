@@ -52,7 +52,7 @@ onUnmounted(() => {
   <div ref="root" class="relative flex items-stretch">
     <button
       type="button"
-      class="button-small apply flex items-center rounded-r-none border border-blue-400/40 !py-2 !pl-3 !pr-4 !gap-1.5 text-white"
+      class="dumb-button dumb-button--primary !rounded-r-none !px-3 !py-2 !gap-1.5"
       :disabled="disabled"
       :title="processConfig ? 'Persist this configuration and apply it.' : 'Save this service-owned configuration file.'"
       @click="save"
@@ -63,7 +63,7 @@ onUnmounted(() => {
     <button
       v-if="processConfig"
       type="button"
-      class="button-small apply rounded-l-none border border-l-0 border-blue-400/40 !px-2 !py-2 text-white"
+      class="dumb-button dumb-button--primary !rounded-l-none border-l-0 !px-2 !py-2"
       :disabled="disabled"
       :aria-expanded="menuOpen"
       aria-haspopup="menu"
@@ -76,20 +76,20 @@ onUnmounted(() => {
 
     <div
       v-if="menuOpen && processConfig"
-      class="absolute right-0 top-full z-50 mt-1 w-72 overflow-hidden rounded-lg border border-slate-600 bg-slate-900 shadow-2xl shadow-black/50"
+      class="dumb-menu absolute right-0 top-full z-50 mt-1 w-72 overflow-hidden"
       role="menu"
     >
       <button
         type="button"
-        class="flex w-full items-start gap-3 px-3 py-3 text-left text-slate-100 hover:bg-slate-800"
+        class="dumb-menu-item flex w-full items-start gap-3 px-3 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--dumb-signal)]"
         role="menuitem"
         :disabled="disabled"
         @click="applyMemory"
       >
-        <span class="material-symbols-rounded mt-0.5 !text-[19px] text-sky-300">memory</span>
+        <span class="material-symbols-rounded mt-0.5 !text-[19px] text-[var(--dumb-signal)]">memory</span>
         <span>
           <span class="block text-sm font-medium">Apply in Memory</span>
-          <span class="mt-0.5 block text-xs leading-4 text-slate-400">
+          <span class="mt-0.5 block text-xs leading-4 text-[var(--app-text-muted)]">
             Use these settings for the current session without persisting them to the config file.
           </span>
         </span>

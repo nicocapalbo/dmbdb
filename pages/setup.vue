@@ -1,25 +1,25 @@
 <template>
-  <div class="min-h-screen flex items-center justify-center bg-slate-900 px-4">
+  <div class="dumb-page dumb-auth-screen">
     <div class="max-w-md w-full space-y-8">
       <!-- Logo and title -->
       <div class="text-center">
         <img
           src="/images/dumb-logo.png"
           alt="DUMB bridge logo"
-          class="mx-auto mb-4 h-24 w-24 rounded-full"
+          class="dumb-auth-logo mx-auto mb-4 h-24 w-24 rounded-full"
         />
-        <h1 class="text-4xl font-bold text-white mb-2">Welcome to your {{ projectName }} Dashboard</h1>
-        <p class="text-slate-400">Create your administrator account</p>
+        <h1 class="dumb-page-title mb-2">Welcome to your {{ projectName }} Dashboard</h1>
+        <p class="dumb-page-description">Create your administrator account</p>
       </div>
 
       <!-- Setup form -->
-      <div class="bg-slate-800 rounded-lg shadow-xl p-8 border border-slate-700">
-        <div class="mb-6 bg-blue-900/30 border border-blue-700/50 rounded-lg p-4">
+      <div class="dumb-panel dumb-auth-panel">
+        <div class="dumb-alert dumb-alert--signal mb-6 p-4">
           <div class="flex items-start gap-3">
-            <span class="material-symbols-rounded text-blue-400 text-xl">info</span>
-            <div class="text-sm text-blue-200">
+            <span class="material-symbols-rounded text-xl" aria-hidden="true">info</span>
+            <div class="text-sm">
               <p class="font-semibold mb-1">First Time Setup</p>
-              <p class="text-blue-300">
+              <p class="text-sm opacity-80">
                 Create your first administrator account to enable authentication.
                 This will secure access to your {{ projectName }} Dashboard.
               </p>
@@ -30,7 +30,7 @@
         <form @submit.prevent="handleSetup" class="space-y-6">
           <!-- Username field -->
           <div>
-            <label for="username" class="block text-sm font-medium text-slate-300 mb-2">
+            <label for="username" class="mb-2 block text-sm font-medium">
               Username <span class="text-red-400">*</span>
             </label>
             <input
@@ -40,16 +40,16 @@
               required
               autocomplete="username"
               minlength="3"
-              class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-md text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              class="dumb-control w-full px-4 py-2"
               placeholder="Choose a username (min 3 characters)"
               :disabled="loading"
             />
-            <p class="mt-1 text-xs text-slate-400">Minimum 3 characters</p>
+            <p class="mt-1 text-xs text-[var(--app-text-faint)]">Minimum 3 characters</p>
           </div>
 
           <!-- Password field -->
           <div>
-            <label for="password" class="block text-sm font-medium text-slate-300 mb-2">
+            <label for="password" class="mb-2 block text-sm font-medium">
               Password <span class="text-red-400">*</span>
             </label>
             <input
@@ -60,16 +60,16 @@
               autocomplete="new-password"
               minlength="8"
               maxlength="72"
-              class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-md text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              class="dumb-control w-full px-4 py-2"
               placeholder="Choose a strong password (min 8 characters)"
               :disabled="loading"
             />
-            <p class="mt-1 text-xs text-slate-400">8-72 characters</p>
+            <p class="mt-1 text-xs text-[var(--app-text-faint)]">8-72 characters</p>
           </div>
 
           <!-- Confirm Password field -->
           <div>
-            <label for="confirmPassword" class="block text-sm font-medium text-slate-300 mb-2">
+            <label for="confirmPassword" class="mb-2 block text-sm font-medium">
               Confirm Password <span class="text-red-400">*</span>
             </label>
             <input
@@ -80,14 +80,14 @@
               autocomplete="new-password"
               minlength="8"
               maxlength="72"
-              class="w-full px-4 py-2 bg-slate-700 border border-slate-600 rounded-md text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              class="dumb-control w-full px-4 py-2"
               placeholder="Re-enter your password"
               :disabled="loading"
             />
           </div>
 
           <!-- Error message -->
-          <div v-if="errorMessage" class="bg-red-900/50 border border-red-700 text-red-200 px-4 py-3 rounded-md text-sm">
+          <div v-if="errorMessage" class="dumb-alert dumb-alert--danger px-4 py-3 text-sm" role="alert">
             {{ errorMessage }}
           </div>
 
@@ -95,7 +95,7 @@
           <button
             type="submit"
             :disabled="loading || !isFormValid"
-            class="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            class="dumb-button dumb-button--primary w-full text-sm"
           >
             <span v-if="!loading">Create Account & Enable Authentication</span>
             <span v-else class="flex items-center">
@@ -112,7 +112,7 @@
             type="button"
             @click="handleSkip"
             :disabled="loading"
-            class="w-full flex justify-center py-2 px-4 border border-slate-600 rounded-md shadow-sm text-sm font-medium text-slate-300 bg-slate-800 hover:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-slate-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            class="dumb-button w-full text-sm"
           >
             Skip - Continue Without Authentication
           </button>
@@ -120,10 +120,10 @@
       </div>
 
       <!-- Security note -->
-      <div class="text-center text-xs text-slate-500 space-y-1">
+      <div class="text-center text-xs text-[var(--app-text-faint)] space-y-1">
         <p>This account will have full administrative access.</p>
         <p>Keep your credentials secure and use a strong password.</p>
-        <p class="text-slate-600">You can enable authentication later from Settings.</p>
+        <p>You can enable authentication later from Settings.</p>
       </div>
     </div>
   </div>

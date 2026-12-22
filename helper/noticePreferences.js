@@ -86,6 +86,7 @@ export const createNoticePreferencesController = ({ state, repository, getCapabi
     const generation = epoch, origin = context
     state.loading = true
     let request
+    let failedEndpoint = '/api/process/capabilities'
     request = (async () => {
       try {
         if (!protocolConfirmed) {
@@ -101,6 +102,7 @@ export const createNoticePreferencesController = ({ state, repository, getCapabi
           if (capabilities.notice_preferences_protocol !== 1) throw new Error('Unsupported notice preference protocol.')
           protocolConfirmed = true
         }
+        failedEndpoint = '/api/preferences/notices'
         const snapshot = normalizeSnapshot(await repository.get())
         if (!current(generation, origin)) return null
         const previousBinding = binding(state.snapshot)
@@ -111,8 +113,17 @@ export const createNoticePreferencesController = ({ state, repository, getCapabi
           state.error = ''; state.errorCode = ''
         }
         return state.snapshot
-      } catch {
-        if (current(generation, origin)) { state.error = 'Could not sync in-app notice preferences. Retry to check your saved choices; browser-only choices have not been substituted.'; state.errorCode = 'sync_unconfirmed' }
+      } catch (error) {
+        if (current(generation, origin)) {
+          const status = Number(error?.response?.status)
+          const failure = Number.isInteger(status) && status > 0
+            ? `HTTP ${status}`
+            : error?.code === 'ECONNABORTED' || error?.code === 'ETIMEDOUT'
+              ? 'request timed out'
+              : 'network or protocol error'
+          state.error = `Could not sync in-app notice preferences from ${failedEndpoint} (${failure}). Retry to check your saved choices; browser-only choices have not been substituted.`
+          state.errorCode = 'sync_unconfirmed'
+        }
         return null
       } finally {
         if (pending === request) { pending = null; state.loading = false }

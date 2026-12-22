@@ -81,8 +81,9 @@ const REACT_SPA_SERVICES = new Set(['aiostreams', 'pulsarr', 'maintainerr', 'baz
 const NEXT_ROOT_PATH_SERVICES = new Set(['traefik_proxy_admin', 'seerr', 'jellyseerr', 'overseerr']);
 const SVELTEKIT_SPA_SERVICES = new Set(['riven_frontend']);
 // Services that need base tag injection because they use absolute paths
-// (NeutArr uses /static/; InfiniDysk and legacy NzbDAV are React SPAs that need a base for assets.)
-const STATIC_PATH_SERVICES = new Set(['neutarr', 'infinidysk', 'nzbdav']);
+// (NeutArr uses /static/; InfiniDysk and legacy NzbDAV are React SPAs that need a base for assets;
+// Kavita derives its API and hub prefixes from the document base URL.)
+const STATIC_PATH_SERVICES = new Set(['neutarr', 'infinidysk', 'nzbdav', 'kavita']);
 const DUMB_AUTH_API_PATHS = new Set([
   '/api/auth/login',
   '/api/auth/refresh',
@@ -1964,7 +1965,9 @@ export default defineEventHandler(async (event) => {
             // Only inject base tag if we got HTML (2xx status and HTML content type)
             if (response.ok && response.headers.get('content-type')?.includes('text/html')) {
               let body = await response.text();
-              const basePath = `/ui/${serviceFromUrl}/`;
+              const basePath = getServiceType(serviceFromUrl) === 'kavita'
+                ? `/ui/${serviceFromUrl}/kavita/`
+                : `/ui/${serviceFromUrl}/`;
               const baseTag = !needsSpaBase || isNextRootPathApp ? '' : `<base href="${basePath}">`;
               if (baseTag) body = body.replace(/<base\b[^>]*>/gi, '');
 

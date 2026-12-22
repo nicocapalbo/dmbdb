@@ -36,13 +36,41 @@ export function setupWalkthroughOutcome(action = {}) {
   if (action.deferred_by_user === true || execution === 'declined') return { state: 'deferred', label: 'Left for later', complete: false, resolved: false, verified: false, manual: false }
   if (execution === 'running') return { state: 'running', label: 'DUMB is working on this step', complete: false, resolved: false, verified: false, manual: false }
   if (execution === 'waiting_dependency') return { state: 'waiting', label: 'Waiting for another app or setup step', complete: false, resolved: false, verified: false, manual: false }
+  if (['applied', 'already_present'].includes(execution) && ['not_checked', 'unavailable'].includes(action.verification)) {
+    const verificationLabel = action.verification === 'unavailable'
+      ? 'Configuration saved; automatic verification unavailable'
+      : 'Configuration saved; not rechecked'
+    return {
+      state: 'saved_unverified',
+      label: execution === 'already_present' && action.verification === 'unavailable'
+        ? 'Already configured; automatic verification unavailable'
+        : execution === 'already_present' ? 'Already configured; not rechecked' : verificationLabel,
+      complete: false,
+      resolved: true,
+      verified: false,
+      unverified: true,
+      manual: false,
+    }
+  }
   if (['applied', 'already_present'].includes(execution)) return { state: 'unchecked', label: 'Configuration saved; connection not verified', complete: false, resolved: false, verified: false, manual: false }
   return { state: 'input', label: 'Ready for your review', complete: false, resolved: false, verified: false, manual: false }
 }
 
 export function setupRunVerificationLabel(run = {}) {
-  const missingProof = (run.actions || []).some(action => action.requires_runtime_verification === true && !setupWalkthroughOutcome(action).verified)
-  return run.status === 'complete' && missingProof ? 'Setup needs attention' : setupRunStatusLabel(run.status)
+  const actions = run.actions || []
+  const missingProof = actions.some(action => action.requires_runtime_verification === true && !setupWalkthroughOutcome(action).verified)
+  if (run.status === 'complete' && missingProof) {
+    const hasUnverifiedRuntimeSettings = actions.some(action => action.requires_runtime_verification === true && setupWalkthroughOutcome(action).unverified)
+    const hasOtherMissingProof = actions.some(action => {
+      if (action.requires_runtime_verification !== true) return false
+      const outcome = setupWalkthroughOutcome(action)
+      return !outcome.verified && !outcome.unverified
+    })
+    return hasUnverifiedRuntimeSettings && !hasOtherMissingProof
+      ? 'Setup has saved settings without verification'
+      : 'Setup needs attention'
+  }
+  return setupRunStatusLabel(run.status)
 }
 
 export function setupActionApplyFeedback(action = {}, { pending = false, changed = false, error = false } = {}) {
@@ -56,6 +84,16 @@ export function setupActionApplyFeedback(action = {}, { pending = false, changed
   if (outcome.state === 'running') return { state: 'pending', title: 'DUMB is still working on this step', detail: 'Wait for its returned result before treating this step as complete.' }
   if (outcome.state === 'restart') return { state: 'restart', title: 'Settings saved; restart still required', detail: 'Wait until playback has finished, restart this service from its service controls, then choose Recheck this step. The active runtime has not been verified.' }
   if (outcome.state === 'unconfirmed') return { state: 'unconfirmed', title: 'Some setting changes are unconfirmed', detail: 'Recheck this step to inspect the current state before requesting another change. This step has not been marked complete.' }
+  if (outcome.state === 'saved_unverified') {
+    const unavailable = action.verification === 'unavailable'
+    return {
+      state: 'saved_unverified',
+      title: unavailable ? 'Configuration is saved; automatic verification is unavailable' : 'Configuration is saved; it has not been rechecked',
+      detail: unavailable
+        ? 'DUMB found this step configured, but this version cannot verify it automatically. It is not counted as unfinished; open Configured, not verified to review the limitation.'
+        : 'DUMB found this step configured, but has not rechecked it. It is listed separately from unfinished tasks; choose Recheck this step when the app is available.',
+    }
+  }
   if (outcome.state === 'unchecked') return { state: 'unchecked', title: 'Configuration saved; check still needed', detail: 'DUMB has not verified this step. Recheck it before treating the connection as complete.' }
   return { state: 'input', title: 'This step still needs your input', detail: 'Review the reported requirement, then apply this step again. No completion has been confirmed.' }
 }
@@ -109,6 +147,7 @@ export function setupWalkthroughSummary(run = {}, options = {}) {
   return {
     total: actions.length,
     verified: outcomes.filter(item => item.outcome.verified).length,
+    unverified: outcomes.filter(item => item.outcome.unverified).length,
     notRequired: outcomes.filter(item => item.outcome.state === 'not_required').length,
     manual: outcomes.filter(item => item.outcome.state === 'manual').length,
     confirmations: outcomes.filter(item => item.outcome.state === 'manual'),

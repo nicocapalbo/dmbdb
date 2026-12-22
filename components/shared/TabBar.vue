@@ -76,10 +76,12 @@ onBeforeUnmount(() => resizeObserver?.disconnect())
 </script>
 
 <template>
-  <div class="relative min-w-0 max-w-full overflow-hidden border-b border-gray-200 dark:border-gray-700">
+  <div class="relative min-w-0 max-w-full overflow-hidden">
     <div
       ref="scroller"
-      class="no-scrollbar -mb-px flex max-w-full overflow-x-auto overscroll-x-contain scroll-smooth text-center text-sm font-medium text-gray-500 dark:text-gray-400"
+      class="dumb-tablist no-scrollbar -mb-px overscroll-x-contain scroll-smooth"
+      role="group"
+      aria-label="Service sections"
       @scroll.passive="updateScrollState"
     >
       <button
@@ -87,27 +89,30 @@ onBeforeUnmount(() => resizeObserver?.disconnect())
         :key="index"
         type="button"
         :data-selected="(option?.value ?? index) === selectedTab"
-        :class="{'!text-blue-400 !border-blue-400': (option?.value ?? index) === selectedTab, '!cursor-not-allowed !text-slate-600 hover:!text-slate-600 !border-slate-600hover:!border-slate-600': option.disabled }"
-        class="flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-t-lg border-b-2 border-transparent px-2 py-2 text-slate-300 hover:border-blue-400 hover:text-blue-400 dark:hover:text-blue-400 md:gap-2 md:px-4"
+        :aria-pressed="(option?.value ?? index) === selectedTab"
+        :disabled="option.disabled"
+        class="dumb-tab"
         @click="!option.disabled && toggleTab(option?.value ?? index)"
       >
-        <span class="material-symbols-rounded !text-[15px] md:!text-[18px]">{{option.icon}}</span>
-        <span class="text-sm md:text-base">{{option.text}}</span>
+        <span class="material-symbols-rounded !text-[17px]" aria-hidden="true">{{option.icon}}</span>
+        <span>{{option.text}}</span>
       </button>
     </div>
     <div
       v-if="canScrollLeft"
-      class="pointer-events-none absolute inset-y-0 left-0 flex w-8 items-center justify-start bg-gradient-to-r from-slate-900 via-slate-900/85 to-transparent pl-0.5 text-slate-400"
+      class="pointer-events-none absolute inset-y-0 left-0 flex w-8 items-center justify-start pl-0.5 text-[var(--app-text-faint)]"
+      :style="{ background: 'linear-gradient(to right, var(--app-bg), color-mix(in srgb, var(--app-bg) 85%, transparent), transparent)' }"
       aria-hidden="true"
     >
-      <span class="material-symbols-rounded !text-[17px]">chevron_left</span>
+      <span class="material-symbols-rounded !text-[17px]" aria-hidden="true">chevron_left</span>
     </div>
     <div
       v-if="canScrollRight"
-      class="pointer-events-none absolute inset-y-0 right-0 flex w-8 items-center justify-end bg-gradient-to-l from-slate-900 via-slate-900/85 to-transparent pr-0.5 text-slate-300"
+      class="pointer-events-none absolute inset-y-0 right-0 flex w-8 items-center justify-end pr-0.5 text-[var(--app-text-muted)]"
+      :style="{ background: 'linear-gradient(to left, var(--app-bg), color-mix(in srgb, var(--app-bg) 85%, transparent), transparent)' }"
       aria-hidden="true"
     >
-      <span class="material-symbols-rounded !text-[17px]">chevron_right</span>
+      <span class="material-symbols-rounded !text-[17px]" aria-hidden="true">chevron_right</span>
     </div>
   </div>
 </template>

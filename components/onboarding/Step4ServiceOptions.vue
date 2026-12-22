@@ -290,7 +290,7 @@ const logLevelChoicesFor = (value) => {
 }
 const displayServiceName = computed(() => {
   const base = (serviceKey.value || parentName.value || 'service').split('::', 1)[0]
-  return base === 'cli_debrid' ? 'Clyde (formerly CLI Debrid)' : base
+  return base === 'cli_debrid' ? 'CLI Debrid' : base
 })
 const displayInstanceName = computed(() => {
   const key = serviceKey.value || parentName.value || ''
@@ -462,46 +462,46 @@ const mountTypeOptions = [
 </script>
 
 <template>
-    <section class="bg-gray-900 flex justify-center py-12 px-4">
-      <div class="w-full max-w-3xl space-y-6 text-gray-100">
+    <section>
+      <div class="space-y-6 text-[var(--app-text)]">
         <h2 class="text-2xl font-bold mb-4">
           Configure <strong>{{ displayServiceName }}</strong> Options
-          <em v-if="displayInstanceName" class="text-sm text-gray-400">
+          <em v-if="displayInstanceName" class="text-sm text-[var(--app-text-faint)]">
             ({{ displayInstanceName }})
           </em>
-          <em v-else-if="serviceKey && serviceKey !== parentKey" class="text-sm text-gray-400">
+          <em v-else-if="serviceKey && serviceKey !== parentKey" class="text-sm text-[var(--app-text-faint)]">
             (for {{ parentKey }})
           </em>
         </h2>
 
-        <div v-if="guidedApplied" class="mb-4 rounded-md border border-indigo-500/40 bg-indigo-900/20 p-3 text-sm text-indigo-100">
+        <div v-if="guidedApplied" class="dumb-panel dumb-panel--quiet mb-4 rounded-md border border-[var(--app-accent)] bg-[var(--app-bg-soft)] p-3 text-sm text-[var(--app-accent)]">
           Guided setup applied recommended defaults. Review these settings and adjust anything that doesn't match your workflow.
         </div>
 
-        <div v-if="supportsCombinedCoreService" class="mb-4 rounded-md border border-blue-500/40 bg-blue-900/20 p-3 text-sm text-blue-100">
+        <div v-if="supportsCombinedCoreService" class="dumb-panel dumb-panel--quiet mb-4 rounded-md border border-[var(--app-accent)] bg-[var(--app-bg-soft)] p-3 text-sm text-[var(--app-accent)]">
           <strong>Core service routing:</strong> choose Decypharr, InfiniDysk, AltMount, or a combined route. Combined selection routes
-          Arr roots to <code class="text-blue-200">/mnt/debrid/combined_symlinks/&lt;slug&gt;</code>.
+          Arr roots to <code class="text-[var(--app-accent)]">/mnt/debrid/combined_symlinks/&lt;slug&gt;</code>.
         </div>
 
-        <div v-if="hasPortFields" class="mb-4 rounded-md border border-amber-500/40 bg-amber-900/20 p-3 text-sm text-amber-100">
+        <div v-if="hasPortFields" class="dumb-panel dumb-panel--quiet mb-4 rounded-md border border-[var(--app-warning)] bg-[var(--app-bg-soft)] p-3 text-sm text-[var(--app-warning)]">
           <strong>Ports:</strong> expose ports in your compose file if you want direct UI access. Port conflicts
           are auto-shifted only during onboarding or container startup.
         </div>
 
-        <div v-if="hasCommitShaField" class="mb-4 rounded-md border border-blue-500/40 bg-blue-900/20 p-3 text-sm text-blue-100">
+        <div v-if="hasCommitShaField" class="dumb-panel dumb-panel--quiet mb-4 rounded-md border border-[var(--app-accent)] bg-[var(--app-bg-soft)] p-3 text-sm text-[var(--app-accent)]">
           <strong>Exact source pin:</strong> paste a full 40-character GitHub commit SHA into
-          <code class="text-blue-200">commit_sha</code>. A non-empty commit pin overrides release and branch
+          <code class="text-[var(--app-accent)]">commit_sha</code>. A non-empty commit pin overrides release and branch
           selection and disables automatic updates until it is changed or cleared.
         </div>
 
-        <div v-if="isCloudflared" class="mb-4 rounded-md border border-amber-500/40 bg-amber-900/20 p-3 text-sm text-amber-100">
+        <div v-if="isCloudflared" class="dumb-panel dumb-panel--quiet mb-4 rounded-md border border-[var(--app-warning)] bg-[var(--app-bg-soft)] p-3 text-sm text-[var(--app-warning)]">
           <strong>Cloudflare Tunnel token required:</strong> enter a token here, or provide one through
-          <code class="text-amber-200">CLOUDFLARED_TUNNEL_TOKEN</code>,
-          <code class="text-amber-200">CF_TUNNEL_TOKEN</code>,
-          <code class="text-amber-200">TUNNEL_TOKEN</code>, or a matching Docker secret.
+          <code class="text-[var(--app-warning)]">CLOUDFLARED_TUNNEL_TOKEN</code>,
+          <code class="text-[var(--app-warning)]">CF_TUNNEL_TOKEN</code>,
+          <code class="text-[var(--app-warning)]">TUNNEL_TOKEN</code>, or a matching Docker secret.
         </div>
 
-        <div v-if="hasWhisparrVersionField" class="mb-4 rounded-md border border-amber-500/40 bg-amber-900/20 p-3 text-sm text-amber-100">
+        <div v-if="hasWhisparrVersionField" class="dumb-panel dumb-panel--quiet mb-4 rounded-md border border-[var(--app-warning)] bg-[var(--app-bg-soft)] p-3 text-sm text-[var(--app-warning)]">
           <strong>Whisparr version:</strong> Detect existing version preserves an installed version and uses v2 for a fresh install.
           <template v-if="hasWhisparrProfiles">
             DUMB keeps separate saved libraries for v2 and Eros and selects their data directories automatically.
@@ -514,26 +514,26 @@ const mountTypeOptions = [
           </template>
         </div>
 
-        <div v-if="isMediaStorm" class="mb-4 rounded-md border border-blue-500/40 bg-blue-900/20 p-3 text-sm text-blue-100">
+        <div v-if="isMediaStorm" class="dumb-panel dumb-panel--quiet mb-4 rounded-md border border-[var(--app-accent)] bg-[var(--app-bg-soft)] p-3 text-sm text-[var(--app-accent)]">
           <strong>mediastorm version:</strong> leave release pinning disabled to follow the latest official OCI image.
-          Enable it to select a release such as <code class="text-blue-200">1.5.0</code>, a dated GitHub release,
-          a full commit SHA, or an immutable <code class="text-blue-200">sha256:</code> digest. Pinned installs do not
+          Enable it to select a release such as <code class="text-[var(--app-accent)]">1.5.0</code>, a dated GitHub release,
+          a full commit SHA, or an immutable <code class="text-[var(--app-accent)]">sha256:</code> digest. Pinned installs do not
           auto-update until you change or disable the pin.
         </div>
 
-        <div v-if="isSilo" class="mb-4 rounded-md border border-blue-500/40 bg-blue-900/20 p-3 text-sm text-blue-100">
+        <div v-if="isSilo" class="dumb-panel dumb-panel--quiet mb-4 rounded-md border border-[var(--app-accent)] bg-[var(--app-bg-soft)] p-3 text-sm text-[var(--app-accent)]">
           <strong>Silo Server:</strong> the native web UI and optional client compatibility interfaces use separate
           ports. Expose only the interfaces you enable. Keep its configuration and PostgreSQL data on persistent
           storage, then complete account and library setup in Silo. Use a branch or an exact source commit while
           upstream has no published release.
         </div>
 
-        <div v-if="isAioStreams" class="mb-4 rounded-md border border-cyan-400/40 bg-cyan-900/20 p-3 text-sm text-cyan-100">
+        <div v-if="isAioStreams" class="dumb-panel dumb-panel--quiet mb-4 rounded-md border border-[var(--app-accent)] bg-[var(--app-bg-soft)] p-3 text-sm text-[var(--app-accent)]">
           <strong>Public URL and dashboard login required:</strong> enter AIOStreams' final browser-facing origin
           and create the administrator username/password you will use for its Dashboard. DUMB grants that account
           AIOStreams administrator permission. Stremio manifests and OAuth callbacks use the URL, so use HTTPS
           except for localhost testing. The embedded
-          <code class="text-cyan-200">/ui/aiostreams</code> route is only for administration and must not be used here.
+          <code class="text-[var(--app-accent)]">/ui/aiostreams</code> route is only for administration and must not be used here.
           If BASE_URL is HTTPS, open DUMB over HTTPS when signing in through the embedded UI so the secure session
           cookie can be sent.
         </div>
@@ -543,17 +543,17 @@ const mountTypeOptions = [
           <div class="mb-4 space-y-4">
 
             <!-- Header -->
-            <dt class="text-gray-300 font-medium">Sponsored Zurg Access</dt>
+            <dt class="text-[var(--app-text-muted)] font-medium">Sponsored Zurg Access</dt>
 
             <!-- Description -->
-            <dd class="text-gray-400">
+            <dd class="text-[var(--app-text-faint)]">
               Enable access to the <strong>sponsored Zurg repository</strong>, which includes nightly and prerelease builds.
               A GitHub personal access token (PAT) with access to private repositories is required.
               <br />
               <a
                 :href="`https://i-am-puid-0.github.io/${projectName}/services/dependent/zurg/#zurg-repositories`"
                 target="_blank"
-                class="text-blue-400 underline"
+                class="text-[var(--app-accent)] underline"
               >
                 View Zurg repository documentation
               </a>
@@ -561,7 +561,7 @@ const mountTypeOptions = [
 
             <!-- Toggle -->
             <dd class="flex items-center space-x-2">
-              <input type="checkbox" v-model="useSponsored" class="h-5 w-5" title="Enable sponsored Zurg repository access." />
+              <input type="checkbox" v-model="useSponsored" class="h-5 w-5 accent-[var(--app-accent)]" title="Enable sponsored Zurg repository access." />
               <span>Use Sponsored Zurg Repo</span>
             </dd>
 
@@ -573,11 +573,11 @@ const mountTypeOptions = [
                 v-model="tokenInput"
                 placeholder="Paste GitHub token"
                 title="GitHub personal access token for the sponsored Zurg repo."
-                class="w-full px-3 py-2 bg-gray-800 border border-gray-600 text-white rounded"
+                class="dumb-control w-full px-3 py-2 bg-[var(--app-surface)] border border-[var(--app-border)] text-[var(--app-text)] rounded"
               />
               <button
                 @click="saveZurgToken"
-                class="px-4 py-1 bg-green-600 rounded hover:bg-green-500"
+                class="dumb-button dumb-button--primary px-4 py-1 rounded"
               >
                 Save Token & Enable
               </button>
@@ -585,7 +585,7 @@ const mountTypeOptions = [
 
             <!-- Nightly Toggle -->
             <dd v-if="useSponsored" class="flex items-center space-x-2 mt-4">
-              <input type="checkbox" v-model="useNightly" class="h-5 w-5" title="Pull nightly builds from the sponsored repo." />
+              <input type="checkbox" v-model="useNightly" class="h-5 w-5 accent-[var(--app-accent)]" title="Pull nightly builds from the sponsored repo." />
               <span>Pull Nightly Build</span>
             </dd>
           </div>
@@ -594,18 +594,18 @@ const mountTypeOptions = [
         <!-- Plex-specific controls -->
         <template v-if="isPlex">
             <div class="mb-4 space-y-4">
-                <p v-if="store._capabilities?.setup_arrangements === true" class="text-sm text-cyan-100">Plex account authorization is a retained setup task after the server is ready. Request a fresh claim token there when needed. An already claimed server keeps its account.</p>
-                <dt class="text-gray-300 font-medium">Plex Token</dt>
-                <dd class="text-gray-400">
+                <p v-if="store._capabilities?.setup_arrangements === true" class="text-sm text-[var(--app-accent)]">Plex account authorization is a retained setup task after the server is ready. Request a fresh claim token there when needed. An already claimed server keeps its account.</p>
+                <dt class="text-[var(--app-text-muted)] font-medium">Plex Token</dt>
+                <dd class="text-[var(--app-text-faint)]">
                     Enter your Plex token to enable metadata fetching from Plex for Core Services.
                     <br />
                     <a href="https://support.plex.tv/articles/204059436-finding-an-authentication-token-x-plex-token/"
-                        target="_blank" class="text-blue-400 underline">How to find your Plex token</a>
+                        target="_blank" class="text-[var(--app-accent)] underline">How to find your Plex token</a>
                 </dd>
                 <dd class="flex space-x-2">
                     <input type="password" autocomplete="off" v-model="plexToken" placeholder="Enter Plex token" title="Plex API token used for metadata lookups."
-                        class="w-full px-3 py-2 bg-gray-800 border border-gray-600 text-white rounded" />
-                    <button @click="savePlexToken" class="px-4 py-1 bg-green-600 rounded hover:bg-green-500">
+                        class="dumb-control w-full px-3 py-2 bg-[var(--app-surface)] border border-[var(--app-border)] text-[var(--app-text)] rounded" />
+                    <button @click="savePlexToken" class="dumb-button dumb-button--primary px-4 py-1 rounded">
                         Save Token
                     </button>
                 </dd>
@@ -613,22 +613,22 @@ const mountTypeOptions = [
         </template>
 
         <!-- InfiniDysk-specific controls -->
-        <div v-if="['infinidysk', 'nzbdav'].includes(serviceKey)" class="mb-4 rounded border border-sky-500/40 bg-sky-950/20 p-3 text-sm text-sky-100">
+        <div v-if="['infinidysk', 'nzbdav'].includes(serviceKey)" class="dumb-panel dumb-panel--quiet mb-4 rounded border border-[var(--app-accent)] bg-[var(--app-bg-soft)] p-3 text-sm text-[var(--app-accent)]">
           <p v-if="store.coreUsesNativeRuntime(serviceKey)">This native installation keeps its admitted runtime, source and delivery owner. Setup does not reapply legacy source or mount options. Provider, account and Arr configuration remain manual in the native interface until a verified adapter is available.</p>
           <p v-else-if="setupInfiniDyskRuntimeSupported(store._capabilities)">Review InfiniDysk runtime and mount choices in <strong>Installation choices</strong>. A fresh setup can choose v2 without installing v1 first. Existing v1 data still requires the separate guarded migration; this options page does not change generation.</p>
           <p v-else>InfiniDysk 1 remains the default here. Fresh InfiniDysk 2 installation and existing-data upgrades use <strong>Service tools → InfiniDysk 2 migration</strong>, where the backend verifies eligibility and you review mount, backup and recovery requirements. Changing generation in raw configuration does not migrate data.</p>
         </div>
 
-        <div v-if="isCliDebrid" class="mb-4 rounded border border-sky-500/40 bg-sky-950/20 p-3 text-sm text-sky-100">
-          <p>Clyde is the new name for CLI Debrid. Keep your current source selection, or use the release, branch and exact commit controls below when DUMB provides them.</p>
-          <p v-if="'mount_backend' in metadata" class="mt-2">Mount choices select the support DUMB manages. They do not change the mount configuration inside Clyde.</p>
+        <div v-if="isCliDebrid" class="dumb-panel dumb-panel--quiet mb-4 rounded border border-[var(--app-accent)] bg-[var(--app-bg-soft)] p-3 text-sm text-[var(--app-accent)]">
+          <p>Keep the current CLI Debrid source selection, or use the release, branch and exact commit controls below when DUMB provides them.</p>
+          <p v-if="'mount_backend' in metadata" class="mt-2">Mount choices select the support DUMB manages. They do not change the mount configuration inside CLI Debrid.</p>
         </div>
 
         <!-- Riven Frontend-specific controls -->
         <template v-if="isRivenFrontend">
         <div class="mb-4 space-y-4">
-            <dt class="text-gray-300 font-medium">Riven Frontend Origin</dt>
-            <dd class="text-gray-400">
+            <dt class="text-[var(--app-text-muted)] font-medium">Riven Frontend Origin</dt>
+            <dd class="text-[var(--app-text-faint)]">
                 Enter the origin URL for the Riven Frontend service. This is required to properly configure the frontend.
                 <br />
                 Example (based on your current browser): {{rivenOriginExample}}
@@ -636,14 +636,14 @@ const mountTypeOptions = [
                 <a
                 :href="`https://i-am-puid-0.github.io/${projectName}/services/optional/riven-frontend/#origin-variable`"
                 target="_blank"
-                class="text-blue-400 underline"
+                class="text-[var(--app-accent)] underline"
                 >
                 Docs: Riven Frontend Origin
                 </a>
             </dd>
             <dd class="flex space-x-2">
                 <input type="text" v-model="rivenFrontendOrigin" placeholder="Enter Riven Frontend origin" title="Origin URL used by the Riven frontend to connect to the backend."
-                    class="w-full px-3 py-2 bg-gray-800 border border-gray-600 text-white rounded" />
+                    class="dumb-control w-full px-3 py-2 bg-[var(--app-surface)] border border-[var(--app-border)] text-[var(--app-text)] rounded" />
             </dd>
         </div>
         </template>
@@ -651,40 +651,40 @@ const mountTypeOptions = [
         <!-- Decypharr-specific controls -->
         <template v-if="isDecypharr">
           <div class="mb-4 space-y-3">
-            <dt class="text-gray-300 font-medium">Decypharr: Mount Type</dt>
-            <dd class="text-gray-400">
+            <dt class="text-[var(--app-text-muted)] font-medium">Decypharr: Mount Type</dt>
+            <dd class="text-[var(--app-text-faint)]">
               Choose how Decypharr should expose files. DFS is recommended for streaming.
             </dd>
             <label class="flex items-center gap-2">
-              <input type="radio" value="dfs" v-model="decypharrMountType" />
+              <input type="radio" value="dfs" v-model="decypharrMountType" class="accent-[var(--app-accent)]" />
               <span>DFS (recommended)</span>
             </label>
             <label class="flex items-center gap-2">
-              <input type="radio" value="rclone" v-model="decypharrMountType" />
+              <input type="radio" value="rclone" v-model="decypharrMountType" class="accent-[var(--app-accent)]" />
               <span>Embedded Rclone</span>
             </label>
             <label class="flex items-center gap-2">
-              <input type="radio" value="external_rclone" v-model="decypharrMountType" />
+              <input type="radio" value="external_rclone" v-model="decypharrMountType" class="accent-[var(--app-accent)]" />
               <span>External Rclone (manual RC)</span>
             </label>
             <label class="flex items-center gap-2">
-              <input type="radio" value="none" v-model="decypharrMountType" />
+              <input type="radio" value="none" v-model="decypharrMountType" class="accent-[var(--app-accent)]" />
               <span>No mount</span>
             </label>
           </div>
 
           <div v-if="'use_embedded_rclone' in metadata" class="mb-4 space-y-3">
-            <dt class="text-gray-300 font-medium">Decypharr: Rclone mount source</dt>
-            <dd class="text-gray-400">
+            <dt class="text-[var(--app-text-muted)] font-medium">Decypharr: Rclone mount source</dt>
+            <dd class="text-[var(--app-text-faint)]">
               Choose whether to use <strong>Decypharr's native rclone mounts</strong>
               or the <strong>DUMB-managed rclone mounts</strong>.
             </dd>
             <label class="flex items-center gap-2">
-              <input type="radio" value="embedded" v-model="decypharrMountSource" title="Use Decypharr to manage rclone mounts internally." />
+              <input type="radio" value="embedded" v-model="decypharrMountSource" title="Use Decypharr to manage rclone mounts internally." class="accent-[var(--app-accent)]" />
               <span>Use Decypharr's native rclone mounts</span>
             </label>
             <label class="flex items-center gap-2">
-              <input type="radio" value="dumb" v-model="decypharrMountSource" title="Use DUMB-managed rclone mounts instead." />
+              <input type="radio" value="dumb" v-model="decypharrMountSource" title="Use DUMB-managed rclone mounts instead." class="accent-[var(--app-accent)]" />
               <span>Use DUMB rclone mounts</span>
             </label>
           </div>
@@ -693,24 +693,24 @@ const mountTypeOptions = [
         <!-- AltMount-specific controls -->
         <template v-if="isAltMount">
           <div class="mb-4 space-y-3">
-            <dt class="text-gray-300 font-medium">AltMount: Mount Type</dt>
-            <dd class="text-gray-400">
+            <dt class="text-[var(--app-text-muted)] font-medium">AltMount: Mount Type</dt>
+            <dd class="text-[var(--app-text-faint)]">
               Choose how AltMount should expose files. These options mirror Decypharr mount modes.
             </dd>
             <label class="flex items-center gap-2">
-              <input type="radio" value="dfs" v-model="altmountMountType" />
+              <input type="radio" value="dfs" v-model="altmountMountType" class="accent-[var(--app-accent)]" />
               <span>FUSE Mount</span>
             </label>
             <label class="flex items-center gap-2">
-              <input type="radio" value="rclone" v-model="altmountMountType" />
+              <input type="radio" value="rclone" v-model="altmountMountType" class="accent-[var(--app-accent)]" />
               <span>Embedded Rclone (recommended)</span>
             </label>
             <label class="flex items-center gap-2">
-              <input type="radio" value="external_rclone" v-model="altmountMountType" />
+              <input type="radio" value="external_rclone" v-model="altmountMountType" class="accent-[var(--app-accent)]" />
               <span>External Rclone (manual)</span>
             </label>
             <label class="flex items-center gap-2">
-              <input type="radio" value="none" v-model="altmountMountType" />
+              <input type="radio" value="none" v-model="altmountMountType" class="accent-[var(--app-accent)]" />
               <span>No mount</span>
             </label>
           </div>
@@ -719,25 +719,25 @@ const mountTypeOptions = [
         <!-- MULTI-INSTANCE PATH: render one panel per instance when supported and multiple exist -->
         <template v-if="hasMultiInstances">
           <div class="space-y-6">
-            <div v-for="inst in instanceList" :key="inst.instance_name" class="border border-gray-700 rounded-lg p-4 bg-gray-800">
-              <h3 class="text-lg font-semibold mb-3">Instance: <code class="text-gray-300">{{ inst.instance_name }}</code></h3>
+            <div v-for="inst in instanceList" :key="inst.instance_name" class="dumb-panel dumb-panel--quiet border border-[var(--app-border)] rounded-lg p-4 bg-[var(--app-surface)]">
+              <h3 class="text-lg font-semibold mb-3">Instance: <code class="text-[var(--app-text-muted)]">{{ inst.instance_name }}</code></h3>
               <dl class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <template v-for="(val, key) in getInstMeta(inst.instance_name)" :key="inst.instance_name + ':' + key">
-                  <dt class="text-gray-300 font-medium">
+                  <dt class="text-[var(--app-text-muted)] font-medium">
                     <span :title="fieldTitle(key, sharedDescriptions[key])">
                       <DescriptionText :text="sharedDescriptions[key] || key" />
                     </span>
                   </dt>
                   <dd>
                     <template v-if="key === 'core_service'">
-                      <select :value="val || ''" @change="onFieldChangeFor(inst.instance_name, key, $event.target.value)" class="w-full px-3 py-2 bg-gray-800 border border-gray-600 text-white rounded">
+                      <select :value="val || ''" @change="onFieldChangeFor(inst.instance_name, key, $event.target.value)" class="dumb-control w-full px-3 py-2 bg-[var(--app-surface)] border border-[var(--app-border)] text-[var(--app-text)] rounded">
                         <option v-for="option in coreServiceOptions" :key="option.value" :value="option.value">
                           {{ option.label }}
                         </option>
                       </select>
                     </template>
                     <template v-else-if="isWhisparr && key === 'whisparr_version'">
-                      <select :value="val || ''" :aria-label="'Whisparr version for ' + inst.instance_name" @change="onFieldChangeFor(inst.instance_name, key, $event.target.value)" class="w-full px-3 py-2 bg-gray-800 border border-gray-600 text-white rounded">
+                      <select :value="val || ''" :aria-label="'Whisparr version for ' + inst.instance_name" @change="onFieldChangeFor(inst.instance_name, key, $event.target.value)" class="dumb-control w-full px-3 py-2 bg-[var(--app-surface)] border border-[var(--app-border)] text-[var(--app-text)] rounded">
                         <option v-for="option in whisparrVersionOptions" :key="option.value" :value="option.value">
                           {{ option.label }}
                         </option>
@@ -745,34 +745,34 @@ const mountTypeOptions = [
                     </template>
 
                     <template v-else-if="choicesForField(key, val)">
-                      <select :value="val" :aria-label="fieldTitle(key, sharedDescriptions[key]) + ' for ' + inst.instance_name" @change="onFieldChangeFor(inst.instance_name, key, $event.target.value)" class="w-full px-3 py-2 bg-gray-800 border border-gray-600 text-white rounded">
+                      <select :value="val" :aria-label="fieldTitle(key, sharedDescriptions[key]) + ' for ' + inst.instance_name" @change="onFieldChangeFor(inst.instance_name, key, $event.target.value)" class="dumb-control w-full px-3 py-2 bg-[var(--app-surface)] border border-[var(--app-border)] text-[var(--app-text)] rounded">
                         <option v-for="option in choicesForField(key, val)" :key="option.value" :value="option.value" :disabled="option.retained === true">{{ option.label }}</option>
                       </select>
                     </template>
 
                     <template v-else-if="isLogLevelKey(key)">
-                      <select :value="val || ''" @change="onFieldChangeFor(inst.instance_name, key, $event.target.value)" class="w-full px-3 py-2 bg-gray-800 border border-gray-600 text-white rounded">
+                      <select :value="val || ''" @change="onFieldChangeFor(inst.instance_name, key, $event.target.value)" class="dumb-control w-full px-3 py-2 bg-[var(--app-surface)] border border-[var(--app-border)] text-[var(--app-text)] rounded">
                         <option v-for="level in logLevelChoicesFor(val)" :key="level" :value="level">
                           {{ level }}
                         </option>
                       </select>
                     </template>
                     <template v-else-if="key === 'auto_update_mode'">
-                      <select :value="val || 'install'" @change="onFieldChangeFor(inst.instance_name, key, $event.target.value)" class="w-full px-3 py-2 bg-gray-800 border border-gray-600 text-white rounded">
+                      <select :value="val || 'install'" @change="onFieldChangeFor(inst.instance_name, key, $event.target.value)" class="dumb-control w-full px-3 py-2 bg-[var(--app-surface)] border border-[var(--app-border)] text-[var(--app-text)] rounded">
                         <option v-for="option in autoUpdateModeOptions" :key="option.value" :value="option.value">
                           {{ option.label }}
                         </option>
                       </select>
                     </template>
                     <template v-else-if="key === 'mount_type'">
-                      <select :value="val || ''" @change="onFieldChangeFor(inst.instance_name, key, $event.target.value)" class="w-full px-3 py-2 bg-gray-800 border border-gray-600 text-white rounded">
+                      <select :value="val || ''" @change="onFieldChangeFor(inst.instance_name, key, $event.target.value)" class="dumb-control w-full px-3 py-2 bg-[var(--app-surface)] border border-[var(--app-border)] text-[var(--app-text)] rounded">
                         <option v-for="option in mountTypeOptions" :key="option.value || 'auto'" :value="option.value">
                           {{ option.label }}
                         </option>
                       </select>
                     </template>
                     <template v-else-if="typeof val === 'boolean'">
-                      <input type="checkbox" :checked="val" @change="onFieldChangeFor(inst.instance_name, key, $event.target.checked)" class="h-5 w-5" />
+                      <input type="checkbox" :checked="val" @change="onFieldChangeFor(inst.instance_name, key, $event.target.checked)" class="h-5 w-5 accent-[var(--app-accent)]" />
                     </template>
                     <template v-else>
                       <div class="flex gap-2">
@@ -783,12 +783,12 @@ const mountTypeOptions = [
                           :maxlength="key === 'commit_sha' ? 40 : undefined"
                           :placeholder="key === 'commit_sha' ? 'Full 40-character commit SHA' : undefined"
                           @input="onFieldChangeFor(inst.instance_name, key, $event.target.value)"
-                          class="min-w-0 flex-1 px-3 py-2 bg-gray-800 border border-gray-600 text-white rounded"
+                          class="dumb-control min-w-0 flex-1 px-3 py-2 bg-[var(--app-surface)] border border-[var(--app-border)] text-[var(--app-text)] rounded"
                         />
                         <button
                           v-if="isSecretField(key)"
                           type="button"
-                          class="shrink-0 px-3 py-2 rounded border border-gray-600 bg-gray-800 text-sm text-gray-200 hover:bg-gray-700"
+                          class="dumb-button shrink-0 px-3 py-2 rounded border border-[var(--app-border)] bg-[var(--app-surface)] text-sm text-[var(--app-text)] hover:bg-[var(--app-bg-soft)]"
                           :title="isSecretFieldRevealed(key, inst.instance_name) ? 'Hide secret value' : 'Show secret value'"
                           @click="toggleSecretField(key, inst.instance_name)"
                         >
@@ -807,21 +807,21 @@ const mountTypeOptions = [
         <template v-else>
           <dl class="grid grid-cols-1 md:grid-cols-2 gap-6">
             <template v-for="key in keys" :key="key">
-              <dt class="text-gray-300 font-medium">
+              <dt class="text-[var(--app-text-muted)] font-medium">
                 <span :title="fieldTitle(key, descriptions[key])">
                   <DescriptionText :text="descriptions[key] || key" />
                 </span>
               </dt>
               <dd>
                 <template v-if="key === 'core_service'">
-                  <select :value="key in edits ? edits[key] : (metadata[key] || '')" @change="onFieldChange(key, $event.target.value)" class="w-full px-3 py-2 bg-gray-800 border border-gray-600 text-white rounded">
+                  <select :value="key in edits ? edits[key] : (metadata[key] || '')" @change="onFieldChange(key, $event.target.value)" class="dumb-control w-full px-3 py-2 bg-[var(--app-surface)] border border-[var(--app-border)] text-[var(--app-text)] rounded">
                     <option v-for="option in coreServiceOptions" :key="option.value" :value="option.value">
                       {{ option.label }}
                     </option>
                   </select>
                 </template>
                 <template v-else-if="isWhisparr && key === 'whisparr_version'">
-                  <select :value="key in edits ? edits[key] : (metadata[key] || '')" aria-label="Whisparr version" @change="onFieldChange(key, $event.target.value)" class="w-full px-3 py-2 bg-gray-800 border border-gray-600 text-white rounded">
+                  <select :value="key in edits ? edits[key] : (metadata[key] || '')" aria-label="Whisparr version" @change="onFieldChange(key, $event.target.value)" class="dumb-control w-full px-3 py-2 bg-[var(--app-surface)] border border-[var(--app-border)] text-[var(--app-text)] rounded">
                     <option v-for="option in whisparrVersionOptions" :key="option.value" :value="option.value">
                       {{ option.label }}
                     </option>
@@ -829,34 +829,34 @@ const mountTypeOptions = [
                 </template>
 
                 <template v-else-if="choicesForField(key, key in edits ? edits[key] : metadata[key])">
-                  <select :value="key in edits ? edits[key] : metadata[key]" :aria-label="fieldTitle(key, descriptions[key])" @change="onFieldChange(key, $event.target.value)" class="w-full px-3 py-2 bg-gray-800 border border-gray-600 text-white rounded">
+                  <select :value="key in edits ? edits[key] : metadata[key]" :aria-label="fieldTitle(key, descriptions[key])" @change="onFieldChange(key, $event.target.value)" class="dumb-control w-full px-3 py-2 bg-[var(--app-surface)] border border-[var(--app-border)] text-[var(--app-text)] rounded">
                     <option v-for="option in choicesForField(key, key in edits ? edits[key] : metadata[key])" :key="option.value" :value="option.value" :disabled="option.retained === true">{{ option.label }}</option>
                   </select>
                 </template>
 
                 <template v-else-if="isLogLevelKey(key)">
-                  <select :value="key in edits ? edits[key] : (metadata[key] || '')" @change="onFieldChange(key, $event.target.value)" class="w-full px-3 py-2 bg-gray-800 border border-gray-600 text-white rounded">
+                  <select :value="key in edits ? edits[key] : (metadata[key] || '')" @change="onFieldChange(key, $event.target.value)" class="dumb-control w-full px-3 py-2 bg-[var(--app-surface)] border border-[var(--app-border)] text-[var(--app-text)] rounded">
                     <option v-for="level in logLevelChoicesFor(key in edits ? edits[key] : metadata[key])" :key="level" :value="level">
                       {{ level }}
                     </option>
                   </select>
                 </template>
                 <template v-else-if="key === 'auto_update_mode'">
-                  <select :value="key in edits ? edits[key] : (metadata[key] || 'install')" @change="onFieldChange(key, $event.target.value)" class="w-full px-3 py-2 bg-gray-800 border border-gray-600 text-white rounded">
+                  <select :value="key in edits ? edits[key] : (metadata[key] || 'install')" @change="onFieldChange(key, $event.target.value)" class="dumb-control w-full px-3 py-2 bg-[var(--app-surface)] border border-[var(--app-border)] text-[var(--app-text)] rounded">
                     <option v-for="option in autoUpdateModeOptions" :key="option.value" :value="option.value">
                       {{ option.label }}
                     </option>
                   </select>
                 </template>
                 <template v-else-if="key === 'mount_type'">
-                  <select :value="key in edits ? edits[key] : (metadata[key] || '')" @change="onFieldChange(key, $event.target.value)" class="w-full px-3 py-2 bg-gray-800 border border-gray-600 text-white rounded">
+                  <select :value="key in edits ? edits[key] : (metadata[key] || '')" @change="onFieldChange(key, $event.target.value)" class="dumb-control w-full px-3 py-2 bg-[var(--app-surface)] border border-[var(--app-border)] text-[var(--app-text)] rounded">
                     <option v-for="option in mountTypeOptions" :key="option.value || 'auto'" :value="option.value">
                       {{ option.label }}
                     </option>
                   </select>
                 </template>
                 <template v-else-if="typeof metadata[key] === 'boolean'">
-                  <input type="checkbox" :checked="key in edits ? edits[key] : metadata[key]" @change="onFieldChange(key, $event.target.checked)" class="h-5 w-5" />
+                  <input type="checkbox" :checked="key in edits ? edits[key] : metadata[key]" @change="onFieldChange(key, $event.target.checked)" class="h-5 w-5 accent-[var(--app-accent)]" />
                 </template>
                 <template v-else>
                   <div class="flex gap-2">
@@ -867,12 +867,12 @@ const mountTypeOptions = [
                       :maxlength="key === 'commit_sha' ? 40 : undefined"
                       :placeholder="key === 'commit_sha' ? 'Full 40-character commit SHA' : undefined"
                       @input="onFieldChange(key, $event.target.value)"
-                      class="min-w-0 flex-1 px-3 py-2 bg-gray-800 border border-gray-600 text-white rounded"
+                      class="dumb-control min-w-0 flex-1 px-3 py-2 bg-[var(--app-surface)] border border-[var(--app-border)] text-[var(--app-text)] rounded"
                     />
                     <button
                       v-if="isSecretField(key)"
                       type="button"
-                      class="shrink-0 px-3 py-2 rounded border border-gray-600 bg-gray-800 text-sm text-gray-200 hover:bg-gray-700"
+                      class="dumb-button shrink-0 px-3 py-2 rounded border border-[var(--app-border)] bg-[var(--app-surface)] text-sm text-[var(--app-text)] hover:bg-[var(--app-bg-soft)]"
                       :title="isSecretFieldRevealed(key) ? 'Hide secret value' : 'Show secret value'"
                       @click="toggleSecretField(key)"
                     >
@@ -883,14 +883,14 @@ const mountTypeOptions = [
                 <p
                   v-if="isAioStreams && key === 'base_url'"
                   class="mt-2 text-xs"
-                  :class="aioStreamsBaseUrlValidation.valid ? 'text-green-300' : 'text-red-300'"
+                  :class="aioStreamsBaseUrlValidation.valid ? 'text-[var(--app-success)]' : 'text-[var(--app-danger)]'"
                 >
                   {{ aioStreamsBaseUrlValidation.valid ? 'BASE_URL looks valid.' : aioStreamsBaseUrlValidation.message }}
                 </p>
                 <p
                   v-if="isAioStreams && key === 'auth_password'"
                   class="mt-2 text-xs"
-                  :class="aioStreamsAdminCredentialsValidation.valid ? 'text-green-300' : 'text-red-300'"
+                  :class="aioStreamsAdminCredentialsValidation.valid ? 'text-[var(--app-success)]' : 'text-[var(--app-danger)]'"
                 >
                   {{ aioStreamsAdminCredentialsValidation.valid ? 'Dashboard administrator credentials are ready.' : aioStreamsAdminCredentialsValidation.message }}
                 </p>

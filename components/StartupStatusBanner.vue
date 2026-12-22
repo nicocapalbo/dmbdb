@@ -10,10 +10,10 @@ onMounted(() => { clock = setInterval(() => { now.value = Date.now() }, 1000) })
 onBeforeUnmount(() => clearInterval(clock))
 </script>
 <template>
-  <section class="startup-status-banner mx-auto mt-3 w-[calc(100%-1.5rem)] max-w-7xl rounded-lg border border-sky-700 bg-sky-950 px-4 py-3 text-sm text-sky-100"
+  <section class="dumb-panel startup-status-banner mx-auto mt-3 w-[calc(100%-1.5rem)] max-w-7xl px-4 py-3 text-sm"
     :class="{ 'startup-status-error': view.currentStartupError || !!error }" data-startup-status aria-live="polite">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <h2 class="font-semibold">{{ historySyncPending ? 'Checking saved startup notice choice…' : status ? view.label : 'Startup readiness is unavailable' }}</h2>
+      <h2 class="flex items-center gap-2 font-semibold"><span class="material-symbols-rounded startup-status-icon" aria-hidden="true">{{ view.currentStartupError || error ? 'warning' : 'monitor_heart' }}</span>{{ historySyncPending ? 'Checking saved startup notice choice…' : status ? view.label : 'Startup readiness is unavailable' }}</h2>
       <span v-if="view.elapsed">{{ view.preparedMaintenance ? 'Maintenance boot elapsed' : status?.phase === 'recovery_required' ? 'Recovery boot elapsed' : 'Startup elapsed' }}: {{ view.elapsed }}</span>
     </div>
     <p v-if="error" role="alert" class="mt-1">{{ error }}</p>
@@ -34,15 +34,18 @@ onBeforeUnmount(() => clearInterval(clock))
     <p v-else-if="status?.recheck?.state === 'complete'" class="mt-2 text-xs" role="status">Readiness check complete. Container health updates on its next scheduled health check.</p>
     <p v-else-if="status?.recheck?.state === 'error'" class="mt-2" role="alert">The readiness check could not be completed. Review DUMB logs, then retry.</p>
     <div class="mt-2 flex flex-wrap gap-2">
-      <button v-if="canRecheck" type="button" class="rounded border border-current px-3 py-1 disabled:opacity-50" :disabled="rechecking || status?.recheck?.state === 'running'" @click="$emit('recheck')">Recheck readiness</button>
-      <button v-if="canDismiss" type="button" class="rounded border border-current px-3 py-1 disabled:opacity-50" :disabled="loading || rechecking || preferenceLoading || preferenceSaving || !!preferenceError || status?.recheck?.state === 'running'" @click="$emit('dismiss')">{{ preferenceSaving ? 'Saving…' : 'Dismiss recovered notice' }}</button>
-      <button v-if="preferenceError" type="button" class="rounded border border-current px-3 py-1 disabled:opacity-50" :disabled="preferenceSaving || preferenceLoading" @click="$emit('sync-preferences')">Retry startup history sync</button>
+      <button v-if="canRecheck" type="button" class="dumb-button" :disabled="rechecking || status?.recheck?.state === 'running'" @click="$emit('recheck')">Recheck readiness</button>
+      <button v-if="canDismiss" type="button" class="dumb-button" :disabled="loading || rechecking || preferenceLoading || preferenceSaving || !!preferenceError || status?.recheck?.state === 'running'" @click="$emit('dismiss')">{{ preferenceSaving ? 'Saving…' : 'Dismiss recovered notice' }}</button>
+      <button v-if="preferenceError" type="button" class="dumb-button" :disabled="preferenceSaving || preferenceLoading" @click="$emit('sync-preferences')">Retry startup history sync</button>
     </div>
-    <button v-if="error" type="button" class="mt-2 rounded border border-current px-3 py-1 disabled:opacity-50" :disabled="loading" @click="$emit('refresh')">Retry startup status</button>
+    <button v-if="error" type="button" class="dumb-button mt-2" :disabled="loading" @click="$emit('refresh')">Retry startup status</button>
   </section>
 </template>
 <style scoped>
-.startup-status-error { background-color: #4c0519; border-color: #be123c; color: #ffe4e6; }
-html:not(.dark) .startup-status-banner { background-color: #eff6ff; border-color: #1d4ed8; color: #172554; }
-html:not(.dark) .startup-status-error { background-color: #fff1f2; border-color: #be123c; color: #4c0519; }
+.startup-status-banner { color: var(--app-text, #172554); background: var(--app-surface, #eff6ff); border-color: color-mix(in srgb, var(--dashboard-signal) 28%, var(--app-border-soft, #bfdbfe)); }
+.startup-status-error { color: var(--app-text, #4c0519); border-color: color-mix(in srgb, var(--app-danger) 55%, var(--app-border, #fecdd3)); background: var(--startup-status-error-background, #fff1f2); }
+.startup-status-icon { color: var(--dashboard-signal); }
+.startup-status-error .startup-status-icon { color: var(--app-danger); }
+:global(html.dark .startup-status-banner) { color: var(--app-text, #f8fafc); background: var(--app-surface, #1e293b); }
+:global(html.dark .startup-status-error) { color: var(--app-text, #ffe4e6); background: var(--startup-status-error-background-dark, #4c0519); }
 </style>

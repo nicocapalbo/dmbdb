@@ -16,17 +16,17 @@ async function rerunChecks() {
 </script>
 
 <template>
-  <section class="bg-gray-900 flex justify-center py-12 px-4">
-    <div class="w-full max-w-3xl bg-gray-800 rounded-2xl shadow-lg p-8 space-y-6">
-      <div class="flex items-start justify-between gap-4">
+  <section>
+    <div class="space-y-6">
+      <div class="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 class="text-2xl font-semibold text-white">Preflight Checks</h2>
-          <p class="text-sm text-gray-300 mt-2">
+          <h2 class="text-2xl font-semibold text-[var(--app-text)]">Preflight Checks</h2>
+          <p class="text-sm text-[var(--app-text-muted)] mt-2">
             Validate backend readiness before service selection and startup.
           </p>
         </div>
         <button
-          class="px-3 py-2 bg-gray-700 text-white rounded hover:bg-gray-600 disabled:opacity-50"
+          class="dumb-button px-3 py-2 bg-[var(--app-bg-soft)] text-[var(--app-text)] rounded hover:bg-[var(--app-surface-muted)] disabled:opacity-50"
           :disabled="store.preflightRunning"
           @click="rerunChecks"
         >
@@ -34,11 +34,11 @@ async function rerunChecks() {
         </button>
       </div>
 
-      <div v-if="!hasChecks && store.preflightRunning" class="p-4 rounded-lg bg-gray-700 text-gray-200 border border-gray-600">
+      <div v-if="!hasChecks && store.preflightRunning" role="status" class="dumb-panel dumb-panel--quiet p-4 rounded-lg bg-[var(--app-bg-soft)] text-[var(--app-text)] border border-[var(--app-border)]">
         Running onboarding preflight checks...
       </div>
 
-      <div v-else-if="!hasChecks" class="p-4 rounded-lg bg-yellow-900/30 text-yellow-100 border border-yellow-700/60">
+      <div v-else-if="!hasChecks" class="dumb-panel dumb-panel--quiet p-4 rounded-lg bg-[var(--app-bg-soft)] text-[var(--app-warning)] border border-[var(--app-warning)]">
         Preflight checks have not run yet. Click <strong>Re-run checks</strong>.
       </div>
 
@@ -46,8 +46,8 @@ async function rerunChecks() {
         <li
           v-for="check in checks"
           :key="check.key"
-          class="p-4 rounded-lg border"
-          :class="check.ok === true ? 'bg-emerald-900/20 border-emerald-700/50 text-emerald-100' : check.ok === false ? 'bg-rose-900/20 border-rose-700/50 text-rose-100' : 'bg-gray-800 border-gray-500 text-gray-200'"
+          class="dumb-panel dumb-panel--quiet p-4 rounded-lg border"
+          :class="check.ok === true ? 'bg-[var(--app-bg-soft)] border-[var(--app-success)] text-[var(--app-success)]' : check.ok === false ? 'bg-[var(--app-bg-soft)] border-[var(--app-danger)] text-[var(--app-danger)]' : 'bg-[var(--app-surface)] border-[var(--app-border)] text-[var(--app-text)]'"
         >
           <div class="flex items-center justify-between gap-4">
             <span class="font-medium">{{ check.label }}</span>
@@ -60,8 +60,8 @@ async function rerunChecks() {
       </ul>
 
       <div
-        class="p-4 rounded-lg border"
-        :class="hasBlockingIssues ? 'bg-rose-900/30 border-rose-700/60 text-rose-100' : hasUnknownChecks ? 'bg-gray-800 border-gray-500 text-gray-200' : 'bg-emerald-900/30 border-emerald-700/60 text-emerald-100'"
+        class="dumb-panel dumb-panel--quiet p-4 rounded-lg border"
+        :class="hasBlockingIssues ? 'bg-[var(--app-bg-soft)] border-[var(--app-danger)] text-[var(--app-danger)]' : hasUnknownChecks ? 'bg-[var(--app-surface)] border-[var(--app-border)] text-[var(--app-text)]' : 'bg-[var(--app-bg-soft)] border-[var(--app-success)] text-[var(--app-success)]'"
       >
         <p v-if="hasBlockingIssues" class="text-sm">
           One or more blocking checks failed. Resolve those items, then re-run checks before continuing.
