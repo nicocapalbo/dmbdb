@@ -4,7 +4,7 @@ import { buildProcessMapClusters, buildProcessMapEdges, buildProcessMapNodes, la
 import { useProcessesStore } from '~/stores/processes.js'
 import { useStatusStore } from '~/stores/status.js'
 import useService from '~/services/useService.js'
-import { serviceBrandUrl } from '~/helper/serviceBrands.js'
+import { serviceBrandUrl, serviceSymbol, serviceSymbolColor } from '~/helper/serviceBrands.js'
 import { serviceDisplayName } from '~/helper/cliDebridIdentity.js'
 import { useDashboardPreferences } from '~/composables/useDashboardPreferences.js'
 import { feedLabel } from '~/helper/stackStatus.js'
@@ -25,7 +25,8 @@ const graphMetrics = ref({ apiCalls: 0, successfulCalls: 0, failedCalls: 0, cach
 const activityEvents = ref([])
 const selectedProcessName = ref('')
 const searchQuery = ref('')
-const showDisabled = ref(true)
+const showDisabled = ref(false)
+const showAllPaths = ref(false)
 const scope = ref('all')
 const mapView = ref(defaultView.value === 'list' ? 'list' : 'map')
 const mapPanelRef = ref(null)
@@ -46,17 +47,17 @@ const orbitalFamilies = [
   {
     id: 'violet',
     label: 'Discovery & automation',
-    keys: ['sonarr', 'radarr', 'lidarr', 'whisparr', 'prowlarr', 'bazarr', 'profilarr', 'seerr', 'overseerr', 'neutarr', 'maintainerr', 'pulsarr', 'jackett', 'flaresolverr', 'chaptarr', 'readarr', 'aiostreams'],
+    keys: ['sonarr', 'radarr', 'lidarr', 'whisparr', 'prowlarr', 'bazarr', 'profilarr', 'seerr', 'overseerr', 'neutarr', 'maintainerr', 'pulsarr', 'jackett', 'flaresolverr', 'chaptarr', 'readarr', 'aiostreams', 'kometa'],
   },
   {
     id: 'amber',
     label: 'Storage & delivery',
-    keys: ['riven', 'decypharr', 'infinidysk', 'altmount', 'rclone', 'zurg', 'cli debrid', 'clidebrid', 'clid', 'sabnzbd', 'qbittorrent', 'stremthru', 'realdebrid', 'torbox'],
+    keys: ['cleanuparr', 'riven', 'decypharr', 'infinidysk', 'altmount', 'rclone', 'zurg', 'cli debrid', 'clidebrid', 'clid', 'sabnzbd', 'qbittorrent', 'stremthru', 'realdebrid', 'torbox'],
   },
   {
     id: 'green',
     label: 'Media & playback',
-    keys: ['jellyfin', 'plex', 'emby', 'audiobookshelf', 'tautulli', 'silo', 'kavita', 'ersatztv'],
+    keys: ['jellyfin', 'plex', 'emby', 'audiobookshelf', 'tautulli', 'silo', 'navidrome', 'kavita', 'ersatztv'],
   },
   { id: 'cyan', label: 'Control & platform', keys: [] },
 ]
@@ -74,7 +75,7 @@ const snapshots = computed(() => {
   return new Map(entries)
 })
 
-const inventoryNodes = computed(() => buildProcessMapNodes(services.value, snapshots.value))
+const inventoryNodes = computed(() => buildProcessMapNodes(services.value, snapshots.value).filter(node => showDisabled.value || node.enabled))
 const allMapNodes = computed(() => {
   // Keep API-reported nodes visible when a dependency is outside the inventory.
   const nodes = buildProcessMapNodes(services.value, snapshots.value, graph.value)
@@ -84,24 +85,33 @@ const allMapNodes = computed(() => {
   }
   return nodes
 })
+const filteredNodes = computed(() => {
+  const query = searchQuery.value.trim().toLowerCase()
+  return allMapNodes.value.filter((node) => {
+    if (!showDisabled.value && node.enabled === false) return false
+    if (!query) return true
+    return [node.label, node.processName, node.configKey]
+      .some((value) => String(value || '').toLowerCase().includes(query))
+  })
+})
 const layout = computed(() => {
   const grouped = orbitalFamilies.map(family => ({
     family,
-    nodes: allMapNodes.value.filter(node => familyForNode(node).id === family.id),
+    nodes: filteredNodes.value.filter(node => familyForNode(node).id === family.id),
   })).filter(group => group.nodes.length)
   const width = Math.max(320, Math.round(mapPanelWidth.value - 32))
-  const familyColumns = width >= 820 ? 2 : 1
-  const familyGapX = 28
+  const familyColumns = width >= 730 ? 2 : 1
+  const familyGapX = 60
   const familyGapY = 34
-  const horizontalGutter = 12
+  const horizontalGutter = 24
   const familyWidth = (width - horizontalGutter * 2 - familyGapX * (familyColumns - 1)) / familyColumns
-  const nodeWidth = 202
-  const nodeGap = 24
-  const rowGap = 92
-  const nodeColumns = Math.max(1, Math.min(3, Math.floor((familyWidth - 36 + nodeGap) / (nodeWidth + nodeGap))))
+  const nodeWidth = 150
+  const nodeGap = 16
+  const rowGap = 96
+  const nodeColumns = Math.max(1, Math.min(4, Math.floor((familyWidth - 24 + nodeGap) / (nodeWidth + nodeGap))))
   const descriptors = grouped.map((group, index) => {
     const rows = Math.max(1, Math.ceil(group.nodes.length / nodeColumns))
-    return { ...group, index, rows, height: 156 + (rows - 1) * rowGap }
+    return { ...group, index, rows, height: 154 + (rows - 1) * rowGap }
   })
   const familyRows = Math.ceil(descriptors.length / familyColumns)
   const rowHeights = Array.from({ length: familyRows }, (_, row) => Math.max(
@@ -131,11 +141,12 @@ const layout = computed(() => {
       columnGap: nodeWidth + nodeGap,
       rowGap,
       originX,
-      originY: y + 100,
+      originY: y + 102,
       width,
       height: panelHeight,
     })
-    placedNodes.push(...familyLayout.nodes.map(node => ({ ...node, workflowId: family.id })))
+    placedNodes.push(...familyLayout.nodes.map(node => ({ ...node, halfWidth: 75, halfHeight: 23, workflowId: family.id,
+      routeX: familyColumns === 2 ? width / 2 : width - 12, })))
     const anchorX = x + familyWidth / 2
     const anchorY = y + panelHeight
     const dx = anchorX - centerX
@@ -161,17 +172,9 @@ const layout = computed(() => {
 
   return { width, height: Math.max(360, centerY + 120), centerX, centerY, groups, nodes: placedNodes }
 })
-const visibleNodes = computed(() => {
-  const query = searchQuery.value.trim().toLowerCase()
-  return layout.value.nodes.filter((node) => {
-    if (!showDisabled.value && node.enabled === false) return false
-    if (!query) return true
-    return [node.label, node.processName, node.configKey]
-      .some((value) => String(value || '').toLowerCase().includes(query))
-  })
-})
-const dependencyEdges = computed(() => buildProcessMapEdges(graph.value?.edges, visibleNodes.value))
-const workflowClusters = computed(() => buildProcessMapClusters(allMapNodes.value, graph.value?.edges))
+const visibleNodes = computed(() => layout.value.nodes)
+const dependencyEdges = computed(() => buildProcessMapEdges(graph.value?.edges, visibleNodes.value, selectedProcessName.value))
+const workflowClusters = computed(() => buildProcessMapClusters(visibleNodes.value, graph.value?.edges))
 const selectedService = computed(() => services.value.find(
   (service) => service?.process_name === selectedProcessName.value
 ) || null)
@@ -182,10 +185,12 @@ const selectedStatus = computed(() => selectedNode.value?.state || 'unknown')
 const selectedLinks = computed(() => dependencyEdges.value.filter(
   (edge) => edge.source === selectedProcessName.value || edge.target === selectedProcessName.value
 ))
-const enabledServices = computed(() => services.value.filter(isServiceEnabled))
+const drawnEdges = computed(() => showAllPaths.value || !selectedProcessName.value
+  ? dependencyEdges.value
+  : selectedLinks.value)
 const dependencyColumns = computed(() => [
-  { title: 'Dependencies', field: 'source', edges: (graph.value?.edges || []).filter(edge => edge.target === selectedProcessName.value) },
-  { title: 'Dependents', field: 'target', edges: (graph.value?.edges || []).filter(edge => edge.source === selectedProcessName.value) },
+  { title: 'Dependencies', field: 'source', edges: dependencyEdges.value.filter(edge => edge.target === selectedProcessName.value) },
+  { title: 'Dependents', field: 'target', edges: dependencyEdges.value.filter(edge => edge.source === selectedProcessName.value) },
 ])
 const selectedReadiness = computed(() => startupStatus.value?.services?.[selectedProcessName.value] || null)
 const liveFeedLabel = computed(() => feedLabel(statusStore))
@@ -199,7 +204,7 @@ const graphCheckedAt = computed(() => {
 const graphLoadingMessage = computed(() => {
   const progress = graphProgress.value
   const action = graph.value ? 'Refreshing' : 'Resolving'
-  return `${action} real links · ${progress.completed}/${progress.total || services.value.length} services checked`
+  return `${action} real links · ${progress.completed}/${progress.total || graphServices.value.length} services checked`
 })
 const inspectorDescription = computed(() => {
   if (minimalMode.value && !graph.value) return 'Minimal mode keeps the live service list light. Load real connections only when you need them.'
@@ -275,11 +280,13 @@ const selectionAnnouncement = computed(() => selectedNode.value
   : 'No service selected')
 const shortLabel = (value) => {
   const label = String(value || '')
-  return label.length > 21 ? `${label.slice(0, 19)}…` : label
+  return label.length > 15 ? `${label.slice(0, 13)}…` : label
 }
 const brandUrl = node => serviceBrandUrl({ config_key: node?.configKey, process_name: node?.processName })
 const isServiceEnabled = (service) => service?.enabled === true
   || String(service?.enabled ?? service?.config?.enabled ?? '').toLowerCase() === 'true'
+const graphServices = computed(() => showDisabled.value ? services.value : services.value.filter(isServiceEnabled))
+const graphKey = computed(() => JSON.stringify([scope.value, graphServices.value.map(s => s.process_name || s.name)]))
 const graphCacheIsFresh = (snapshot) => {
   const age = Date.now() - Number(snapshot?.fetched_at)
   return Number.isFinite(age) && age >= 0 && age < GRAPH_CACHE_TTL_MS
@@ -291,7 +298,7 @@ const abortGraphRequests = () => {
 }
 
 const loadGraph = (processName, { force = false, preserveCache = false } = {}) => {
-  const loadKey = JSON.stringify([processName || '', scope.value, force, preserveCache])
+  const loadKey = JSON.stringify([processName || '', graphKey.value, force, preserveCache])
   const currentLoad = activeGraphLoad
   if (currentLoad?.key === loadKey
     && currentLoad.requestId === graphRequestId
@@ -301,7 +308,7 @@ const loadGraph = (processName, { force = false, preserveCache = false } = {}) =
 
   const requestId = ++graphRequestId
   abortGraphRequests()
-  const cacheKey = processName ? `${scope.value}:all-services` : ''
+  const cacheKey = processName ? graphKey.value : ''
   const cached = cacheKey ? graphCache.get(cacheKey) : null
   graphError.value = ''
   if (force) graphCache.delete(cacheKey)
@@ -314,7 +321,7 @@ const loadGraph = (processName, { force = false, preserveCache = false } = {}) =
   if (!force && cached) {
     graph.value = cached
     startupStatus.value = cached.startupStatus || null
-    graphProgress.value = cached.progress || { completed: services.value.length, total: services.value.length, failed: 0 }
+    graphProgress.value = cached.progress || { completed: services.value.length, total: graphServices.value.length, failed: 0 }
     if (graphCacheIsFresh(cached)) {
       graphMetrics.value.cacheHits += 1
       graphLoading.value = false
@@ -328,10 +335,10 @@ const loadGraph = (processName, { force = false, preserveCache = false } = {}) =
   const loadStartedAt = Date.now()
   const abortController = new AbortController()
   activeGraphAbortControllers.add(abortController)
-  graphProgress.value = { completed: 0, total: services.value.length, failed: 0 }
+  graphProgress.value = { completed: 0, total: graphServices.value.length, failed: 0 }
   const loadPromise = Promise.resolve().then(async () => {
     try {
-      const targets = [...new Set(services.value.map(service => service?.process_name || service?.name).filter(Boolean))]
+      const targets = [...new Set(graphServices.value.map(service => service?.process_name || service?.name).filter(Boolean))]
       const responses = new Array(targets.length)
       let nextIndex = 0
       let completed = 0
@@ -437,7 +444,7 @@ const loadGraph = (processName, { force = false, preserveCache = false } = {}) =
 const refreshSelectedGraphIfStale = () => {
   if (minimalMode.value) return
   const processName = selectedProcessName.value
-  const cached = processName ? graphCache.get(`${scope.value}:all-services`) : null
+  const cached = processName ? graphCache.get(graphKey.value) : null
   if (!cached || graphLoading.value || graphCacheIsFresh(cached)) return
   loadGraph(processName, { force: true, preserveCache: true })
 }
@@ -490,7 +497,7 @@ const selectInitialService = () => {
   if (selectedProcessName.value) return
   const initialService = services.value.find((service) => isServiceEnabled(service) && !String(service?.config_key || '').startsWith('dumb'))
     || services.value.find(isServiceEnabled)
-    || services.value[0]
+    || (showDisabled.value ? services.value[0] : null)
   if (initialService?.process_name) selectedProcessName.value = initialService.process_name
 }
 
@@ -509,6 +516,13 @@ const loadInventory = async () => {
   }
 }
 
+watch(showDisabled, visible => {
+  if (!visible && selectedNode.value?.enabled === false) selectedProcessName.value = ''
+  selectInitialService()
+  if (!minimalMode.value && services.value.some(service => !isServiceEnabled(service))) {
+    void loadGraph(selectedProcessName.value, { preserveCache: true })
+  }
+})
 watch(scope, () => {
   if (selectedProcessName.value && !minimalMode.value) void loadGraph(selectedProcessName.value, { force: true, preserveCache: Boolean(graph.value) })
 })
@@ -590,7 +604,7 @@ onBeforeUnmount(() => {
       <div class="map-heading-copy">
         <p class="map-eyebrow"><span class="eyebrow-beacon" aria-hidden="true"></span>DUMB / LIVE SERVICE MAP</p>
         <h1>Live service map</h1>
-        <p class="map-intro">Follow DUMB-reported dependencies from provider to consumer, inspect each reason, and watch service state changes.</p>
+        <p class="map-intro">Select a service to see what it depends on.</p>
       </div>
       <div class="map-live-state" :class="`connection-${statusStore.status}`" role="status" aria-live="polite">
         <span class="live-state-dot" aria-hidden="true"></span>
@@ -619,13 +633,18 @@ onBeforeUnmount(() => {
           </div>
           <div class="map-panel-readout" aria-label="Visible map data">
             <span><strong>{{ visibleNodes.length }}</strong> visible nodes</span>
-            <span v-if="graph"><strong>{{ dependencyEdges.length }}</strong> visible links</span>
+            <span v-if="graph"><strong>{{ mapView === 'map' ? drawnEdges.length : dependencyEdges.length }}</strong> visible links</span>
             <span v-else-if="minimalMode"><strong>Paused</strong> relationship requests</span>
-            <span v-if="graph"><strong>{{ workflowClusters.length }}</strong> connected groups</span>
-            <span v-if="graph"><strong>{{ graphProgress.completed }}/{{ graphProgress.total }}</strong> services checked</span>
-            <span v-if="!minimalMode || graph" :title="`${graphMetrics.successfulCalls} succeeded · ${graphMetrics.failedCalls} failed`"><strong>{{ graphMetrics.apiCalls }}</strong> map API calls</span>
-            <span v-if="!minimalMode || graph"><strong>{{ graphMetrics.cacheHits }}</strong> cache hits</span>
-            <span v-if="graphMetrics.lastLoadMs != null && (!minimalMode || graph)"><strong>{{ graphMetrics.lastLoadMs }} ms</strong> last graph load</span>
+            <details v-if="!minimalMode || graph" class="map-details">
+              <summary>Diagnostics</summary>
+              <div class="map-diagnostics">
+                <span v-if="graph"><strong>{{ workflowClusters.length }}</strong> connected groups</span>
+                <span v-if="graph"><strong>{{ graphProgress.completed }}/{{ graphProgress.total }}</strong> services checked</span>
+                <span v-if="!minimalMode || graph" :title="`${graphMetrics.successfulCalls} succeeded · ${graphMetrics.failedCalls} failed`"><strong>{{ graphMetrics.apiCalls }}</strong> map API calls</span>
+                <span v-if="!minimalMode || graph"><strong>{{ graphMetrics.cacheHits }}</strong> cache hits</span>
+                <span v-if="graphMetrics.lastLoadMs != null && (!minimalMode || graph)"><strong>{{ graphMetrics.lastLoadMs }} ms</strong> last graph load</span>
+              </div>
+            </details>
           </div>
         </header>
         <div v-if="!minimalMode" class="map-mobile-view-toggle" role="group" aria-label="Map display">
@@ -655,6 +674,10 @@ onBeforeUnmount(() => {
             <button type="button" :aria-pressed="mapView === 'dependencies'" @click="mapView = 'dependencies'">Dependency paths</button>
             <button type="button" :aria-pressed="mapView === 'list'" @click="mapView = 'list'">List</button>
           </div>
+          <label v-if="!minimalMode && mapView === 'map'" class="disabled-toggle">
+            <input v-model="showAllPaths" type="checkbox" />
+            <span>All paths</span>
+          </label>
           <button
             v-if="selectedProcessName"
             class="map-refresh"
@@ -683,7 +706,7 @@ onBeforeUnmount(() => {
           :key="`${selectedProcessName}:${scope}`"
           :selected="selectedProcessName"
           :columns="dependencyColumns"
-          :services="enabledServices"
+          :services="graphServices"
           @select="selectService"
         />
         <p
@@ -708,20 +731,20 @@ onBeforeUnmount(() => {
                 <path d="M 36 0 L 0 0 0 36" class="map-grid-line" fill="none" />
                 <circle cx="0" cy="0" r="1" class="map-grid-dot" />
               </pattern>
-              <marker id="dependency-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+              <marker markerUnits="userSpaceOnUse" viewBox="0 0 7 7" id="dependency-arrow" markerWidth="11" markerHeight="11" refX="6" refY="3.5" orient="auto">
                 <path d="M0,0 L7,3.5 L0,7 Z" fill="var(--orbital-violet)" />
               </marker>
-              <marker id="configured-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+              <marker markerUnits="userSpaceOnUse" viewBox="0 0 7 7" id="configured-arrow" markerWidth="11" markerHeight="11" refX="6" refY="3.5" orient="auto">
                 <path d="M0,0 L7,3.5 L0,7 Z" fill="var(--orbital-amber)" />
               </marker>
-              <marker id="optional-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+              <marker markerUnits="userSpaceOnUse" viewBox="0 0 7 7" id="optional-arrow" markerWidth="11" markerHeight="11" refX="6" refY="3.5" orient="auto">
                 <path d="M0,0 L7,3.5 L0,7 Z" fill="var(--app-text-faint)" />
               </marker>
             </defs>
             <rect x="0" y="0" :width="layout.width" :height="layout.height" rx="24" class="map-ground" />
             <rect x="0" y="0" :width="layout.width" :height="layout.height" rx="24" fill="url(#map-grid)" />
 
-            <g class="family-routes" aria-hidden="true">
+            <g class="family-routes" opacity=".18" aria-hidden="true">
               <g v-for="group in visibleFamilies" :key="`route-${group.id}`" :class="`family-${group.id}`">
                 <path :d="group.path" class="workflow-route-glow" />
                 <path :d="group.path" class="workflow-route" />
@@ -735,15 +758,15 @@ onBeforeUnmount(() => {
               <path :d="`M ${group.x + 24} ${group.y + 55} H ${group.x + 140}`" class="workflow-zone-accent" />
               <circle :cx="group.x + 26" :cy="group.y + 31" r="4" class="workflow-zone-beacon" />
               <text :x="group.x + 40" :y="group.y + 36" class="workflow-zone-label">{{ group.label }}</text>
-              <text :x="group.x + group.width - 26" :y="group.y + 36" text-anchor="end" class="workflow-zone-count">{{ group.nodes.length }} SERVICES</text>
+              <text :x="group.x + group.width - 26" :y="group.y + 36" text-anchor="end" class="workflow-zone-count" v-if="group.width >= 350">{{ group.nodes.length }} {{ group.nodes.length === 1 ? 'SERVICE' : 'SERVICES' }}</text>
             </g>
 
             <g aria-hidden="true">
               <path
-                v-for="edge in dependencyEdges"
+                v-for="edge in drawnEdges"
                 :key="edge.id"
                 :d="edge.path"
-                class="dependency-edge"
+                class="dependency-edge" stroke-linejoin="round"
                 :class="[`edge-${edge.strength}`, { 'edge-live': edge.active && statusStore.status === 'connected', 'edge-selected': selectedProcessName && (edge.source === selectedProcessName || edge.target === selectedProcessName), 'edge-dimmed': selectedProcessName && edge.source !== selectedProcessName && edge.target !== selectedProcessName }]"
                 :marker-end="edge.strength === 'soft_linkage' ? 'url(#optional-arrow)' : edge.strength === 'hard_configured' ? 'url(#configured-arrow)' : 'url(#dependency-arrow)'"
               ><title>{{ edge.source }} → {{ edge.target }} · {{ edgeKindLabel(edge) }} · {{ edgeSignals(edge).join(' · ') || 'DUMB-reported link' }}</title></path>
@@ -754,7 +777,7 @@ onBeforeUnmount(() => {
               <circle :cx="layout.centerX" :cy="layout.centerY" r="86" class="bridge-core-ring bridge-core-ring--outer" />
               <circle :cx="layout.centerX" :cy="layout.centerY" r="72" class="bridge-core-ring bridge-core-ring--inner" />
               <circle :cx="layout.centerX" :cy="layout.centerY" r="58" class="bridge-core-shell" />
-              <image :x="layout.centerX - 37" :y="layout.centerY - 43" width="74" height="74" href="/images/service-logos/dumb-bridge.svg" preserveAspectRatio="xMidYMid meet" />
+              <image :x="layout.centerX - 37" :y="layout.centerY - 43" width="74" height="74" href="/images/dumb-logo.png" preserveAspectRatio="xMidYMid meet" />
               <text :x="layout.centerX" :y="layout.centerY + 43" text-anchor="middle" class="bridge-core-label">DUMB</text>
               <text :x="layout.centerX" :y="layout.centerY + 59" text-anchor="middle" class="bridge-core-caption">LIVE CONTROL PLANE</text>
             </g>
@@ -773,19 +796,18 @@ onBeforeUnmount(() => {
               @keydown.space.prevent="selectService(node.processName)"
             >
               <title>{{ node.label }} — {{ stateLabel(node.state) }} — {{ familyForNode(node).label }}</title>
-              <rect :x="node.x - 101" :y="node.y - 39" width="202" height="78" rx="19" class="service-node-orbit" />
-              <rect :x="node.x - 96" :y="node.y - 34" width="192" height="68" rx="14" class="service-node-shell" />
-              <rect :x="node.x - 96" :y="node.y - 34" width="5" height="68" rx="2.5" class="service-node-family-rail" />
-              <foreignObject :x="node.x - 84" :y="node.y - 24" width="38" height="38">
+              <rect :x="node.x - 75" :y="node.y - 23" width="150" height="46" rx="11" class="service-node-orbit" />
+              <rect :x="node.x - 72" :y="node.y - 20" width="144" height="40" rx="9" class="service-node-shell" />
+              <rect :x="node.x - 72" :y="node.y - 20" width="3" height="40" rx="2.5" class="service-node-family-rail" />
+              <foreignObject :x="node.x - 65" :y="node.y - 14" width="28" height="28">
                 <div xmlns="http://www.w3.org/1999/xhtml" class="map-node-brand">
                   <img v-if="brandUrl(node)" :src="brandUrl(node)" :alt="`${node.label} logo`" loading="lazy" decoding="async" />
-                  <span v-else class="material-symbols-rounded" aria-hidden="true">deployed_code</span>
+                  <span v-else class="material-symbols-rounded" aria-hidden="true" :style="{ color: serviceSymbolColor({ key: node.configKey }) }">{{ serviceSymbol({ config_key: node.configKey, process_name: node.processName }) }}</span>
                 </div>
               </foreignObject>
-              <circle :cx="node.x - 77" :cy="node.y - 5" r="5" class="service-node-dot" />
-              <text :x="node.x - 39" :y="node.y - 3" class="service-node-label"><title>{{ node.label }}</title>{{ shortLabel(node.label) }}</text>
-              <text :x="node.x - 39" :y="node.y + 17" class="service-node-state">{{ stateLabel(node.state) }}</text>
-              <text :x="node.x + 82" :y="node.y + 7" text-anchor="end" class="service-node-key">{{ shortLabel(node.configKey) }}</text>
+              <circle :cx="node.x - 27" :cy="node.y + 8" r="3" class="service-node-dot" />
+              <text :x="node.x - 30" :y="node.y - 2" class="service-node-label"><title>{{ node.label }}</title>{{ shortLabel(node.label) }}</text>
+              <text :x="node.x - 20" :y="node.y + 12" class="service-node-state">{{ stateLabel(node.state) }}</text>
             </g>
           </svg>
         </div>
@@ -819,6 +841,10 @@ onBeforeUnmount(() => {
         </section>
         <p v-if="processesStore.processesLoaded && !inventoryError && !visibleNodes.length" class="empty-map map-empty-state" role="status">{{ emptyMapMessage }}</p>
 
+        <a v-if="selectedNode && visibleNodes.length" href="#map-inspector" class="inspect-shortcut">
+          <span>Inspect {{ selectedNode.label }}</span>
+          <span class="material-symbols-rounded" aria-hidden="true">arrow_downward</span>
+        </a>
         <div class="map-legend" role="group" aria-label="Map legend">
           <section class="legend-block" aria-label="Service families">
             <h3>Service families</h3>
@@ -843,7 +869,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <aside class="service-inspector" aria-label="Selected service details" aria-live="polite" aria-atomic="true">
+      <aside id="map-inspector" tabindex="-1" class="service-inspector" aria-label="Selected service details" aria-live="polite" aria-atomic="true">
         <p class="sr-only" role="status" aria-live="polite">{{ selectionAnnouncement }}</p>
         <template v-if="selectedNode">
           <div class="inspector-heading">
@@ -865,6 +891,11 @@ onBeforeUnmount(() => {
           <p v-if="selectedNode.healthReason" class="health-reason">{{ selectedNode.healthReason }}</p>
           <p v-else class="inspector-description">{{ inspectorDescription }}</p>
 
+          <button v-if="selectedService" class="open-service-button" type="button" @click="openSelectedService">
+            Open service controls
+            <span class="material-symbols-rounded" aria-hidden="true">arrow_forward</span>
+          </button>
+          <p v-else class="inspector-description">This dependency is not part of the current service inventory.</p>
           <div v-if="graph" class="inspector-metrics">
             <div><strong>{{ selectedLinks.length }}</strong><span>Visible links</span></div>
             <div><strong>{{ relatedCount }}</strong><span>Related services</span></div>
@@ -879,11 +910,6 @@ onBeforeUnmount(() => {
             </li>
           </ul>
 
-          <button v-if="selectedService" class="open-service-button" type="button" @click="openSelectedService">
-            Open service controls
-            <span class="material-symbols-rounded" aria-hidden="true">arrow_forward</span>
-          </button>
-          <p v-else class="inspector-description">This dependency is not part of the current service inventory.</p>
           <p class="inspector-footnote">Arrow direction is provider → consumer. Link reasons come from DUMB dependency signals. Dashed links are optional or documented.</p>
         </template>
         <div v-else class="inspector-empty">
@@ -976,14 +1002,12 @@ onBeforeUnmount(() => {
 .dependency-edge { fill: none; stroke: var(--map-violet); stroke-width: 2.25; stroke-opacity: .82; }
 .edge-soft_linkage { stroke: #8d98b6; stroke-width: 1.5; stroke-dasharray: 5 7; stroke-opacity: .65; }
 .edge-hard_configured { stroke: var(--map-amber); }
-.edge-live { stroke-dasharray: 5 10; animation: map-flow 2.2s linear infinite; }
 .service-node { cursor: pointer; outline: none; }
 .service-node-shell { fill: #102333; stroke: #285164; stroke-width: 1.15; transition: fill .18s ease, stroke .18s ease, filter .18s ease; }
 .service-node:hover .service-node-shell, .node-selected .service-node-shell { fill: #163144; stroke: var(--map-cyan); stroke-width: 1.7; filter: drop-shadow(0 0 8px rgb(98 229 212 / 24%)); }
 .service-node:focus-visible .service-node-shell { stroke: #fff; stroke-width: 2.5; }
 .service-node-label { fill: #e4edf4; font-size: 13px; font-weight: 650; }
 .service-node-state { fill: #b0c2cf; font-size: 10px; }
-.service-node-key { fill: #91aab8; font-size: 10px; }
 .map-node-brand { display: grid; width: 38px; height: 38px; place-items: center; padding: 6px; border-radius: 9px; background: #edf2f8; color: #475569; }
 .map-node-brand { transition: transform .22s ease, box-shadow .22s ease; }
 .map-node-brand img { display: block; width: 100%; height: 100%; object-fit: contain; }
@@ -1123,7 +1147,6 @@ onBeforeUnmount(() => {
 .dependency-edge { stroke: var(--orbital-violet); stroke-opacity: .88; }
 .edge-soft_linkage { stroke: var(--app-text-faint); stroke-opacity: .64; }
 .edge-hard_configured { stroke: var(--orbital-amber); }
-.edge-live { stroke-dasharray: 5 10; animation: map-flow 2.8s linear infinite; }
 .service-node { --node-family: var(--orbital-cyan); }
 .family-cyan { --node-family: var(--orbital-cyan); }
 .family-violet { --node-family: var(--orbital-violet); }
@@ -1136,10 +1159,9 @@ onBeforeUnmount(() => {
 .service-node:hover .service-node-shell, .node-selected .service-node-shell { fill: color-mix(in srgb, var(--app-surface) 72%, var(--node-family)); stroke: var(--node-family); filter: drop-shadow(0 0 14px color-mix(in srgb, var(--node-family) 22%, transparent)); }
 .service-node:focus-visible .service-node-orbit { stroke: var(--app-text); stroke-opacity: .9; stroke-width: 2; }
 .service-node:focus-visible .service-node-shell { stroke: var(--node-family); stroke-width: 2; }
-.node-active .service-node-dot { filter: drop-shadow(0 0 5px var(--orbital-green)); animation: node-beat 2.4s ease-in-out infinite; }
+.node-active .service-node-dot { filter: drop-shadow(0 0 4px var(--orbital-green)); }
 .service-node-label { fill: var(--app-text); }
 .service-node-state { fill: var(--app-text-muted); }
-.service-node-key { fill: var(--app-text-faint); }
 .map-node-brand { box-shadow: 0 4px 14px rgb(0 0 0 / 18%); }
 .service-node:hover .map-node-brand, .node-selected .map-node-brand { box-shadow: 0 0 12px color-mix(in srgb, var(--node-family) 35%, transparent); }
 .legend-dot.family-cyan { background: var(--orbital-cyan); }
@@ -1257,9 +1279,9 @@ onBeforeUnmount(() => {
 .bridge-core-shell { fill: color-mix(in srgb, var(--app-surface) 86%, #07101f); stroke: color-mix(in srgb, var(--orbital-cyan) 74%, var(--app-border)); stroke-width: 1.5; filter: drop-shadow(0 0 22px color-mix(in srgb, var(--orbital-cyan) 25%, transparent)); }
 .bridge-core-label { fill: var(--app-text); font-size: 14px; font-weight: 850; letter-spacing: .17em; }
 .bridge-core-caption { fill: var(--orbital-cyan); font-size: 6.5px; font-weight: 750; letter-spacing: .17em; }
-.bridge-core--live .bridge-core-aura { animation: core-aura 3.6s ease-out infinite; }
-.bridge-core--live .bridge-core-ring--outer { animation: core-spin 25s linear infinite; transform-box: fill-box; transform-origin: center; }
-.bridge-core--live .bridge-core-ring--inner { animation: core-spin-reverse 17s linear infinite; transform-box: fill-box; transform-origin: center; }
+.bridge-core--live .bridge-core-aura { animation: core-aura 3.6s ease-out 2; }
+.bridge-core--live .bridge-core-ring--outer { animation: core-spin 25s linear 1; transform-box: fill-box; transform-origin: center; }
+.bridge-core--live .bridge-core-ring--inner { animation: core-spin-reverse 17s linear 1; transform-box: fill-box; transform-origin: center; }
 .managed-line { border-top-style: dashed; border-color: var(--orbital-cyan); }
 .process-map-svg { min-width: 0; }
 .map-canvas-scroll { background: radial-gradient(ellipse at 50% 50%, color-mix(in srgb, var(--orbital-cyan) 7%, transparent), transparent 42%); }
@@ -1285,7 +1307,7 @@ onBeforeUnmount(() => {
 .map-heading { position: relative; isolation: isolate; overflow: hidden; min-height: 7rem; }
 .map-heading-bridge { position: absolute; z-index: -1; top: -.5rem; right: 7rem; width: min(43%, 36rem); height: 7rem; overflow: hidden; opacity: .43; pointer-events: none; }
 .process-map-bridge { top: 0; right: 0; bottom: auto; width: 100%; max-height: 7rem; }
-.map-heading-bridge .bridge-pulse { animation: process-map-bridge-flow 2.3s linear infinite !important; }
+.map-heading-bridge .bridge-pulse { animation: process-map-bridge-flow 2.3s linear 2 !important; }
 @keyframes process-map-bridge-flow { to { stroke-dashoffset: -560; } }
 .map-heading-copy, .map-live-state { position: relative; z-index: 1; }
 .workflow-clusters { padding: .8rem .9rem .9rem; border-top: 1px solid var(--app-border-soft); background: radial-gradient(ellipse at 0% 50%, color-mix(in srgb, var(--orbital-cyan) 5%, transparent), transparent 55%), color-mix(in srgb, var(--app-bg) 25%, transparent); }
@@ -1303,7 +1325,8 @@ onBeforeUnmount(() => {
 .workflow-cluster-nodes { grid-column: 1 / -1; display: -webkit-box; overflow: hidden; color: var(--app-text-muted); font-size: .62rem; line-height: 1.4; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .dependency-edge { transition: stroke-opacity .18s ease, stroke-width .18s ease, filter .18s ease; }
 .edge-selected { stroke: var(--orbital-cyan) !important; stroke-width: 3 !important; stroke-opacity: 1 !important; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--orbital-cyan) 72%, transparent)); }
-.edge-dimmed { stroke-opacity: .12 !important; }
+.edge-dimmed { stroke-opacity: .45 !important; }
+.edge-selected.edge-live.edge-soft_linkage { animation: map-flow 1.4s linear 2; }
 .inspector-links li { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: baseline; gap: .15rem .35rem; }
 .inspector-links li > strong { min-width: 0; overflow-wrap: anywhere; color: var(--app-text); font-size: .73rem; }
 .inspector-links li > strong:last-of-type { text-align: right; }
@@ -1326,7 +1349,7 @@ onBeforeUnmount(() => {
 .activity-event time { font-size: .61rem; }
 .activity-empty { padding: .8rem; border-left: 2px solid var(--orbital-cyan); background: color-mix(in srgb, var(--orbital-cyan) 5%, var(--app-bg)); }
 :global([data-appearance-theme='light'] .process-map-page .workflow-zone-shell) { fill: color-mix(in srgb, var(--node-family) 5%, white); fill-opacity: .92; }
-@media (prefers-reduced-motion: reduce) { .map-heading-bridge .bridge-pulse { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .edge-selected.edge-live, .map-heading-bridge .bridge-pulse { animation: none !important; } }
 @media (max-width: 760px) {
   .activity-heading { align-items: flex-start; flex-direction: column; }
   .activity-timeline { display: grid; grid-template-columns: 1fr; overflow: visible; }
@@ -1339,5 +1362,39 @@ onBeforeUnmount(() => {
 }
 @media (prefers-reduced-motion: reduce) {
   .family-routes *, .bridge-core *, .activity-event-marker { animation: none !important; transition: none !important; }
+}
+
+.map-details summary { cursor: pointer; padding: .3rem .5rem; color: var(--app-text-muted); font-size: .75rem; }
+.map-details summary:hover, .map-details[open] summary { color: var(--app-text); }
+.map-diagnostics { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .4rem; }
+.open-service-button { margin: .4rem 0 1rem; }
+.service-inspector { min-height: 0; align-self: start; }
+@media (min-width: 1101px) {
+  .service-inspector { position: sticky; top: 1rem; max-height: calc(100dvh - 2rem); overflow-y: auto; }
+}
+
+.map-node-brand:not(:has(img)) { background: color-mix(in srgb, var(--node-family) 12%, var(--app-bg)); color: var(--node-family); }
+.map-node-brand .material-symbols-rounded { font-size: 23px; }
+@media (max-width: 1200px) { .map-heading-bridge { display: none; } }
+
+.inspect-shortcut { display: none; }
+@media (max-width: 1100px) {
+  .map-panel:has(.inspect-shortcut) { overflow: clip; }
+  .inspect-shortcut { position: sticky; bottom: .5rem; display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin: .6rem; padding: .8rem; color: var(--app-text); background: var(--app-surface); border: 1px solid var(--app-accent); border-radius: .75rem; box-shadow: 0 4px 14px rgb(0 0 0 / 14%); font-size: .85rem; z-index: 2; }
+  .inspect-shortcut span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #map-inspector { scroll-margin-top: 5rem; }
+}
+
+.map-heading { min-height: 4.5rem; margin-bottom: .85rem; }
+.map-heading h1 { font-size: clamp(1.65rem, 3vw, 2.1rem); }
+.map-heading-bridge { height: 5rem; }
+.map-node-brand { width: 28px; height: 28px; padding: 4px; border-radius: 7px; }
+.map-node-brand .material-symbols-rounded { font-size: 18px; }
+.service-node-label { font-size: 11.5px; }
+.workflow-zone-count { font-size: 9px; }
+@media (min-width: 1101px) {
+  .map-workspace { grid-template-columns: minmax(0,1fr) clamp(16rem,19vw,19rem); gap: 1rem; }
+  .map-panel-heading { align-items: center; padding: .75rem 1rem; }
+  .map-panel-heading .map-eyebrow, .map-heading .map-eyebrow { display: none; }
 }
 </style>

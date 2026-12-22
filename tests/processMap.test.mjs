@@ -13,7 +13,7 @@ test('builds a safe inventory using live health and graph-only processes', () =>
   ]
   const statuses = new Map([
     ['Sonarr', { status: 'running', health_status: 'degraded', health_reason: 'Indexer lagged' }],
-    ['Radarr', { status: 'stopped' }],
+    ['Radarr', { status: 'stopped', healthy: false, health_status: 'unhealthy' }],
   ])
   const graph = {
     nodes: [

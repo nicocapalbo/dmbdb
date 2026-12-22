@@ -244,6 +244,9 @@ onUnmounted(() => {
 }
 .drawer-scrim { position: fixed; inset: 0; z-index: 29; background: rgb(2 8 23 / 68%); backdrop-filter: blur(2px); }
 .navigation-content { height: 100%; }
+@media (min-width: 768px) {
+  .navigation { position: sticky; top: 0; height: 100dvh; align-self: flex-start; }
+}
 .navigation--drawer .navigation-content { overflow-y: auto; overscroll-behavior: contain; }
 .navigation--open {
   width: min(16rem, 90vw);

@@ -7,8 +7,9 @@ import {PROCESS_STATUS, SERVICE_ACTIONS} from "~/constants/enums.js";
 import {performServiceAction} from "~/composables/serviceActions.js";
 import { extractRestartInfo } from "~/helper/restartInfo.js";
 import { useConfigStore } from "~/stores/config.js";
-import { serviceBrandUrl } from '~/helper/serviceBrands.js'
+import { serviceBrandUrl, serviceSymbol, serviceSymbolColor } from '~/helper/serviceBrands.js'
 import { serviceDisplayName } from '~/helper/cliDebridIdentity.js'
+import { cardUpdate } from '~/helper/cardPolicies.js'
 import { formatBytes, resourceColorClass } from "~/helper/formatMetrics.js";
 import {
   normalizeServiceHealthStatus,
@@ -33,6 +34,7 @@ const props = defineProps({
   canMoveDown: { type: Boolean, default: false },
   reorderBusy: { type: Boolean, default: false },
   touchReorderUnlocked: { type: Boolean, default: false },
+  protectionLabel: { type: String, default: null },
   expanded: { type: Boolean, default: false },
   updateStatus: { type: Object, default: null },
   updateLoading: { type: Boolean, default: false },
@@ -49,6 +51,7 @@ const restartInfo = ref(null)
 const autoRestartAllowed = ref(false)
 const loading = ref(false) // Loading state
 const liveStatusEntry = computed(() => statusStore.statusForService?.(props.process) ?? statusStore.statusByName?.get(props.process?.process_name))
+const updatePolicy = computed(() => cardUpdate(props.process?.config, props.updateStatus ?? props.process?.update_status))
 const displayStatus = computed(() => liveStatusEntry.value?.status ?? status.value)
 const liveField = (key, fallback) => liveStatusEntry.value && Object.hasOwn(liveStatusEntry.value, key) ? liveStatusEntry.value[key] : fallback
 const displayHealth = computed(() => liveField('healthy', health.value))
@@ -67,19 +70,7 @@ const isApiService = computed(() => {
   const name = normalizeName(props.process?.process_name)
   return name === 'dumbapi' || name === 'dmbapi'
 })
-// Match the icon to the service family, including multi-instance names.
-const serviceIcon = computed(() => {
-  const key = normalizeName(props.process.config_key || props.process.process_name)
-  if (/^(plex|jellyfin|emby|silo)/.test(key)) return 'play_circle'
-  if (/^(radarr|riven)/.test(key)) return 'movie'
-  if (/^sonarr/.test(key)) return 'tv'
-  if (/^(lidarr|navidrome)/.test(key)) return 'headphones'
-  if (/^(postgres|redis|maria)/.test(key)) return 'database'
-  if (/^(prowlarr|zilean)/.test(key)) return 'travel_explore'
-  if (/^(sabnzbd|qbittorrent|decypharr)/.test(key)) return 'downloading'
-  if (/^(dumb|dmb)/.test(key)) return 'hub'
-  return 'deployed_code'
-})
+const serviceIcon = computed(() => serviceSymbol(props.process))
 const serviceLogoFailed = ref(false)
 const serviceName = computed(() => serviceDisplayName(props.process))
 const serviceLogoUrl = computed(() => serviceLogoFailed.value ? '' : serviceBrandUrl(props.process))
@@ -387,7 +378,7 @@ watch(() => props.process?.process_name, () => {
         <span class="service-tile__symbol" aria-hidden="true">
           <span class="service-tile__motion" />
           <img v-if="serviceLogoUrl" :src="serviceLogoUrl" alt="" loading="lazy" decoding="async" @error="serviceLogoFailed = true" />
-          <span v-else class="material-symbols-rounded">{{ serviceIcon }}</span>
+          <span v-else class="material-symbols-rounded" :style="{ color: serviceSymbolColor(props.process) }">{{ serviceIcon }}</span>
         </span>
         <span class="service-tile__name">{{ serviceName }}</span>
         <span
@@ -411,11 +402,8 @@ watch(() => props.process?.process_name, () => {
         >
           Health: {{ displayHealthLabel }}
         </span>
-        <span v-if="expanded && displayHealthReason" class="service-tile__badge service-tile__badge--detail">
-          {{ displayHealthReason }}
-        </span>
         <span
-          v-if="showRestartBadge"
+          v-if="!expanded && showRestartBadge && restartCount > 0"
           class="service-tile__badge"
           :title="restartTitle || ''"
         >
@@ -424,10 +412,11 @@ watch(() => props.process?.process_name, () => {
         <template v-if="geekMetrics">
           <span
             class="service-tile__badge service-tile__badge--metric"
+            v-if="Number.isFinite(geekMetrics.cpu_percent)"
             :class="cpuBadgeClass"
             :title="`CPU: ${geekMetrics.cpu_percent?.toFixed(1) ?? '-'}%`"
           >
-            {{ Math.round(geekMetrics.cpu_percent ?? 0) }}% CPU
+            {{ expanded ? geekMetrics.cpu_percent.toFixed(1) : Math.round(geekMetrics.cpu_percent) }}% CPU
           </span>
           <span
             v-if="geekMetrics.rss != null"
@@ -435,6 +424,9 @@ watch(() => props.process?.process_name, () => {
             :title="`Memory RSS: ${formatBytes(geekMetrics.rss)}`"
           >
             {{ formatBytes(geekMetrics.rss) }} memory
+          </span>
+          <span v-if="expanded && geekMetrics.threads != null" class="service-tile__badge service-tile__badge--metric">
+            {{ geekMetrics.threads }} threads
           </span>
         </template>
         <span
@@ -445,6 +437,19 @@ watch(() => props.process?.process_name, () => {
         >
           {{ databaseHealthBadgeLabel }}
         </span>
+      </span>
+      <span v-if="expanded" class="service-tile__details">
+        <span><small>Version</small>{{ process?.version || 'Unknown' }}</span>
+        <span><small>Auto-restart</small>{{ autoRestartAllowed ? 'Enabled' : 'Off' }}</span>
+        <span v-if="restartCount != null"><small>Restarts</small>{{ restartCount }}</span>
+        <span v-if="process?.config?.port"><small>Port</small>{{ process.config.port }}</span>
+        <span v-if="updatePolicy"><small>Auto-update</small>{{ updatePolicy.label }}</span>
+        <span v-if="updatePolicy?.next"><small>Next check</small>{{ updatePolicy.next }}</span>
+        <span v-if="protectionLabel" class="service-tile__protection">
+          <span class="material-symbols-rounded" aria-hidden="true">shield</span>
+          <span>Media protection · {{ protectionLabel }}</span>
+        </span>
+        <span v-if="displayHealthReason" class="service-tile__reason">{{ displayHealthReason }}</span>
       </span>
       <span class="material-symbols-rounded service-tile__open-icon" aria-hidden="true">arrow_outward</span>
     </button>

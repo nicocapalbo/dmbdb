@@ -55,6 +55,19 @@ const installSelected = async (page, names) => {
 }
 
 for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
+  test(name + ': updates open in the top layer and Escape returns focus without scrolling', async () => {
+    const { browser, page, errors } = await open(type)
+    try {
+      const dialog = page.getByRole('dialog', { name: 'Service updates', exact: true })
+      assert.ok(await dialog.evaluate(el => el.matches(':modal') && el.contains(document.activeElement)))
+      const y = await page.evaluate(() => scrollY)
+      await page.keyboard.press('Escape')
+      await dialog.waitFor({ state: 'detached' })
+      assert.equal(await page.evaluate(() => scrollY), y)
+      assert.ok(await page.locator('.dashboard-action--updates').evaluate(el => document.activeElement === el))
+      assert.deepEqual(errors, [])
+    } finally { await browser.close() }
+  })
   test(name + ': updates use the same decision modal separately for each exact queued target', { timeout: 60000 }, async () => {
     const { browser, page, errors } = await open(type)
     try {

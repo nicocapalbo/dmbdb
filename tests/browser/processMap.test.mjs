@@ -22,7 +22,7 @@ const targetNames = ['Seerr Main', 'Plex Media Server', 'Archive']
 const defaultServices = [
   { process_name: 'Seerr Main', config_key: 'seerr', enabled: true },
   { process_name: 'Plex Media Server', config_key: 'plex', enabled: true },
-  { process_name: 'Archive', config_key: 'storage', enabled: false },
+  { process_name: 'Archive', config_key: 'storage', enabled: true },
 ]
 const bundle = await buildVueComponentHarness(`
   import { createApp, ref, computed, watch, onMounted, onBeforeUnmount, nextTick, useId } from 'vue'
@@ -122,7 +122,7 @@ async function openMap(t, mobile = false, options = {}) {
     document.querySelectorAll('.process-map-page, .process-map-page *').forEach(element => element.setAttribute(`data-v-${scope}`, ''))
   }, componentScope)
   if (options.minimal) return page
-  const services = options.services || defaultServices
+  const services = (options.services || defaultServices).filter(s => s.enabled)
   const firstBatchSize = Math.min(4, services.length)
   await page.waitForFunction(expected => window.requests?.length >= expected, firstBatchSize).catch(error => {
     throw new Error(`${error.message}; page errors: ${pageErrors.join(' | ') || 'none'}`)
@@ -175,6 +175,10 @@ test('switching the inspected service keeps the complete shared relationship gra
   assert.match(await links.textContent(), /Seerr Main\s*→\s*provides to\s*Plex Media Server/)
   assert.equal(await edges.count(), 1)
   assert.equal(await extra.count(), 1)
+  await extra.click()
+  assert.equal(await edges.count(), 0)
+  await page.getByLabel('All paths').check()
+  assert.equal(await edges.count(), 1)
   assert.equal(await page.evaluate(() => window.requests.length), 3)
 })
 
@@ -192,6 +196,7 @@ test('keyboard selection can return to a service without losing the shared graph
 
 test('refreshes stale relationships when the page regains focus and keeps the last graph visible', async t => {
   const page = await openMap(t)
+  await page.getByLabel('Show disabled', { exact: true }).check()
   const links = page.getByRole('list', { name: 'Visible relationships' })
   assert.match(await links.textContent(), /Seerr Main\s*→\s*provides to\s*Plex Media Server/)
   await page.getByText(/^Links checked at /).waitFor()
@@ -223,6 +228,7 @@ test('refreshes stale relationships when the page regains focus and keeps the la
 
 test('retries a failed stale relationship refresh when the page regains focus again', async t => {
   const page = await openMap(t)
+  await page.getByLabel('Show disabled', { exact: true }).check()
   const links = page.getByRole('list', { name: 'Visible relationships' })
   const baseTime = await page.evaluate(() => Date.now())
   await page.evaluate(now => {
@@ -248,7 +254,7 @@ test('retries a failed stale relationship refresh when the page regains focus ag
 })
 
 test('mobile list supports filtering, empty results and touch selection', async t => {
-  const page = await openMap(t, true)
+  const page = await openMap(t, true, { services: defaultServices.map(s => ({ ...s, enabled: s.process_name !== 'Archive' })) })
   const list = page.locator('.mobile-service-list')
   await page.getByRole('button', { name: 'Service list' }).click()
   assert.equal(await page.locator('.process-map-svg').isVisible(), false)
@@ -260,6 +266,7 @@ test('mobile list supports filtering, empty results and touch selection', async 
   assert.equal(await page.locator('.process-map-svg').isVisible(), false)
   assert.equal(await list.isVisible(), true)
   const filter = page.getByRole('searchbox', { name: 'Filter services' })
+  await page.getByLabel('Show disabled', { exact: true }).check()
   await filter.fill('STORAGE')
   assert.equal(await page.locator('.inspector-links').count(), 0)
   assert.deepEqual(await list.locator('strong').allTextContents(), ['Archive'])
@@ -273,7 +280,7 @@ test('mobile list supports filtering, empty results and touch selection', async 
   await list.getByRole('button', { name: /^Plex Media Server/ }).tap()
   assert.equal(await page.locator('.inspector-title h2').innerText(), 'Plex Media Server')
   assert.equal(await list.locator('[aria-pressed=true] strong').innerText(), 'Plex Media Server')
-  assert.equal(await page.evaluate(() => window.requests.length), 3)
+  assert.equal(await page.evaluate(() => window.requests.length), 5)
 })
 
 test('desktop view controls mount only the selected map, dependency or list view', async t => {
@@ -306,6 +313,10 @@ test('minimal mode loads the desktop service inventory before requesting relatio
     const services = createInventory(count)
     const page = await openMap(t, false, { minimal: true, services, sidebarState: 'expanded' })
     const list = page.locator('.mobile-service-list')
+    const toggle = page.getByLabel('Show disabled', { exact: true })
+    assert.equal(await toggle.isChecked(), false)
+    assert.equal(await list.locator('button').count(), services.filter(service => service.enabled).length)
+    await toggle.check()
     await page.waitForFunction(expected => document.querySelectorAll('.mobile-service-list button').length === expected, count)
     assert.equal(await list.isVisible(), true, `${count} services should have a visible list on desktop`)
     assert.equal(await page.locator('.process-map-svg').count(), 0, 'minimal mode should not mount the relationship canvas')
@@ -380,6 +391,12 @@ test('responsive topology stays inside its measured panel and resize does not re
       }
     : { nodes: [], edges: [] }
   const page = await openMap(t, false, { services, graphFor, sidebarState: 'expanded' })
+  assert.equal(await page.evaluate(() => window.requests.length), 15)
+  assert.equal(await page.locator('.service-node').count(), 15)
+  assert.equal(await page.locator('.summary-total .summary-number').textContent(), '15')
+  assert.equal(await page.locator('.summary-attention .summary-number').textContent(), '0')
+  await page.getByLabel('Show disabled', { exact: true }).check()
+  for (let i = 0; i < services.length; i++) await respond(page, 15 + i, services[i].process_name, graphFor(services[i].process_name))
   assert.equal(await page.locator('.service-node').count(), 43)
   assert.equal(await page.locator('.dependency-edge').count(), 1)
   const initialCalls = await page.evaluate(() => window.requests.length)
@@ -476,6 +493,7 @@ test('minimal map text wraps without leaking scoped declarations onto the app sh
 test('manual relationship loading works in minimal mode and focus does not resume automatic requests', async t => {
   const services = createInventory(43)
   const page = await openMap(t, false, { minimal: true, services })
+  await page.getByLabel('Show disabled', { exact: true }).check()
   await page.getByRole('button', { name: 'Load real links' }).click()
   await page.waitForFunction(() => window.requests.length >= 4)
   for (let index = 0; index < services.length; index += 1) {

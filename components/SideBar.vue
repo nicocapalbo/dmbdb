@@ -3,7 +3,7 @@ import { useLocalStorage } from '@vueuse/core'
 import { useStatusStore } from '~/stores/status.js'
 import { useUiStore } from '~/stores/ui.js'
 import { orderServicesByPreference } from '~/helper/serviceOrder.js'
-import { serviceBrandUrl } from '~/helper/serviceBrands.js'
+import { serviceBrandUrl, serviceSymbol, serviceSymbolColor } from '~/helper/serviceBrands.js'
 import { serviceDisplayName } from '~/helper/cliDebridIdentity.js'
 import { dashboardInstallableNames } from '~/helper/dashboardUpdates.js'
 import { useDashboardPreferences } from '~/composables/useDashboardPreferences.js'
@@ -23,8 +23,9 @@ const compactMode = useLocalStorage('sidebar.compactMode', false)
 const minimalMode = useLocalStorage('dumb.minimalMode', false)
 const toolsOpen = useLocalStorage('sidebar.toolsOpen', false)
 const autoHideOnNavigation = useLocalStorage('sidebar.autoHideOnNavigation', true)
-const servicesDropdown = ref(true)
-const logsDropdown = ref(true)
+const workspaceOpen = useLocalStorage('sidebar.workspaceOpen', true)
+const servicesDropdown = useLocalStorage('sidebar.servicesOpen', true)
+const logsDropdown = useLocalStorage('sidebar.logsOpen', true)
 const serviceSearch = ref('')
 const quickFilter = ref('all')
 const savedViews = useLocalStorage('sidebar.savedViews', [])
@@ -109,11 +110,6 @@ const openUpdatesFromSidebar = async () => {
   if (router.currentRoute.value.name !== 'index') await router.push({ name: 'index' })
   dashboardUpdatesPanelOpen.value = true
   closeSidebar()
-  await nextTick()
-  document.getElementById('dashboard-updates')?.scrollIntoView({
-    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-    block: 'start',
-  })
 }
 
 const baseServices = computed(() => {
@@ -398,6 +394,7 @@ const migrateLegacyShortcuts = () => {
 }
 
 const onGlobalKeydown = (event) => {
+  if (dashboardUpdatesPanelOpen.value) return
   const target = event?.target
   const tagName = String(target?.tagName || '').toLowerCase()
   const inEditable = !!target?.isContentEditable || tagName === 'input' || tagName === 'textarea' || tagName === 'select'
@@ -522,12 +519,85 @@ watch([
         </span>
       </NuxtLink>
 
-      <button v-if="!minimalMode" class="palette-trigger" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k" title="Command palette (Ctrl/Cmd + K)" @click="paletteOpen = true">
-        <span class="material-symbols-rounded !text-[19px]" aria-hidden="true">search</span>
-        Find service
-        <kbd aria-hidden="true">Ctrl K</kbd>
+      <div v-if="!minimalMode" class="sidebar-tools-panel">
+        <button class="sidebar-tools-trigger" :aria-expanded="toolsOpen" @click="toolsOpen = !toolsOpen">
+          <span class="flex items-center gap-1">
+            <span aria-hidden="true" class="material-symbols-rounded !text-[14px]">tune</span>
+            <span>Sidebar tools</span>
+          </span>
+          <span aria-hidden="true" class="material-symbols-rounded !text-[16px]">{{ toolsOpen ? 'expand_less' : 'expand_more' }}</span>
+        </button>
+
+        <div v-if="toolsOpen" class="sidebar-tools-content">
+          <div class="sidebar-filter-grid" role="group" aria-label="Filter services by state">
+            <button
+              v-for="item in quickFilterItems"
+              :key="item.key"
+              class="sidebar-filter-chip"
+              :class="{ 'sidebar-filter-chip--active': quickFilter === item.key }"
+              :aria-pressed="quickFilter === item.key" @click="quickFilter = item.key"
+            >
+              {{ item.label }} ({{ item.count }})
+            </button>
+          </div>
+
+          <div class="sidebar-control-list">
+            <label class="sidebar-control-row">
+              <span>Show Disabled</span>
+              <input type="checkbox" aria-label="Show disabled services in sidebar" v-model="showAllServices" class="sidebar-checkbox" />
+            </label>
+            <label class="sidebar-control-row">
+              <span>Compact mode</span>
+              <input type="checkbox" aria-label="Compact mode" v-model="compactMode" class="sidebar-checkbox" />
+            </label>
+            <label
+              class="sidebar-control-row"
+              title="Hide the sidebar after opening DUMB, Stack AI Assist, RTL, or a service."
+            >
+              <span>Auto-hide on navigation</span>
+              <input
+                aria-label="Auto-hide on navigation" v-model="autoHideOnNavigation"
+                type="checkbox"
+                class="sidebar-checkbox"
+              />
+            </label>
+          </div>
+
+          <div class="sidebar-saved-views">
+            <div class="sidebar-saved-views__label">Saved views</div>
+            <select
+              v-model="activeSavedViewId" aria-label="Saved views"
+              class="sidebar-select"
+              @change="applySavedViewById(activeSavedViewId)"
+            >
+              <option value="">Select saved view</option>
+              <option v-for="view in savedViewsList" :key="view.id" :value="view.id">{{ view.name }}</option>
+            </select>
+            <div class="sidebar-saved-views__actions">
+              <button class="sidebar-mini-button" @click="saveCurrentView">
+                <span class="material-symbols-rounded !text-[14px]">save</span>
+                <span>Save</span>
+              </button>
+              <button
+                class="sidebar-mini-button"
+                :disabled="!activeSavedViewId"
+                @click="deleteActiveSavedView"
+              >
+                <span class="material-symbols-rounded !text-[14px]">delete</span>
+                <span>Delete</span>
+              </button>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <button type="button" class="nav-item w-full" :aria-expanded="workspaceOpen" @click="workspaceOpen = !workspaceOpen">
+        <span class="material-symbols-rounded !text-[20px]" aria-hidden="true">grid_view</span>
+        <span class="grow text-left">Workspace</span>
+        <span class="material-symbols-rounded" aria-hidden="true">{{ workspaceOpen ? 'expand_less' : 'expand_more' }}</span>
       </button>
-      <div class="sidebar-primary-nav" role="group" aria-label="Workspace">
+      <div v-if="workspaceOpen" class="sidebar-primary-nav" role="group" aria-label="Workspace">
         <NuxtLink :to="{ name: 'index' }" exact-active-class="sidebar-service-link--active" class="nav-item" @click="closeSidebar">
           <span class="material-symbols-rounded !text-[20px]" aria-hidden="true">space_dashboard</span>
           Dashboard
@@ -539,6 +609,7 @@ watch([
         <button
           type="button"
           class="nav-item sidebar-updates-link"
+          aria-haspopup="dialog"
           :class="{ 'sidebar-service-link--active': dashboardUpdatesPanelOpen && router.currentRoute.value.name === 'index' }"
           :aria-label="availableUpdateCount ? `Service updates, ${availableUpdateCount} available` : 'Service updates'"
           @click="openUpdatesFromSidebar"
@@ -563,128 +634,56 @@ watch([
         </NuxtLink>
       </div>
 
-      <div>
+      <div class="service-section" :class="{ expanded: servicesDropdown }">
         <button class="nav-item group w-full" :aria-expanded="servicesDropdown" @click="toggleServicesDropdown">
           <span class="flex items-center gap-2 grow">
             <span aria-hidden="true" class="material-symbols-rounded !text-[20px]">stacks</span>
             <span class="font-semibold">Services</span>
+            <span class="sidebar-result-count">{{ services.length }}</span>
           </span>
           <span aria-hidden="true" :class="[servicesDropdown ? 'rotate-180' : 'rotate-0']" class="material-symbols-rounded group-hover:scale-105 transform transition ease-in-out">expand_more</span>
         </button>
 
-        <div v-if="servicesDropdown" class="px-2">
-          <div v-if="!minimalMode" class="sidebar-tools-panel">
-            <button class="sidebar-tools-trigger" :aria-expanded="toolsOpen" @click="toolsOpen = !toolsOpen">
-              <span class="flex items-center gap-1">
-                <span aria-hidden="true" class="material-symbols-rounded !text-[14px]">tune</span>
-                <span>Sidebar tools</span>
-              </span>
-              <span aria-hidden="true" class="material-symbols-rounded !text-[16px]">{{ toolsOpen ? 'expand_less' : 'expand_more' }}</span>
-            </button>
-
-            <div v-if="toolsOpen" class="sidebar-tools-content">
-              <div class="sidebar-filter-grid" role="group" aria-label="Filter services by state">
-                <button
-                  v-for="item in quickFilterItems"
-                  :key="item.key"
-                  class="sidebar-filter-chip"
-                  :class="{ 'sidebar-filter-chip--active': quickFilter === item.key }"
-                  :aria-pressed="quickFilter === item.key" @click="quickFilter = item.key"
-                >
-                  {{ item.label }} ({{ item.count }})
-                </button>
-              </div>
-
-              <div class="sidebar-control-list">
-                <label class="sidebar-control-row">
-                  <span>Show Disabled</span>
-                  <input type="checkbox" aria-label="Show disabled" v-model="showAllServices" class="sidebar-checkbox" />
-                </label>
-                <label class="sidebar-control-row">
-                  <span>Compact mode</span>
-                  <input type="checkbox" aria-label="Compact mode" v-model="compactMode" class="sidebar-checkbox" />
-                </label>
-                <label
-                  class="sidebar-control-row"
-                  title="Hide the sidebar after opening DUMB, Stack AI Assist, RTL, or a service."
-                >
-                  <span>Auto-hide on navigation</span>
-                  <input
-                    aria-label="Auto-hide on navigation" v-model="autoHideOnNavigation"
-                    type="checkbox"
-                    class="sidebar-checkbox"
-                  />
-                </label>
-              </div>
-
-              <div class="sidebar-saved-views">
-                <div class="sidebar-saved-views__label">Saved views</div>
-                <select
-                  v-model="activeSavedViewId" aria-label="Saved views"
-                  class="sidebar-select"
-                  @change="applySavedViewById(activeSavedViewId)"
-                >
-                  <option value="">Select saved view</option>
-                  <option v-for="view in savedViewsList" :key="view.id" :value="view.id">{{ view.name }}</option>
-                </select>
-                <div class="sidebar-saved-views__actions">
-                  <button class="sidebar-mini-button" @click="saveCurrentView">
-                    <span class="material-symbols-rounded !text-[14px]">save</span>
-                    <span>Save</span>
-                  </button>
-                  <button
-                    class="sidebar-mini-button"
-                    :disabled="!activeSavedViewId"
-                    @click="deleteActiveSavedView"
-                  >
-                    <span class="material-symbols-rounded !text-[14px]">delete</span>
-                    <span>Delete</span>
-                  </button>
-                </div>
-              </div>
-
-            </div>
-          </div>
-
-          <label v-if="!minimalMode" class="sidebar-service-search">
+        <div v-if="servicesDropdown" class="service-section-body">
+          <div v-if="!minimalMode" class="sidebar-service-search">
             <span class="material-symbols-rounded" aria-hidden="true">search</span>
-            <span class="sr-only">Filter services</span>
-            <input v-model="serviceSearch" type="search" placeholder="Find a service" />
-            <span class="sidebar-result-count">{{ services.length }}</span>
-          </label>
-
-          <NuxtLink
-            v-for="service in services"
-            :key="service.process_name"
-            :data-service-name="service.process_name"
-            :to="{ name: 'services-serviceId', params: { serviceId: service.process_name } }"
-            active-class="sidebar-service-link--active"
-            class="sidebar-service-link"
-            :title="serviceDisplayName(service)"
-            :aria-label="`${serviceDisplayName(service)}, ${statusLabel(service)}`"
-            :class="[
-              { 'sidebar-service-link--compact': compactMode || minimalMode, 'sidebar-service-link--low-resource': minimalMode },
-              { 'text-gray-500 italic': service?.config?.enabled !== true && service?.config?.enabled !== 'true' },
-            ]"
-            @click="closeSidebar"
-          >
-            <span class="sidebar-service-link__content">
-              <span class="sidebar-service-link__identity">
-                <span class="sidebar-service-link__logo" aria-hidden="true">
-                  <img v-if="sidebarLogoUrl(service)" :src="sidebarLogoUrl(service)" alt="" loading="lazy" decoding="async" @error="markSidebarLogoFailed(service)" />
-                  <span v-else class="material-symbols-rounded">deployed_code</span>
+            <input aria-label="Filter services" v-model="serviceSearch" type="search" placeholder="Find service" />
+            <button type="button" aria-label="Find service" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k" title="Command palette (Ctrl/Cmd + K)" @click="paletteOpen = true"><kbd>Ctrl K</kbd></button>
+          </div>
+          <div class="service-scroll" role="region" aria-label="Service list" tabindex="0">
+            <NuxtLink
+              v-for="service in services"
+              :key="service.process_name"
+              :data-service-name="service.process_name"
+              :to="{ name: 'services-serviceId', params: { serviceId: service.process_name } }"
+              active-class="sidebar-service-link--active"
+              class="sidebar-service-link"
+              :title="serviceDisplayName(service)"
+              :aria-label="`${serviceDisplayName(service)}, ${statusLabel(service)}`"
+              :class="[
+                { 'sidebar-service-link--compact': compactMode || minimalMode, 'sidebar-service-link--low-resource': minimalMode },
+                { 'text-gray-500 italic': service?.config?.enabled !== true && service?.config?.enabled !== 'true' },
+              ]"
+              @click="closeSidebar"
+            >
+              <span class="sidebar-service-link__content">
+                <span class="sidebar-service-link__identity">
+                  <span class="sidebar-service-link__logo" aria-hidden="true">
+                    <img v-if="sidebarLogoUrl(service)" :src="sidebarLogoUrl(service)" alt="" loading="lazy" decoding="async" @error="markSidebarLogoFailed(service)" />
+                    <span v-else class="material-symbols-rounded" :style="{ color: serviceSymbolColor(service) }">{{ serviceSymbol(service) }}</span>
+                  </span>
+                  <span class="sidebar-service-link__status" :class="statusClass(service)" aria-hidden="true"></span>
+                  <span class="sidebar-service-link__name">{{ serviceDisplayName(service) }}</span>
                 </span>
-                <span class="sidebar-service-link__status" :class="statusClass(service)" aria-hidden="true"></span>
-                <span class="sidebar-service-link__name">{{ serviceDisplayName(service) }}</span>
               </span>
-            </span>
-          </NuxtLink>
+            </NuxtLink>
 
-          <div v-if="!services.length" class="text-xs text-slate-400 px-2 py-2" role="status">
-            <template v-if="processesStore.processesLoading">Loading services…</template>
-            <template v-else-if="processesStore.processesLoadError">Services unavailable.</template>
-            <template v-else-if="!baseServices.length">No services available.</template>
-            <template v-else>No services match current filters.</template>
+            <div v-if="!services.length" class="text-xs text-slate-400 px-2 py-2" role="status">
+              <template v-if="processesStore.processesLoading">Loading services…</template>
+              <template v-else-if="processesStore.processesLoadError">Services unavailable.</template>
+              <template v-else-if="!baseServices.length">No services available.</template>
+              <template v-else>No services match current filters.</template>
+            </div>
           </div>
         </div>
       </div>
@@ -705,18 +704,6 @@ watch([
           </NuxtLink>
         </div>
       </div>
-    </div>
-
-    <div class="sidebar-bottom-menu" role="group" aria-label="Preferences">
-      <div class="sidebar-bottom-menu__eyebrow">Preferences</div>
-      <button class="sidebar-preference-row" type="button" role="switch" :aria-checked="minimalMode" @click="minimalMode = !minimalMode">
-        <span class="sidebar-preference-row__icon material-symbols-rounded" aria-hidden="true">memory</span>
-        <span class="sidebar-preference-row__copy">
-          <span>Minimal mode</span>
-          <span class="sidebar-preference-row__hint">Less polling &amp; motion · Raspberry Pi</span>
-        </span>
-        <span class="sidebar-switch" :data-on="minimalMode" aria-hidden="true"><span /></span>
-      </button>
     </div>
 
     <dialog ref="savedViewNameDialog" aria-labelledby="saved-view-name-title" class="saved-view-dialog dumb-menu" @click.self="savedViewNameDialog?.close()">
@@ -792,7 +779,15 @@ watch([
     radial-gradient(ellipse at 18% 0%, color-mix(in srgb, var(--dashboard-signal) 7%, transparent), transparent 44%),
     linear-gradient(180deg, var(--app-bg-soft), var(--app-bg) 56%);
 }
-.sidebar-scroll-content { padding-bottom: 1.25rem; }
+.sidebar-scroll-content { height: 100%; flex: none; padding-bottom: .75rem; }
+.sidebar-scroll-content > * { flex: none; }
+.service-section.expanded, .service-section-body { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
+.service-section.expanded { min-height: 10rem; }
+.service-section-body { padding-inline: .25rem; }
+.service-scroll { min-height: 0; overflow-y: auto; scrollbar-width: thin; padding: .15rem; }
+.sidebar-service-search button { flex: none; font-size: .65rem; white-space: nowrap; }
+.sidebar-tools-content { max-height: 38dvh; overflow-y: auto; }
+.sidebar-primary-nav { padding-left: .65rem; }
 .sidebar-brand-link {
   position: sticky;
   top: 0;
@@ -805,17 +800,8 @@ watch([
 }
 .sidebar-brand-link img { box-shadow: 0 0 0 1px color-mix(in srgb, var(--dashboard-signal) 28%, transparent), 0 0 1.25rem color-mix(in srgb, var(--dashboard-signal) 18%, transparent); }
 .sidebar-brand-caption { font-size: .75rem; color: var(--app-text-muted); }
-.palette-trigger {
-  min-height: 2.85rem;
-  padding-inline: .8rem;
-  border-color: color-mix(in srgb, var(--dashboard-signal) 22%, var(--app-border-soft));
-  border-radius: .82rem;
-  background: color-mix(in srgb, var(--app-surface) 75%, var(--app-bg));
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 4%);
-}
-.palette-trigger > .material-symbols-rounded { color: var(--dashboard-signal); }
 .sidebar-primary-nav { display: grid; gap: .28rem; }
-.nav-item, .palette-trigger {
+.nav-item {
   display: flex;
   align-items: center;
   justify-content: flex-start;
@@ -830,14 +816,7 @@ watch([
   text-decoration: none;
   transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease, transform 150ms ease;
 }
-.palette-trigger {
-  background: var(--app-bg);
-  border: 1px solid var(--app-border-soft);
-  font-size: .84rem;
-  font-weight: 400;
-  margin-block: .7rem;
-}
-.palette-trigger kbd {
+.sidebar-service-search kbd {
   margin-left: auto;
   border: 1px solid var(--app-border-soft);
   border-radius: .3rem;
@@ -845,7 +824,7 @@ watch([
   font: inherit;
   font-size: .7rem;
 }
-.nav-item:hover, .palette-trigger:hover { background: color-mix(in srgb, var(--dashboard-signal) 7%, var(--app-surface)); color: var(--app-text); border-color: color-mix(in srgb, var(--dashboard-signal) 18%, var(--app-border-soft)); }
+.nav-item:hover, .sidebar-service-search button:hover { background: color-mix(in srgb, var(--dashboard-signal) 7%, var(--app-surface)); color: var(--app-text); border-color: color-mix(in srgb, var(--dashboard-signal) 18%, var(--app-border-soft)); }
 .sidebar-updates-link { width: 100%; text-align: left; }
 .sidebar-updates-count { display: inline-flex; min-width: 1.25rem; height: 1.25rem; align-items: center; justify-content: center; margin-left: auto; padding-inline: .35rem; border: 1px solid color-mix(in srgb, var(--dashboard-ok) 38%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--dashboard-ok) 12%, var(--app-bg)); color: var(--dashboard-ok); font-size: .68rem; font-variant-numeric: tabular-nums; }
 .app-sidebar .sidebar-service-link--active {
@@ -897,7 +876,7 @@ watch([
 .sidebar-control-row:hover { color: var(--app-text); }
 .sidebar-checkbox { width: 1rem; height: 1rem; flex: none; accent-color: var(--dashboard-signal); }
 .sidebar-saved-views { display: grid; gap: .48rem; padding: .7rem; border: 1px solid var(--app-border-soft); border-radius: .75rem; background: color-mix(in srgb, var(--app-bg) 68%, transparent); }
-.sidebar-saved-views__label, .sidebar-bottom-menu__eyebrow { color: var(--app-text-faint); font-size: .62rem; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
+.sidebar-saved-views__label { color: var(--app-text-faint); font-size: .62rem; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
 .sidebar-select { width: 100%; min-width: 0; min-height: 2.35rem; padding: .4rem .55rem; border: 1px solid var(--app-border-soft); border-radius: .6rem; color: var(--app-text); background: var(--app-surface); font-size: .74rem; }
 .sidebar-saved-views__actions { display: flex; flex-wrap: wrap; gap: .4rem; }
 .sidebar-mini-button { display: inline-flex; min-height: 2rem; align-items: center; gap: .35rem; padding: .35rem .55rem; border: 1px solid var(--app-border-soft); border-radius: .55rem; color: var(--app-text-muted); background: color-mix(in srgb, var(--app-surface) 84%, transparent); font-size: .7rem; transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease; }
@@ -935,40 +914,6 @@ watch([
 .sidebar-log-link:hover { border-color: var(--app-border-soft); background: var(--app-surface); color: var(--app-text); }
 .sidebar-log-link > .material-symbols-rounded:first-child { color: var(--dashboard-signal); font-size: 1.1rem; }
 .sidebar-log-link__arrow { margin-left: auto; opacity: .48; font-size: 1rem; }
-.sidebar-bottom-menu {
-  position: sticky;
-  z-index: 3;
-  bottom: 0;
-  margin-top: auto;
-  padding: .75rem .85rem calc(.75rem + env(safe-area-inset-bottom, 0px));
-  border-top: 1px solid var(--app-border-soft);
-  background: color-mix(in srgb, var(--app-bg-soft) 95%, transparent);
-  backdrop-filter: blur(18px);
-}
-.sidebar-bottom-menu__eyebrow { margin: 0 .25rem .4rem; }
-.sidebar-preference-row {
-  display: flex;
-  width: 100%;
-  min-width: 0;
-  min-height: 3.35rem;
-  align-items: center;
-  gap: .65rem;
-  padding: .48rem .6rem;
-  border: 1px solid var(--app-border-soft);
-  border-radius: .82rem;
-  color: var(--app-text);
-  background: color-mix(in srgb, var(--app-surface) 88%, transparent);
-  text-align: left;
-  transition: border-color 150ms ease, background-color 150ms ease;
-}
-.sidebar-preference-row:hover { border-color: color-mix(in srgb, var(--dashboard-signal) 36%, var(--app-border)); background: color-mix(in srgb, var(--dashboard-signal) 6%, var(--app-surface)); }
-.sidebar-preference-row__icon { display: grid; width: 2rem; height: 2rem; flex: none; place-items: center; border: 1px solid color-mix(in srgb, var(--dashboard-signal) 24%, var(--app-border)); border-radius: .62rem; color: var(--dashboard-signal); background: color-mix(in srgb, var(--dashboard-signal) 9%, var(--app-bg)); font-size: 1.08rem; }
-.sidebar-preference-row__copy { display: grid; min-width: 0; flex: 1 1 0; gap: .1rem; font-size: .76rem; font-weight: 650; overflow-wrap: anywhere; }
-.sidebar-preference-row__hint { min-width: 0; max-width: 100%; color: var(--app-text-faint); font-size: .64rem; font-weight: 400; white-space: normal; overflow-wrap: anywhere; }
-.sidebar-switch { display: flex; width: 2.1rem; height: 1.2rem; flex: none; align-items: center; padding: .14rem; border: 1px solid var(--app-border); border-radius: 999px; background: var(--app-bg); transition: background-color 150ms ease, border-color 150ms ease; }
-.sidebar-switch > span { width: .82rem; height: .82rem; border-radius: 50%; background: var(--app-text-faint); transition: transform 150ms ease, background-color 150ms ease; }
-.sidebar-switch[data-on='true'] { border-color: var(--dashboard-signal); background: color-mix(in srgb, var(--dashboard-signal) 28%, var(--app-bg)); }
-.sidebar-switch[data-on='true'] > span { transform: translateX(.85rem); background: var(--dashboard-signal); }
 .service-palette {
   margin: 10vh auto auto;
   width: min(36rem, 94vw);
@@ -999,10 +944,10 @@ watch([
 @media (max-width: 24rem) {
   .sidebar-filter-grid { grid-template-columns: 1fr; }
   .sidebar-brand-link { padding-inline: 1rem .7rem; }
-  .sidebar-bottom-menu { padding-inline: .65rem; }
+
 }
 @media (prefers-reduced-motion: reduce) {
-  .app-sidebar *, .sidebar-switch > span { transition: none !important; }
+  .app-sidebar * { transition: none !important; }
   .service-palette[open] { animation: none !important; }
 }
 </style>

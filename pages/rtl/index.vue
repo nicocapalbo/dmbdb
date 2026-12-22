@@ -1,8 +1,8 @@
 <script setup>
-import { ref, computed, nextTick, onMounted } from "vue";
+import { ref, computed, nextTick, onMounted, onUnmounted } from "vue";
 import SelectComponent from "~/components/SelectComponent.vue";
 import { useProcessesStore } from "~/stores/processes.js";
-import { useLogsStore } from "~/stores/logs.js";
+import Input from "~/components/shared/Input.vue";
 import { logsParser } from "~/helper/logsParser.js";
 import { useWebSocket } from '~/composables/useWebSocket.js'
 import { useUiStore } from '~/stores/ui.js'
@@ -10,7 +10,7 @@ import { formatTimestamp } from '~/helper/formatTimestamp.js'
 
 const processesStore = useProcessesStore();
 const projectName = computed(() => processesStore.projectName);
-const rawLogs = ref([]);
+const showFilters = ref(false);
 const parsedLogs = ref([]);
 const logContainer = ref(null);
 const filterText = ref("");
@@ -21,9 +21,10 @@ const isPaused = ref(false);
 const logBus = useWebSocket();
 const uiStore = useUiStore();
 const buffer = [];
-const flushThreshold = 100;
+let flushTimer;
+let unsubscribe;
 const flushInterval = 50;
-let lastFlush = Date.now();
+
 let logIdCounter = 0;
 const items = [
   { value: '', label: 'All Logs' },
@@ -76,6 +77,10 @@ const scrollToBottom = () => {
 };
 
 const togglePause = () => {
+  if (!isPaused.value) {
+    clearTimeout(flushTimer);
+    flushLogs();
+  }
   isPaused.value = !isPaused.value;
 };
 
@@ -105,44 +110,30 @@ const getLogLevelClass = (level) => {
 };
 
 const subscribeToBus = () => {
-  logBus.on((log) => {
+  unsubscribe = logBus.on((log) => {
     if (!isPaused.value) {
       buffer.push(log);
+      flushTimer ??= setTimeout(flushLogs, flushInterval);
     }
   });
 };
 const flushLogs = () => {
-  const now = Date.now();
-
-  if (isPaused.value || buffer.length === 0) return;
-
-  const shouldFlushBySize = buffer.length >= flushThreshold;
-  const shouldFlushByTime = now - lastFlush >= flushInterval;
-
-  if (shouldFlushBySize || shouldFlushByTime) {
-    const copy = [...buffer];
-    buffer.length = 0;
-
-    rawLogs.value.push(...copy);
-
-    const parsed = logsParser(copy).map((log) => ({
-      id: logIdCounter++,
-      ...log
-    }));
-    parsedLogs.value.push(...parsed);
-
-    const excess = parsedLogs.value.length - maxLength.value;
-    if (excess > 0) {
-      rawLogs.value.splice(0, excess);
-      parsedLogs.value.splice(0, excess);
-    }
-
-    lastFlush = now;
-    nextTick(() => scrollToBottom());
-  }
+  flushTimer = undefined;
+  if (!buffer.length) return;
+  const parsed = logsParser(buffer.splice(0)).map((log) => ({
+    id: logIdCounter++,
+    ...log
+  }));
+  for (const entry of parsed) parsedLogs.value.push(entry);
+  const excess = parsedLogs.value.length - maxLength.value;
+  if (excess > 0) parsedLogs.value.splice(0, excess);
+  nextTick(scrollToBottom);
 };
 
-setInterval(flushLogs, 25);
+onUnmounted(() => {
+  clearTimeout(flushTimer);
+  unsubscribe?.();
+});
 
 onMounted(() => {
   uiStore.loadLogTimestampFormat()
@@ -155,23 +146,29 @@ onMounted(() => {
     <header class="dumb-page-head mb-3 items-center">
       <div class="dumb-page-head__copy">
         <div class="rtl-eyebrow"><span class="rtl-live-indicator" :class="{ 'rtl-live-indicator--paused': isPaused }"></span>{{ isPaused ? 'Stream paused' : 'Live event stream' }}</div>
-        <h1 class="dumb-page-title">Realtime Logs</h1>
+        <div class="rtl-title-line">
+          <h1 class="dumb-page-title">Realtime Logs</h1>
+          <button class="rtl-scroll-button fixed bottom-5 right-5 z-20" aria-label="Scroll to latest logs" @click="scrollToBottom">
+            <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6" /></svg>
+          </button>
+        </div>
         <p class="dumb-page-description">Inspect service events as they arrive, with filters for level, process and message.</p>
       </div>
       <div class="dumb-page-actions">
         <button @click="togglePause" class="dumb-button" :class="{ 'dumb-button--primary': isPaused }" :aria-label="isPaused ? 'Resume logs' : 'Pause logs'">
           <span class="material-symbols-rounded !text-[18px]" aria-hidden="true">{{ isPaused ? "play_arrow" : "pause" }}</span>
-          <span>{{ isPaused ? "Resume Logs" : "Pause Logs" }}</span>
+          <span>{{ isPaused ? "Resume" : "Pause" }}<span class="rtl-wide"> Logs</span></span>
         </button>
-        <button @click="downloadLogs" class="dumb-button">
+        <button class="dumb-button rtl-filter-toggle" :aria-expanded="showFilters" aria-controls="log-filters" @click="showFilters = !showFilters">Filters</button>
+        <button aria-label="Download Logs" @click="downloadLogs" class="dumb-button">
           <span class="material-symbols-rounded !text-[18px]" aria-hidden="true">download</span>
-          <span>Download Logs</span>
+          <span>Download<span class="rtl-wide"> Logs</span></span>
         </button>
       </div>
     </header>
 
     <section class="dumb-panel rtl-toolbar mb-3 p-3 sm:p-4" aria-label="Log filters">
-      <div class="rtl-filter-grid">
+      <div id="log-filters" class="rtl-filter-grid" :class="{ 'rtl-filter-grid--open': showFilters }">
         <label class="rtl-filter rtl-filter--search">
           <span class="material-symbols-rounded" aria-hidden="true">search</span>
           <span class="sr-only">Filter log message</span>
@@ -213,10 +210,6 @@ onMounted(() => {
         </tbody>
       </table>
     </section>
-
-    <button class="rtl-scroll-button fixed bottom-5 right-5 z-20" aria-label="Scroll to latest logs" @click="scrollToBottom">
-      <span class="material-symbols-rounded !text-[26px]" aria-hidden="true">keyboard_arrow_down</span>
-    </button>
   </main>
 </template>
 
@@ -253,5 +246,28 @@ onMounted(() => {
 .rtl-scroll-button { display: grid; width: 2.65rem; height: 2.65rem; place-items: center; border: 1px solid color-mix(in srgb, var(--dashboard-signal) 50%, var(--app-border)); border-radius: 50%; background: var(--app-surface); color: var(--dashboard-signal); box-shadow: 0 6px 24px rgb(0 0 0 / 24%); }
 .rtl-scroll-button:hover { background: color-mix(in srgb, var(--dashboard-signal) 14%, var(--app-surface)); }
 @media (max-width: 58rem) { .rtl-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rtl-filter--search { grid-column: 1 / -1; } }
-@media (max-width: 40rem) { .rtl-filter-grid { grid-template-columns: minmax(0, 1fr); } .rtl-filter--search { grid-column: auto; } .rtl-page { padding-inline: .75rem; } .rtl-log-table th, .rtl-log-table td { padding-inline: .55rem; } .rtl-log-time { min-width: 8rem; } }
+.rtl-filter-toggle { display: none; }
+@media (max-width: 767px) {
+  .rtl-page { height: calc(100dvh - 3.25rem); min-height: 0; padding: .65rem; overflow-y: auto; }
+  .dumb-page-head { flex: none; flex-direction: column; align-items: stretch; gap: .55rem; margin: 0; padding: 0; border: none; }
+  .rtl-title-line { display: flex; align-items: center; justify-content: space-between; gap: .4rem; }
+  .rtl-scroll-button { position: static; flex: none; width: 2.5rem; height: 2.5rem; }
+  .dumb-page-title { font-size: 1.3rem; }
+  .rtl-eyebrow, .dumb-page-description, .rtl-wide, .dumb-page-actions .material-symbols-rounded { display: none; }
+  .dumb-page-actions { display: grid; grid-template-columns: 1fr 1fr 1.25fr; gap: .35rem; }
+  .dumb-page-actions .dumb-button { display: flex; justify-content: center; min-width: 0; min-height: 2.75rem; padding: .3rem; font-size: .8rem; }
+  .rtl-toolbar { margin: 0; padding: .55rem; }
+  .rtl-filter-grid { gap: .45rem; }
+  .rtl-filter-grid:not(.rtl-filter-grid--open) { display: none; }
+  .rtl-filter:last-child { grid-column: 1 / -1; }
+  .rtl-filter-summary { flex-wrap: wrap; margin: 0; gap: .35rem; }
+  .rtl-filter-grid--open + .rtl-filter-summary { margin-top: .5rem; }
+  .rtl-log-panel { min-height: 12rem; }
+  .rtl-log-table, .rtl-log-table tbody { display: block; width: 100%; }
+  .rtl-log-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .rtl-log-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .3rem; padding: .65rem; white-space: normal; border-bottom: 1px solid var(--app-border-soft); }
+  .rtl-log-row td { min-width: 0; max-width: none; overflow-wrap: anywhere; border: none; padding: 0; }
+  .rtl-log-process, .rtl-log-message { grid-column: 1 / -1; }
+  .rtl-log-message { font-size: .82rem; white-space: pre-wrap; }
+}
 </style>

@@ -15,6 +15,7 @@ const getSnapshot = (statusByName, name) => {
 }
 
 const resolveState = (enabled, snapshot, graphState = '') => {
+  if (enabled === false) return 'disabled'
   const health = String(snapshot?.health_status || '').toLowerCase()
   const status = String(snapshot?.status || graphState || '').toLowerCase()
   if (
@@ -114,15 +115,28 @@ export const layoutProcessMapNodes = (nodes = [], options = {}) => {
 }
 
 // DUMB reports dependency/provider → consumer. Keep the arrowhead outside the
-// consumer's 192 × 68 shell, even when both services occupy the same row.
-const dependencyPath = (from, to) => {
+// consumer's shell, even when both services occupy the same row.
+const dependencyPath = (from, to, lane) => {
+  // Family grids reserve a horizontal lane below each row and a clear
+  // vertical corridor between panels (on the right for narrow screens).
+  if (Number.isFinite(from.routeX)) {
+    const offset = ((lane % 5) - 2) * 4
+    const port = ((lane % 9) - 4) * 11
+    const start = from.x + port
+    const end = to.x - port
+    const y = from.y + 38 + offset
+    const targetY = to.y + 38 + offset
+    const trunk = from.routeX + offset
+    const across = y === targetY ? '' : ` H ${trunk} V ${targetY}`
+    return `M ${start} ${from.y + from.halfHeight} V ${y}${across} H ${end} V ${to.y + to.halfHeight}`
+  }
   const dx = to.x - from.x
   const dy = to.y - from.y
   const distance = Math.hypot(dx, dy) || 1
   const ux = dx / distance
   const uy = dy / distance
-  const cardHalfWidth = 101
-  const cardHalfHeight = 34
+  const cardHalfWidth = from.halfWidth ?? 101
+  const cardHalfHeight = from.halfHeight ?? 34
   const startDistance = Math.min(cardHalfWidth / Math.max(Math.abs(ux), .001), cardHalfHeight / Math.max(Math.abs(uy), .001))
   const endDistance = startDistance
   const startX = from.x + ux * startDistance
@@ -135,10 +149,11 @@ const dependencyPath = (from, to) => {
   return `M ${startX} ${startY} C ${startX + dx * .28 + curveX} ${startY + dy * .28 + curveY}, ${endX - dx * .28 + curveX} ${endY - dy * .28 + curveY}, ${endX} ${endY}`
 }
 
-export const buildProcessMapEdges = (edges = [], nodes = []) => {
+export const buildProcessMapEdges = (edges = [], nodes = [], selected = '') => {
   const nodeById = new Map(nodes.map((node) => [node.id, node]))
   const seen = new Set()
   const result = []
+  let focusedLane = 0
 
   for (const edge of Array.isArray(edges) ? edges : []) {
     const source = String(edge?.source || '').trim()
@@ -160,7 +175,7 @@ export const buildProcessMapEdges = (edges = [], nodes = []) => {
       strength,
       classification: edge?.classification === 'linkage' ? 'linkage' : 'hard',
       signals: [...new Set((Array.isArray(edge?.signals) ? edge.signals : []).map(value => String(value || '').trim()).filter(Boolean))],
-      path: dependencyPath(from, to),
+      path: dependencyPath(from, to, selected === source || selected === target ? focusedLane++ : seen.size),
       active: from.state === 'running' && to.state === 'running',
     })
   }

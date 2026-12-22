@@ -51,7 +51,7 @@ before(async () => {
     '~/stores/status.js': `export const useStatusStore = () => ({ statusByName: new Map(), statusForService: () => ({}) })`,
     '~/stores/ui.js': `export const useUiStore = () => ({ sidebarPreferences: {}, async getSidebarPreferences() { return {} }, async saveSidebarPreferences() {} })`,
     '~/helper/serviceOrder.js': `export const orderServicesByPreference = services => services`,
-    '~/helper/serviceBrands.js': `export const serviceBrandUrl = () => ''`,
+    '~/helper/serviceBrands.js': `export const serviceBrandUrl = () => ''; export const serviceSymbol = () => 'deployed_code'; export const serviceSymbolColor = () => 'blue'`,
     '~/helper/cliDebridIdentity.js': `export const serviceDisplayName = service => service?.process_name || service?.name || ''`,
     '~/helper/dashboardUpdates.js': `export const dashboardInstallableNames = () => []`,
     '~/composables/useDashboardPreferences.js': `import { ref } from 'vue'; export const useDashboardPreferences = () => ({ showMap: ref(false) })`,
@@ -78,7 +78,7 @@ after(async () => {
   await new Promise(resolve => server.close(resolve))
 })
 
-test('real expanded sidebar keeps the pre-enabled Minimal switch and hint separated and keyboard operable', { timeout: 90000 }, async t => {
+test('minimal sidebar keeps navigation keyboard operable and leaves the preference in Settings', { timeout: 90000 }, async t => {
   const browser = await chromium.launch({ headless: true })
   t.after(() => browser.close())
   const page = await browser.newPage({ viewport: { width: 360, height: 800 }, reducedMotion: 'reduce', hasTouch: true, isMobile: true })
@@ -92,37 +92,19 @@ test('real expanded sidebar keeps the pre-enabled Minimal switch and hint separa
   })
   await page.goto(origin)
   await page.addScriptTag({ content: bundle, type: 'module' })
-  await page.waitForFunction(() => window.__sidebarReady && document.querySelector('.sidebar-preference-row'))
+  await page.waitForFunction(() => window.__sidebarReady && document.querySelector('.service-scroll'))
   await page.addStyleTag({ content: compiledStyles.code })
   await page.evaluate(scope => {
     document.querySelectorAll('.app-sidebar, .app-sidebar *').forEach(element => element.setAttribute(`data-v-${scope}`, ''))
   }, componentScope)
 
-  const toggle = page.getByRole('switch', { name: /Minimal mode/ })
-  const hint = page.locator('.sidebar-preference-row__hint')
-  assert.equal(await toggle.getAttribute('aria-checked'), 'true', 'Minimal must initialize from the saved preference')
-  assert.equal(await hint.innerText(), 'Less polling & motion · Raspberry Pi')
-
-  for (const width of [320, 360]) {
-    await page.setViewportSize({ width, height: 800 })
-    const boxes = await page.evaluate(() => {
-      const row = document.querySelector('.sidebar-preference-row').getBoundingClientRect()
-      const copy = document.querySelector('.sidebar-preference-row__copy').getBoundingClientRect()
-      const hintBox = document.querySelector('.sidebar-preference-row__hint').getBoundingClientRect()
-      const control = document.querySelector('.sidebar-switch').getBoundingClientRect()
-      return { row, copy, hintBox, control }
-    })
-    assert.ok(boxes.copy.left >= boxes.row.left, `copy stays inside the row at ${width}px`)
-    assert.ok(boxes.hintBox.right <= boxes.control.left + 1, `hint wraps before the switch at ${width}px`)
-    assert.ok(boxes.control.right <= boxes.row.right + 1, `switch stays inside the row at ${width}px`)
-  }
-
-  await toggle.focus()
-  await page.keyboard.press('Space')
-  await page.waitForFunction(() => document.querySelector('.sidebar-preference-row')?.getAttribute('aria-checked') === 'false')
-  await page.keyboard.press('Enter')
-  await page.waitForFunction(() => document.querySelector('.sidebar-preference-row')?.getAttribute('aria-checked') === 'true')
-  await toggle.tap()
-  await page.waitForFunction(() => document.querySelector('.sidebar-preference-row')?.getAttribute('aria-checked') === 'false')
+  assert.equal(await page.locator('.sidebar-bottom-menu, .sidebar-tools-panel, .sidebar-service-search').count(), 0)
+  const workspace = page.getByRole('button', { name: 'Workspace' })
+  await workspace.press('Space')
+  assert.equal(await workspace.getAttribute('aria-expanded'), 'false')
+  assert.equal(await page.locator('.sidebar-primary-nav').count(), 0)
+  await workspace.press('Enter')
+  assert.equal(await workspace.getAttribute('aria-expanded'), 'true')
+  assert.equal(await page.evaluate(() => localStorage.getItem('dumb.minimalMode')), 'true')
   assert.deepEqual(pageErrors, [])
 })

@@ -327,6 +327,68 @@ test('packaged fixture permits exact metadata reads but still rejects updates an
 })
 
 for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
+  test(`${name}: packaged realtime logs stay readable on a narrow cover screen`, builtOnly, async () => {
+    const app = await fixture({ supported: false, serviceCount: 2, longServiceName: true })
+    let browser
+    try {
+      const opened = await openBrowser(type, app.origin)
+      browser = opened.browser
+      const { page } = opened
+      await page.setViewportSize({ width: 320, height: 720 })
+      await page.routeWebSocket('**/ws/logs*', ws => {
+        ws.onMessage(() => {})
+        setTimeout(() => ws.send('2026-01-01 10:00:00 - WARNING - ' + 'LongService'.repeat(10) + ' subprocess: ' + 'x'.repeat(220)), 500)
+      })
+      await page.goto(app.origin + '/rtl')
+      await page.locator('.rtl-log-message').first().waitFor()
+      for (const width of [320, 344, 375, 430]) {
+        await page.setViewportSize({ width, height: 720 })
+        const filters = page.getByRole('button', { name: 'Filters', exact: true })
+        await filters.click()
+        await page.getByPlaceholder('Filter by message...').fill('xxx')
+        await page.locator('.rtl-filter select').last().selectOption({ index: 1 })
+        await page.locator('.rtl-filter select').last().selectOption({ index: 0 })
+        assert.ok(await page.evaluate(() => ['html', '.rtl-page', '.rtl-toolbar', '.rtl-log-panel', '.rtl-log-message', '.rtl-log-process'].every(selector => {
+          const el = document.querySelector(selector)
+          return el && el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1
+        })))
+        await filters.click()
+        await page.getByLabel('Pause logs', { exact: true }).click()
+        await page.getByLabel('Resume logs', { exact: true }).click()
+        assert.ok(await page.locator('.rtl-log-panel').evaluate(el => el.clientHeight >= 300 && el.getBoundingClientRect().bottom <= innerHeight + 1))
+      }
+    } finally { await browser?.close(); await app.close() }
+  })
+  test(`${name}: sidebar and Appearance share a bounded browser-local workspace`, builtOnly, async () => {
+    const app = await fixture({ supported: false, serviceCount: 46, disabledServiceIndices: [14, 15, 16] })
+    let browser
+    try {
+      const opened = await openBrowser(type, app.origin)
+      browser = opened.browser
+      const { page } = opened
+      await page.goto(app.origin + '/settings#appearance')
+      const nav = page.getByRole('navigation', { name: 'Main' })
+      const tools = nav.getByRole('button', { name: 'Sidebar tools' })
+      await tools.click()
+      await nav.getByLabel('Show disabled services in sidebar').check()
+      await tools.click()
+      const scroll = nav.locator('.service-scroll')
+      await page.waitForFunction(() => document.querySelectorAll('.service-scroll a').length === 47)
+      assert.ok(await scroll.evaluate(el => el.clientHeight > 0 && el.scrollHeight > el.clientHeight))
+      assert.equal(await nav.getByRole('searchbox').count(), 1)
+      await nav.getByRole('button', { name: 'Workspace' }).click()
+      assert.equal(await nav.locator('.sidebar-primary-nav').count(), 0)
+      const mode = page.getByRole('checkbox', { name: /Minimal mode/ })
+      await mode.check()
+      await page.reload()
+      await mode.waitFor()
+      assert.equal(await mode.isChecked(), true)
+      assert.equal(await tools.count(), 0)
+      await mode.uncheck()
+      await tools.waitFor()
+    } finally { await browser?.close(); await app.close() }
+  })
+
   test(`${name}: packaged minimal list handles 0/1/43/80 configured services with DUMB API counted separately`, builtOnly, async () => {
     for (const appServiceCount of [0, 1, 43, 80]) {
       // The DUMB API is always one additional visible process. These counts describe
@@ -345,10 +407,14 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
         await page.goto(app.origin + '/process-map')
         const list = page.locator('.mobile-service-list')
         const total = appServiceCount + 1
+        const toggle = page.getByLabel('Show disabled', { exact: true })
+        assert.equal(await toggle.isChecked(), false)
+        await page.waitForFunction(expected => document.querySelectorAll('.mobile-service-list button').length === expected, total - (appServiceCount ? 1 : 0))
+        await toggle.check()
         await page.waitForFunction(expected => document.querySelectorAll('.mobile-service-list button').length === expected, total)
         assert.equal(await list.isVisible(), true)
         assert.equal(await page.getByText(`${total} visible nodes`, { exact: false }).count(), 1)
-        assert.equal(await list.locator('button.node-disabled').count(), appServiceCount ? 1 : 0, 'disabled app services remain visible by default')
+        assert.equal(await list.locator('button.node-disabled').count(), appServiceCount ? 1 : 0, 'disabled services appear on request')
         assert.equal(await page.locator('.process-map-svg').count(), 0)
         assert.equal(await page.locator('.map-heading-bridge').isVisible(), false)
         assert.equal(app.state.calls.filter(call => call.path === '/api/process/dependency-graph').length, 0)
@@ -362,7 +428,7 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
         assert.equal(await list.locator('button').count(), 0)
 
         await search.clear()
-        const showDisabled = page.getByLabel('Show disabled')
+        const showDisabled = page.getByLabel('Show disabled', { exact: true })
         await showDisabled.uncheck()
         await page.waitForFunction(expected => document.querySelectorAll('.mobile-service-list button').length === expected, total - (appServiceCount ? 1 : 0))
         await showDisabled.check()
@@ -405,7 +471,8 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
         await page.getByRole('heading', { name: 'Light service list', exact: true }).waitFor()
         const list = page.locator('.mobile-service-list')
         const inspector = page.getByRole('complementary', { name: 'Selected service details' })
-        await page.waitForFunction(() => document.querySelectorAll('.mobile-service-list button').length === 43)
+        await page.getByLabel('Show disabled', { exact: true }).check()
+          await page.waitForFunction(() => document.querySelectorAll('.mobile-service-list button').length === 43)
         await page.waitForFunction(() => document.querySelectorAll('.mobile-service-list button.node-running').length === 15)
         await page.waitForFunction(expected => document.documentElement.dataset.appearanceMode === expected, theme)
         await page.locator('.map-live-state.connection-connected').waitFor()
@@ -414,7 +481,7 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
         assert.equal(await page.getByText('43 visible nodes', { exact: false }).count(), 1)
         assert.equal(await page.getByText('Paused relationship requests', { exact: false }).count(), 1)
         assert.equal(await list.locator('button').count(), 43)
-        assert.equal(await list.locator('button.node-disabled').count(), 1, 'Show disabled starts on and includes the disabled configured service')
+        assert.equal(await list.locator('button.node-disabled').count(), 1, 'Show disabled includes the disabled configured service')
         assert.equal(await list.locator('button.node-running').count(), 15)
         assert.equal(await page.locator('.process-map-svg').count(), 0)
         assert.equal(await page.locator('.map-heading-bridge').isVisible(), false)
@@ -502,7 +569,7 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
           assert.ok(['anywhere', 'break-word'].includes(titleOverflow.overflowWrap), `long service title permits an unbroken identifier to wrap: ${JSON.stringify(titleOverflow)}`)
           await search.clear()
 
-          const showDisabled = page.getByLabel('Show disabled')
+          const showDisabled = page.getByLabel('Show disabled', { exact: true })
           await showDisabled.uncheck()
           await page.waitForFunction(() => document.querySelectorAll('.mobile-service-list button').length === 42)
           await search.fill('Fixture Service 41')
@@ -511,35 +578,27 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
           await showDisabled.check()
           await page.waitForFunction(() => document.querySelectorAll('.mobile-service-list button').length === 43)
 
-          // Both sidebar states work without hiding the list; its bottom switch copy must not overlap.
+          // Both sidebar states work without hiding the list; the service list scrolls independently.
           await page.setViewportSize({ width: 1440, height: 1100 })
           await page.getByRole('button', { name: 'Hide sidebar', exact: true }).click()
           await page.getByRole('button', { name: 'Show sidebar', exact: true }).waitFor()
           assert.equal(await list.isVisible(), true)
           await page.getByRole('button', { name: 'Show sidebar', exact: true }).click()
           await page.getByRole('button', { name: 'Hide sidebar', exact: true }).waitFor()
-          const sidebarMeasurements = await page.evaluate(() => {
-            const copy = document.querySelector('.sidebar-preference-row__copy').getBoundingClientRect()
-            const hint = document.querySelector('.sidebar-preference-row__hint').getBoundingClientRect()
-            const toggle = document.querySelector('.sidebar-switch').getBoundingClientRect()
-            return { copyRight: copy.right, hintRight: hint.right, switchLeft: toggle.left }
-          })
-          assert.ok(sidebarMeasurements.copyRight <= sidebarMeasurements.switchLeft + 1, JSON.stringify(sidebarMeasurements))
-          assert.ok(sidebarMeasurements.hintRight <= sidebarMeasurements.switchLeft + 1, JSON.stringify(sidebarMeasurements))
-
-          const minimalSwitch = page.getByRole('switch', { name: /Minimal mode/ })
-          await minimalSwitch.waitFor()
-          assert.equal(await minimalSwitch.getAttribute('aria-checked'), 'true')
+          assert.equal(await page.locator('.sidebar-bottom-menu').count(), 0)
+          assert.ok(await page.locator('.service-scroll').evaluate(el => el.scrollHeight > el.clientHeight && el.clientHeight > 0))
           // Open the service page via the real inspector control and return by direct route.
           await inspector.getByRole('button', { name: 'Open service controls', exact: true }).click()
           await page.waitForURL(url => url.pathname.startsWith('/services/'))
           await page.goto(app.origin + '/process-map')
           await page.getByRole('heading', { name: 'Light service list', exact: true }).waitFor()
+          await page.getByLabel('Show disabled', { exact: true }).check()
           await page.waitForFunction(() => document.querySelectorAll('.mobile-service-list button').length === 43)
           await page.reload()
           await page.getByRole('heading', { name: 'Light service list', exact: true }).waitFor()
+          await page.getByLabel('Show disabled', { exact: true }).check()
           await page.waitForFunction(() => document.querySelectorAll('.mobile-service-list button').length === 43)
-          assert.equal(await page.getByRole('switch', { name: /Minimal mode/ }).getAttribute('aria-checked'), 'true')
+          assert.equal(await page.evaluate(() => localStorage.getItem('dumb.minimalMode')), 'true')
           assert.equal(await page.evaluate(() => localStorage.getItem('dumb.minimalMode')), 'true')
           assert.equal(app.state.calls.filter(call => call.path === '/api/process/dependency-graph').length, 0, 'minimal mode stays quiet through service navigation, return and reload')
 
@@ -551,18 +610,18 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
           assert.equal(graphCallsAfterManualLoad, 43, 'one explicit load requests the 43-process inventory once')
 
           const beforeToggle = graphCallsAfterManualLoad
-          await page.getByRole('switch', { name: /Minimal mode/ }).click()
+          await toggleMinimalPreference(page)
           await page.locator('.process-map-svg').waitFor({ state: 'attached' })
           assert.equal(await page.evaluate(() => localStorage.getItem('dumb.minimalMode')), 'false')
           assert.equal(app.state.calls.filter(call => call.path === '/api/process/dependency-graph').length, beforeToggle, 'fresh explicitly loaded relationships are reused when leaving minimal mode')
-          await page.getByRole('switch', { name: /Minimal mode/ }).click()
+          await toggleMinimalPreference(page)
           await page.getByRole('heading', { name: 'Light service list', exact: true }).waitFor()
           assert.equal(await page.evaluate(() => localStorage.getItem('dumb.minimalMode')), 'true')
           assert.equal(app.state.calls.filter(call => call.path === '/api/process/dependency-graph').length, beforeToggle, 'returning to minimal mode makes no automatic relationship requests')
-          await page.getByRole('switch', { name: /Minimal mode/ }).click()
+          await toggleMinimalPreference(page)
           await page.locator('.process-map-svg').waitFor({ state: 'attached' })
           assert.equal(app.state.calls.filter(call => call.path === '/api/process/dependency-graph').length, beforeToggle, 'a second full-mode toggle reuses the same graph cache')
-          await page.getByRole('switch', { name: /Minimal mode/ }).click()
+          await toggleMinimalPreference(page)
           await page.getByRole('heading', { name: 'Light service list', exact: true }).waitFor()
 
           // At mobile widths the shell starts collapsed; the navigation drawer can still open and close.
@@ -622,10 +681,13 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
           && document.querySelectorAll('.service-node.node-stopped').length === 28
       })
       await page.getByText('43 visible nodes', { exact: false }).waitFor()
+      await page.locator('.map-details summary').click()
       await page.getByText('44 map API calls', { exact: false }).waitFor()
+      await page.locator(".map-diagnostics").getByText("43/43 services checked", { exact: false }).waitFor()
       assert.equal(app.state.calls.filter(call => call.path === '/api/process/dependency-graph').length, 43)
       const initialCalls = app.state.calls.filter(call => call.path === '/api/process/dependency-graph').length
       const map = page.locator('.process-map-svg')
+      await page.getByLabel('All paths', { exact: true }).check()
       const originalPath = await map.locator('.dependency-edge').getAttribute('d')
 
       for (const width of [320, 375, 768, 1024, 1440, 1920]) {
@@ -732,7 +794,7 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       await page.waitForFunction(() => document.querySelectorAll('.mobile-service-list button').length === 3)
       await list.getByRole('button', { name: /Plex/ }).click()
       await inspector.getByRole('heading', { name: 'Plex', exact: true }).waitFor()
-      assert.equal(await page.getByRole('switch', { name: /Minimal mode/ }).getAttribute('aria-checked'), 'true')
+      assert.equal(await page.evaluate(() => localStorage.getItem('dumb.minimalMode')), 'true')
       assert.equal(graphRequests, 0)
 
       await page.evaluate(() => window.setTestVisibility(false))
@@ -750,13 +812,13 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       }
       const waitForRefresh = async expectedApiCalls => {
         await page.waitForFunction(expected => {
-          const text = document.querySelector('.map-panel-readout')?.innerText || ''
+          const text = document.querySelector('.map-panel-readout')?.textContent || ''
           return text.includes('3/3 services checked') && text.includes(`${expected} map API calls`)
             && !document.querySelector('.map-refresh')?.disabled
         }, expectedApiCalls)
       }
 
-      await page.getByRole('switch', { name: /Minimal mode/ }).click()
+      await toggleMinimalPreference(page)
       await page.locator('.process-map-svg').waitFor({ state: 'attached' })
       await waitForGraphRequests(3)
       await waitForRefresh(4)
@@ -794,12 +856,12 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       await inspector.getByText('1 visible links', { exact: false }).waitFor()
 
       await page.evaluate(() => { window.__mapTestClock.offset = 12 * 60 * 1000 })
-      await page.getByRole('switch', { name: /Minimal mode/ }).click()
+      await toggleMinimalPreference(page)
       await page.getByRole('heading', { name: 'Light service list', exact: true }).waitFor()
       await page.evaluate(() => window.setTestVisibility(false))
       await page.evaluate(() => window.setTestVisibility(true))
       assert.equal(graphRequests, 9, 'a stale graph remains paused through hide and resume in Minimal mode')
-      assert.equal(await page.getByRole('switch', { name: /Minimal mode/ }).getAttribute('aria-checked'), 'true')
+      assert.equal(await page.evaluate(() => localStorage.getItem('dumb.minimalMode')), 'true')
       await inspector.getByRole('heading', { name: 'Plex', exact: true }).waitFor()
       await inspector.getByText('1 visible links', { exact: false }).waitFor()
       assert.deepEqual(errors, [])
@@ -911,6 +973,52 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
     } finally { await browser?.close(); await app.close() }
   })
 
+  test(name + ': expanded cards show policies alongside shared Geek Mode metrics without extra probes', builtOnly, async () => {
+    const app = await fixture({ supported: false })
+    let browser
+    try {
+      const opened = await openBrowser(type, app.origin)
+      browser = opened.browser
+      const { page, errors } = opened
+      const plex = app.state.services[0]
+      Object.assign(plex.config, { port: 32400, auto_update: true, auto_update_mode: 'check_only', auto_update_interval: 24 })
+      plex.update_status = { next_check_at: Math.floor(Date.now()/1000) + 86400 }
+      await page.route('**/api/config/', route => route.fulfill({ json: { dumb: {
+        onboarding_completed: true, ui: { sidebar: { geek_mode: true } },
+        media_protection: { enabled: true, services: [] },
+      } } }))
+      await page.route('**/api/process/capabilities', route => route.fulfill({ json: {
+        startup_lifecycle: true, media_library_protection: true,
+      } }))
+      await page.route('**/api/metrics', route => route.fulfill({ json: {
+        dumb_managed: [{ name: 'Plex', cpu_percent: 2.35, rss: 67108864, threads: 12 }],
+        database_health: { services: [{ process_name: 'Plex', monitoring_enabled: true, pressure: 'healthy', score: 96 }] },
+      } }))
+      await page.goto(app.origin + '/')
+      const card = page.locator('[data-service-name="Plex"] .service-tile')
+      await card.getByText('64 MB memory').waitFor({ timeout: 8000 })
+      assert.equal(await card.locator('.service-tile__details').count(), 0)
+      await page.getByRole('button', { name: 'Expand cards' }).click()
+      await card.getByText('Media protection · Enabled').waitFor({ timeout: 5000 })
+      const details = await card.innerText()
+      for (const text of ['Notify only · 24h', 'Next check', '2.4% CPU', '12 threads', 'DB Healthy 96']) assert.ok(details.includes(text), details)
+      await page.setViewportSize({ width: 390, height: 844 })
+      // Decorative motion extends past the clip; check rendered content, not the pseudo-element.
+      assert.ok(await card.evaluate(el => {
+        const bounds = el.getBoundingClientRect()
+        return bounds.left >= 0 && bounds.right <= innerWidth &&
+          [...el.querySelectorAll('.service-tile__details span, .service-tile__badge, button')].every(item => {
+            const rect = item.getBoundingClientRect()
+            return !rect.width || (rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1)
+          })
+      }))
+      await page.getByRole('button', { name: 'Compact cards' }).click()
+      assert.equal(await card.locator('.service-tile__details').count(), 0)
+      assert.equal(app.state.calls.filter(call => call.path.includes('media-protection')).length, 0)
+      assert.deepEqual(errors, [])
+    } finally { await browser?.close(); await app.close() }
+  })
+
   test(`${name}: dashboard retries failed inventory and uses live status before per-card requests`, builtOnly, async () => {
     const app = await fixture({ supported: false })
     let browser
@@ -936,14 +1044,19 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       await page.locator('[data-service-name="DUMB API"] .service-tile[data-service-status="running"]').waitFor()
       assert.equal(attempts, 2)
       assert.equal(app.state.calls.filter(call => call.path === '/api/process/service-status').length, 1)
+      const plexCard = page.locator('[data-service-name="Plex"] .service-tile')
+      const compactHeight = (await plexCard.boundingBox()).height
+      assert.equal(await plexCard.locator('.service-tile__details').count(), 0)
       await page.getByRole('button', { name: 'Expand cards' }).click()
+      assert.match(await plexCard.locator('.service-tile__details').innerText(), /1\.0\.0/)
+      assert.ok((await plexCard.boundingBox()).height > compactHeight + 40)
       await page.getByRole('button', { name: 'Compact cards' }).waitFor()
       await page.getByRole('button', { name: /Find service/ }).click()
       const input = page.getByRole('searchbox', { name: 'Find service', exact: true })
       await input.fill('Plex')
       await page.getByRole('dialog', { name: 'Command palette' }).getByText('Plex', { exact: true }).first().waitFor()
       await input.press('Escape')
-      await page.locator('[aria-label="Stack health"] a').click()
+      await page.getByRole('link', { name: /Open live map/ }).click()
       const graph = page.getByRole('region', { name: 'Interactive map of all DUMB services' })
       const connector = graph.locator('svg path[marker-end]')
       await connector.waitFor({ state: 'attached' })
@@ -1382,5 +1495,72 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       await choice('dim')
       assert.deepEqual(errors, [])
     } finally { await browser?.close(); await app.close() }
+  })
+}
+
+for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
+  test(name + ': packaged service artwork decodes locally and About serves the notices', builtOnly, async () => {
+    const brands = ['Plex', 'Silo', 'Authelia', 'Jellyfin', 'Deluge', 'qBittorrent', 'Sonarr', 'Radarr', 'Bazarr', 'Lidarr', 'Readarr', 'Whisparr']
+    const app = await fixture({ supported: false, serviceCount: brands.length })
+    let browser
+    try {
+      app.state.services.forEach((service, i) => {
+        service.process_name = service.config.process_name = brands[i]
+        service.config_key = brands[i].toLowerCase()
+      })
+      const opened = await openBrowser(type, app.origin)
+      browser = opened.browser
+      const { page, errors } = opened
+      await page.goto(app.origin + '/')
+      await page.waitForFunction(() => {
+        const logos = [...document.images].filter(img => img.getAttribute('src')?.startsWith('/images/service-logos/') && img.naturalWidth)
+        const apiLogo = document.querySelector('.service-tile__identity img[src="/images/dumb-logo.png"]')
+        return apiLogo?.naturalWidth > 0 && new Set(logos.map(img => img.src)).size === 12
+      })
+      await page.goto(app.origin + '/settings#about')
+      const nav = page.getByRole('navigation', { name: 'Settings categories' })
+      await nav.getByRole('button', { name: 'Display' }).waitFor()
+      await page.evaluate(() => document.fonts.ready)
+      const offsets = await nav.getByRole('button').evaluateAll(buttons => buttons.map(button => {
+        const label = document.createRange()
+        label.selectNodeContents(button.lastChild)
+        return label.getBoundingClientRect().left - button.getBoundingClientRect().left
+      }))
+      assert.equal(offsets.length, 6)
+      assert.ok(Math.max(...offsets) - Math.min(...offsets) < 1, offsets.join(', '))
+      const notices = page.locator('[data-in-app-notices]:visible')
+      for (const button of await nav.getByRole('button').all()) {
+        await button.click()
+        await page.waitForFunction(() => document.activeElement?.matches('.settings-section-toggle'))
+        assert.equal(await notices.count(), /Notifications/.test(await button.innerText()) ? 1 : 0)
+      }
+      await page.getByLabel('Find a setting').fill('icon attribution')
+      await nav.getByRole('button', { name: 'Service artwork and licenses' }).click()
+      const panel = page.getByTestId('settings-section-service-artwork')
+      await panel.getByText('Artwork sources and notices').waitFor()
+      const credits = await panel.innerText()
+      for (const brand of brands) assert.ok(credits.includes(brand), brand)
+      const links = await panel.locator('a[href^="/"]').evaluateAll(items => items.map(item => item.href))
+      assert.ok(links.length >= 4)
+      for (const url of links) {
+        assert.equal(new URL(url).origin, app.origin)
+        const response = await page.request.get(url)
+        assert.equal(response.status(), 200)
+        assert.match(response.headers()['content-type'], /^text\/(plain|markdown)/)
+      }
+      assert.deepEqual(errors, [])
+      assertNoMutations(app.state)
+    } finally { await browser?.close(); await app.close() }
+  })
+}
+
+// Simulate the browser-local preference changing in a second Settings tab.
+async function toggleMinimalPreference(page) {
+  await page.evaluate(() => {
+    const key = 'dumb.minimalMode'
+    const oldValue = localStorage.getItem(key)
+    const newValue = oldValue === 'true' ? 'false' : 'true'
+    localStorage.setItem(key, newValue)
+    dispatchEvent(new StorageEvent('storage', { key, oldValue, newValue, storageArea: localStorage }))
   })
 }
