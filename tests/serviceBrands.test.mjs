@@ -19,6 +19,7 @@ const excludedArtworkFiles = [
   'profilarr.svg', 'prowlarr.svg', 'pulsarr.svg', 'readarr.svg', 'riven.png',
   'sabnzbd.svg', 'seerr.svg', 'tautulli.svg', 'whisparr.svg',
 ]
+const pathDataOnlyArtworkFiles = ['kavita.svg', 'lidarr.svg', 'prowlarr.svg', 'readarr.svg', 'sabnzbd.svg']
 
 test('resolves local service marks by service key before process name', () => {
   assert.equal(serviceBrandSlug({ config_key: 'traefik_proxy_admin', process_name: 'Traefik Proxy Admin' }), '')
@@ -85,8 +86,36 @@ test('distributed logo files, mappings, and provenance manifest stay in sync', (
   }
 })
 
+test('baseline evidence matrix and archived hashes cover all 51 audited service-logo files', () => {
+  const baselineFiles = [...excludedArtworkFiles, ...readdirSync(serviceLogoDirectory).filter(file => /\.(?:png|svg)$/i.test(file))].sort()
+  assert.equal(new Set(baselineFiles).size, 51, 'the audit baseline must contain 47 excluded files and four shipped files')
+
+  const matrix = serviceLogoSources.split('## Baseline evidence matrix (51 service-logo files)')[1]?.split('### Audited baseline SHA-256 values')[0]
+  assert.ok(matrix, 'SOURCES.md must contain the full baseline evidence matrix')
+  const matrixFiles = [...matrix.matchAll(/^\| `([^`]+)` —/gm)].map(match => match[1]).sort()
+  assert.deepEqual(matrixFiles, baselineFiles, 'the evidence matrix must have one row for every baseline image')
+
+  const baselineHashBlock = serviceLogoSources.match(/### Audited baseline SHA-256 values[\s\S]*?~~~text\s+([\s\S]*?)\s+~~~/)?.[1]
+  assert.ok(baselineHashBlock, 'SOURCES.md must preserve the baseline hash block')
+  const baselineHashes = new Map(baselineHashBlock.split(/\r?\n/).map(line => {
+    const match = line.match(/^([a-f0-9]{64})\s+public\/images\/service-logos\/([^/]+)$/)
+    assert.ok(match, `invalid baseline hash row: ${line}`)
+    return [match[2], match[1]]
+  }))
+  assert.deepEqual([...baselineHashes.keys()].sort(), baselineFiles, 'baseline hashes must cover the same 51 images as the matrix')
+})
+
+test('manifest distinguishes the five path-data-only SVG comparisons from byte-identical files', () => {
+  for (const file of pathDataOnlyArtworkFiles) {
+    const row = serviceLogoSources.split(/\r?\n/).find(line => line.startsWith(`- \`${file}\``))
+    assert.ok(row, `${file} needs an explicit provenance row`)
+    assert.match(row, /path data matches; other SVG content differs/i, `${file} must be identified as a path-data-only match`)
+    assert.doesNotMatch(row, /\bexact\b/i, `${file} must not be described as a byte-exact match`)
+  }
+})
+
 test('distributed file checksums in SOURCES.md match every shipped image', () => {
-  const checksumBlock = serviceLogoSources.match(/## SHA-256 checksums of shipped service directory images\s+~~~text\s+([\s\S]*?)\s+~~~/)?.[1]
+  const checksumBlock = serviceLogoSources.match(/## SHA-256 checksums of shipped service directory images[\s\S]*?~~~text\s+([\s\S]*?)\s+~~~/)?.[1]
   assert.ok(checksumBlock, 'SOURCES.md must keep a checksum block for bundled images')
 
   const checksums = new Map(checksumBlock.split(/\r?\n/).map(line => {
@@ -98,14 +127,18 @@ test('distributed file checksums in SOURCES.md match every shipped image', () =>
   assert.deepEqual([...checksums.keys()].sort(), files)
   for (const file of files) {
     const image = readFileSync(new URL(`../public/images/service-logos/${file}`, import.meta.url))
-    const actual = createHash('sha256').update(image).digest('hex')
+    const canonicalImage = file.endsWith('.svg') ? Buffer.from(image.toString('utf8').replace(/\r\n/g, '\n'), 'utf8') : image
+    const actual = createHash('sha256').update(canonicalImage).digest('hex')
     assert.equal(actual, checksums.get(file), `${file} checksum differs from SOURCES.md`)
   }
 })
 
 test('built service images contain only the source-approved local set', () => {
   const buildLogoDirectory = fileURLToPath(new URL('../.output/public/images/service-logos/', import.meta.url))
-  if (!existsSync(buildLogoDirectory)) return
+  if (!existsSync(buildLogoDirectory)) {
+    assert.notEqual(process.env.DUMB_TEST_REQUIRE_BUILT_ASSETS, '1', 'the built asset integrity check requires pnpm build output')
+    return
+  }
 
   const sourceFiles = readdirSync(serviceLogoDirectory).filter(file => /\.(?:png|svg)$/i.test(file)).sort()
   const builtFiles = readdirSync(buildLogoDirectory).filter(file => /\.(?:png|svg)$/i.test(file)).sort()
