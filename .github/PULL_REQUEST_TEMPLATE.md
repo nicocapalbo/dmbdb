@@ -24,6 +24,7 @@ Describe what you tested and how.
 - [ ] Not run (explain below)
 - [ ] `pnpm test:log-parsers` passes
 - [ ] `pnpm build` passes
+- [ ] `pnpm verify` passes, including source and built browser suites and artwork integrity (or list skipped checks and why)
 - [ ] Manual browser testing completed
 - [ ] Mobile or responsive behavior checked when relevant
 

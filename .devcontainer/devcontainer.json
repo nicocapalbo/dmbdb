@@ -14,5 +14,5 @@
 		"--dns=8.8.8.8",
 		"--dns=8.8.4.4"
 	],
-	"postCreateCommand": "git config --global --add safe.directory /workspace && npm install -g pnpm@latest-10 && npm config set engine-strict=true && rm -rf node_modules && pnpm store prune && pnpm add esbuild && pnpm add @parcel/watcher && pnpm install"
+	"postCreateCommand": "git config --global --add safe.directory /workspace && npm install -g pnpm@latest-10 && npm config set engine-strict=true && pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps chromium firefox && pnpm hooks:install && pnpm hooks:check"
 }

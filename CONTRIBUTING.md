@@ -54,6 +54,13 @@ deployment-specific values.
 
 ## Required checks
 
+Git does not clone hooks. New devcontainers install them automatically. In an
+existing checkout, run `pnpm exec playwright install --with-deps chromium firefox`,
+then `pnpm hooks:install` and `pnpm hooks:check`. The commit hook runs unit
+tests; the push hook runs `pnpm verify` (unit, browser, build, artwork and
+built browser checks). Both check the working tree. Custom hooks are preserved;
+wire the same commands into them manually. Hosted CI runs independently.
+
 Run the same core checks used by CI:
 
 ```bash
@@ -62,6 +69,7 @@ pnpm test:log-parsers
 pnpm exec playwright install --with-deps chromium firefox
 pnpm test:embedded-browser
 pnpm build
+DUMB_TEST_REQUIRE_BUILT_ASSETS=1 node --test tests/serviceBrands.test.mjs
 pnpm test:embedded-built
 ```
 
