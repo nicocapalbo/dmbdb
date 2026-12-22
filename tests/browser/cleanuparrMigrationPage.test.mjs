@@ -266,9 +266,16 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       assert.equal(migrationPosts(fixture).length, 0, 'Selecting fresh same-name recovery must not preview, prepare or alter anything')
       assert.deepEqual(fixture.state.jobs[oldId], original)
       const resumed = page.waitForResponse(response => response.request().method() === 'GET' && new URL(response.url()).pathname.endsWith('/cleanuparr-transition/status'))
-      await page.reload(); await resumed; await openTool(page)
+      await page.reload()
+      await resumed
+      // The response can arrive before the reloaded panel has applied the receipt.
+      await panel(page).locator('[data-cleanuparr-migration-status]').filter({ hasText: 'Preparation failed' }).waitFor()
+      await openTool(page)
+      await waitForChoicesIdle(page)
       assert.equal(migrationPosts(fixture).length, 0, 'Reload must not automatically resume recovery or issue a POST')
       await fresh.click()
+      await panel(page).locator('[data-cleanuparr-retained-record]').waitFor()
+      assert.equal(migrationPosts(fixture).length, 0, 'Reselecting recovery must not issue a POST')
       await panel(page).getByRole('button', { name: 'Preview fresh replacement', exact: true }).click()
       await panel(page).getByText('Preview ready', { exact: true }).waitFor()
       assert.deepEqual(migrationPosts(fixture).map(call => call.operation), ['preview'])

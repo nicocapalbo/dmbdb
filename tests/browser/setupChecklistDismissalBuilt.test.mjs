@@ -369,6 +369,8 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       await page.goto(app.origin + '/settings#appearance')
       const nav = page.getByRole('navigation', { name: 'Main' })
       const tools = nav.getByRole('button', { name: 'Sidebar tools' })
+      // Hydration applies tools_open from the backend, overriding an early click.
+      await page.waitForFunction(() => document.querySelector('#__nuxt')?.__vue_app__?.config.globalProperties.$pinia?.state.value.ui?.sidebarPreferencesLoaded)
       await tools.click()
       await nav.getByLabel('Show disabled services in sidebar').check()
       await tools.click()
