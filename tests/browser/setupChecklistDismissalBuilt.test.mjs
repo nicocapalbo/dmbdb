@@ -35,12 +35,19 @@ const listen = async server => {
   await once(server, 'listening')
   return `http://127.0.0.1:${server.address().port}`
 }
-const fixture = async ({ supported = true, startupControls = false } = {}) => {
+const fixture = async ({ supported = true, startupControls = false, serviceCount = 1, disabledServiceIndices = [], longServiceName = false } = {}) => {
   const state = { supported, startupControls, startup: null, recheckStatus: 200, historyRecords: [], historyRevision: 0, run: setupRun(), calls: [], failure: '', unexpectedMutations: [] }
-  const services = [{
-    process_name: 'Plex', config_key: 'plex', version: '1.0.0',
-    config: { enabled: true, process_name: 'Plex' },
-  }]
+  const services = Array.from({ length: serviceCount }, (_, index) => {
+    const processName = index === 0 ? 'Plex'
+      : longServiceName && index === 1 ? 'FixtureServiceNameWithAnExtremelyLongUnbrokenIdentifierToExerciseOverflow'
+        : `Fixture Service ${String(index).padStart(2, '0')}`
+    const configKey = index === 0 ? 'plex' : `fixture_${String(index).padStart(2, '0')}`
+    return {
+      process_name: processName, config_key: configKey, version: '1.0.0',
+      config: { enabled: !disabledServiceIndices.includes(index), process_name: processName },
+    }
+  })
+  state.services = services
   const backend = http.createServer(async (request, response) => {
     try {
       const url = new URL(request.url, 'http://fixture.invalid')
@@ -232,14 +239,16 @@ async function releaseStartupProofClockProbe(page) {
   if (page && !page.isClosed()) await page.evaluate(() => window.__startupProofClockProbe?.resume()).catch(() => {})
 }
 
-const openBrowser = async (type, origin) => {
+const openBrowser = async (type, origin, { minimalMode = false, theme = null, reducedMotion = 'no-preference' } = {}) => {
   const browser = await type.launch({ headless: true })
   try {
-    const context = await browser.newContext({ viewport: { width: 1100, height: 900 } })
-    await context.addInitScript(() => {
+    const context = await browser.newContext({ viewport: { width: 1100, height: 900 }, reducedMotion })
+    await context.addInitScript(({ minimalMode: startMinimal, appearanceTheme }) => {
       localStorage.setItem('dumb_access_token', location.search === '?otherSession=1' ? 'fixture-other-session' : 'fixture-dashboard-token')
       localStorage.setItem('dumb_remember_me', 'true')
-    })
+      if (startMinimal) localStorage.setItem('dumb.minimalMode', 'true')
+      if (appearanceTheme) localStorage.setItem('dmbdb.appearance.theme', appearanceTheme)
+    }, { minimalMode, appearanceTheme: theme })
     await context.route('**/*', route => {
       const url = route.request().url()
       if (new URL(url).origin === origin) return route.continue()
@@ -276,17 +285,18 @@ const capture = async (page, browserName, scene) => {
     await page.waitForFunction(expected => document.documentElement.dataset.appearanceMode === expected, mode)
     for (const width of [1100, 430]) {
       await page.setViewportSize({ width, height: 900 })
-      const hide = page.getByRole('button', { name: 'Hide sidebar', exact: true })
-      const closeSidebar = width === 430 && await hide.isVisible()
-      if (closeSidebar) {
-        await hide.click()
-        await page.getByRole('button', { name: 'Show sidebar', exact: true }).waitFor()
+      const toggle = page.locator('button.navigation-toggle')
+      await toggle.waitFor({ state: 'visible' })
+      if (width === 430) {
+        await page.waitForFunction(() => matchMedia('(max-width: 767px)').matches
+          && document.querySelector('button.navigation-toggle')?.getAttribute('aria-expanded') === 'false')
       }
       await page.screenshot({ path: join(process.env.DUMB_TEST_SCREENSHOT_DIR, `${browserName}-${scene.startsWith('startup-') ? scene : 'checklist-' + scene}-${mode}-${width}.png`), fullPage: true, animations: 'disabled' })
-      if (closeSidebar) {
+      if (width === 430) {
         await page.setViewportSize({ width: 1100, height: 900 })
-        await page.getByRole('button', { name: 'Show sidebar', exact: true }).click()
-        await hide.waitFor()
+        await toggle.waitFor({ state: 'visible' })
+        await page.waitForFunction(() => !matchMedia('(max-width: 767px)').matches
+          && document.querySelector('button.navigation-toggle')?.getAttribute('aria-expanded') === 'true')
       }
     }
   }
@@ -317,6 +327,488 @@ test('packaged fixture permits exact metadata reads but still rejects updates an
 })
 
 for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
+  test(`${name}: packaged minimal list handles 0/1/43/80 configured services with DUMB API counted separately`, builtOnly, async () => {
+    for (const appServiceCount of [0, 1, 43, 80]) {
+      // The DUMB API is always one additional visible process. These counts describe
+      // configured app services, so the list must contain appServiceCount + 1 rows.
+      const app = await fixture({
+        supported: false,
+        serviceCount: appServiceCount,
+        disabledServiceIndices: appServiceCount ? [appServiceCount - 1] : [],
+      })
+      let browser
+      try {
+        const opened = await openBrowser(type, app.origin, { minimalMode: true, theme: 'dark', reducedMotion: 'reduce' })
+        browser = opened.browser
+        const { page, errors } = opened
+        await page.setViewportSize({ width: 1440, height: 1000 })
+        await page.goto(app.origin + '/process-map')
+        const list = page.locator('.mobile-service-list')
+        const total = appServiceCount + 1
+        await page.waitForFunction(expected => document.querySelectorAll('.mobile-service-list button').length === expected, total)
+        assert.equal(await list.isVisible(), true)
+        assert.equal(await page.getByText(`${total} visible nodes`, { exact: false }).count(), 1)
+        assert.equal(await list.locator('button.node-disabled').count(), appServiceCount ? 1 : 0, 'disabled app services remain visible by default')
+        assert.equal(await page.locator('.process-map-svg').count(), 0)
+        assert.equal(await page.locator('.map-heading-bridge').isVisible(), false)
+        assert.equal(app.state.calls.filter(call => call.path === '/api/process/dependency-graph').length, 0)
+
+        const search = page.getByRole('searchbox', { name: 'Filter services' })
+        await search.fill('Plex')
+        await page.waitForFunction(expected => document.querySelectorAll('.mobile-service-list button').length === expected, appServiceCount ? 1 : 0)
+        assert.equal(await list.getByRole('button', { name: /Plex/ }).count(), appServiceCount ? 1 : 0)
+        await search.fill('no matching fixture service')
+        await page.getByText('No services match the current filters.', { exact: true }).waitFor()
+        assert.equal(await list.locator('button').count(), 0)
+
+        await search.clear()
+        const showDisabled = page.getByLabel('Show disabled')
+        await showDisabled.uncheck()
+        await page.waitForFunction(expected => document.querySelectorAll('.mobile-service-list button').length === expected, total - (appServiceCount ? 1 : 0))
+        await showDisabled.check()
+        await page.waitForFunction(expected => document.querySelectorAll('.mobile-service-list button').length === expected, total)
+        assert.equal(app.state.calls.filter(call => call.path === '/api/process/dependency-graph').length, 0)
+        assert.deepEqual(errors, [])
+      } finally {
+        await browser?.close()
+        await app.close()
+      }
+    }
+  })
+
+  test(`${name}: packaged 43-node minimal case stays usable across themes, widths, navigation and manual link loading`, builtOnly, async () => {
+    // 42 configured services plus DUMB API reproduces the supplied 43-node failure.
+    const app = await fixture({
+      supported: false,
+      serviceCount: 42,
+      disabledServiceIndices: [41],
+      longServiceName: true,
+    })
+    let browser
+    try {
+      for (const theme of ['light', 'dark']) {
+        const opened = await openBrowser(type, app.origin, { minimalMode: true, theme, reducedMotion: 'reduce' })
+        browser = opened.browser
+        const { page, errors } = opened
+        await page.setViewportSize({ width: 1440, height: 1100 })
+        await page.routeWebSocket('**/ws/status**', socket => {
+          const processes = [
+            { process_name: 'DUMB API', status: 'running' },
+            ...app.state.services.map((service, index) => ({
+              process_name: service.process_name,
+              status: index < 14 ? 'running' : 'stopped',
+            })),
+          ]
+          socket.send(JSON.stringify({ type: 'status', processes }))
+        })
+        await page.goto(app.origin + '/process-map')
+        await page.getByRole('heading', { name: 'Light service list', exact: true }).waitFor()
+        const list = page.locator('.mobile-service-list')
+        const inspector = page.getByRole('complementary', { name: 'Selected service details' })
+        await page.waitForFunction(() => document.querySelectorAll('.mobile-service-list button').length === 43)
+        await page.waitForFunction(() => document.querySelectorAll('.mobile-service-list button.node-running').length === 15)
+        await page.waitForFunction(expected => document.documentElement.dataset.appearanceMode === expected, theme)
+        await page.locator('.map-live-state.connection-connected').waitFor()
+        assert.equal(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches), true)
+        assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.eyebrow-beacon')).animationName), 'none', 'the visible live beacon respects reduced motion')
+        assert.equal(await page.getByText('43 visible nodes', { exact: false }).count(), 1)
+        assert.equal(await page.getByText('Paused relationship requests', { exact: false }).count(), 1)
+        assert.equal(await list.locator('button').count(), 43)
+        assert.equal(await list.locator('button.node-disabled').count(), 1, 'Show disabled starts on and includes the disabled configured service')
+        assert.equal(await list.locator('button.node-running').count(), 15)
+        assert.equal(await page.locator('.process-map-svg').count(), 0)
+        assert.equal(await page.locator('.map-heading-bridge').isVisible(), false)
+        assert.equal(app.state.calls.filter(call => call.path === '/api/process/dependency-graph').length, 0)
+
+        const longServiceName = 'FixtureServiceNameWithAnExtremelyLongUnbrokenIdentifierToExerciseOverflow'
+        const sidebarService = page.locator(`[data-service-name="${longServiceName}"]`)
+        await sidebarService.waitFor({ state: 'visible' })
+        assert.equal(await sidebarService.getAttribute('title'), longServiceName)
+        assert.equal(await sidebarService.getAttribute('aria-label'), `${longServiceName}, Running`)
+        const sidebarNameStyle = await sidebarService.locator('.sidebar-service-link__name').evaluate(element => ({
+          minWidth: getComputedStyle(element).minWidth,
+          textOverflow: getComputedStyle(element).textOverflow,
+          scrollWidth: element.scrollWidth,
+          clientWidth: element.clientWidth,
+        }))
+        assert.equal(sidebarNameStyle.minWidth, '0px')
+        assert.equal(sidebarNameStyle.textOverflow, 'ellipsis')
+        assert.ok(sidebarNameStyle.scrollWidth > sidebarNameStyle.clientWidth, 'The fixture name is constrained and visually ellipsized in the sidebar')
+
+        const inspectBounds = async () => page.evaluate(() => {
+          const rect = selector => {
+            const element = document.querySelector(selector)
+            if (!element) return null
+            const box = element.getBoundingClientRect()
+            return { left: box.left, right: box.right, width: box.width }
+          }
+          return {
+            pageWidth: document.documentElement.scrollWidth,
+            viewportWidth: document.documentElement.clientWidth,
+            inspector: rect('.service-inspector'),
+            description: rect('.inspector-description'),
+            footnote: rect('.inspector-footnote'),
+            descriptionWhiteSpace: getComputedStyle(document.querySelector('.inspector-description')).whiteSpace,
+            nodeTitleWhiteSpace: getComputedStyle(document.querySelector('.mobile-node-copy strong')).whiteSpace,
+            rows: [...document.querySelectorAll('.mobile-service-list button')].map(button => {
+              const buttonRect = button.getBoundingClientRect()
+              const titleRect = button.querySelector('.mobile-node-copy strong').getBoundingClientRect()
+              return { buttonLeft: buttonRect.left, buttonRight: buttonRect.right, titleLeft: titleRect.left, titleRight: titleRect.right }
+            }),
+          }
+        })
+
+        // Check the initially selected service and the original desktop overflow case.
+        await list.getByRole('button', { name: /Plex/ }).click()
+        await inspector.getByRole('heading', { name: 'Plex', exact: true }).waitFor()
+        await inspector.getByRole('button', { name: 'Open service controls', exact: true }).waitFor()
+
+        for (const width of [320, 375, 768, 1024, 1440, 1920]) {
+          await page.setViewportSize({ width, height: 1000 })
+          await page.getByRole('button', { name: width <= 767 ? 'Show sidebar' : 'Hide sidebar', exact: true }).waitFor()
+          const measurements = await inspectBounds()
+          assert.ok(measurements.pageWidth <= measurements.viewportWidth + 1, `${theme} ${width}px must not create page-level horizontal overflow: ${JSON.stringify(measurements)}`)
+          assert.ok(measurements.inspector, `${theme} ${width}px inspector remains present`)
+          assert.ok(measurements.description.right <= measurements.inspector.right + 1, `${theme} ${width}px description stays within inspector`)
+          assert.ok(measurements.footnote.right <= measurements.inspector.right + 1, `${theme} ${width}px footnote stays within inspector`)
+          assert.equal(measurements.descriptionWhiteSpace, 'normal')
+          assert.equal(measurements.nodeTitleWhiteSpace, 'normal')
+          assert.equal(await list.isVisible(), true, `${theme} ${width}px light service list remains visible after resize`)
+          assert.equal(await list.locator('button').count(), 43)
+          for (const row of measurements.rows) {
+            assert.ok(row.titleLeft >= row.buttonLeft - 1, `${theme} ${width}px service title starts within its row`)
+            assert.ok(row.titleRight <= row.buttonRight + 1, `${theme} ${width}px service title stays within its row`)
+          }
+          assert.equal(app.state.calls.filter(call => call.path === '/api/process/dependency-graph').length, 0, `${theme} ${width}px resize does not load relationships`)
+        }
+
+        if (theme === 'dark') {
+          // Filter and disabled visibility are list operations; neither may trigger a graph sweep.
+          const search = page.getByRole('searchbox', { name: 'Filter services' })
+          await search.fill('Fixture Service 02')
+          await page.waitForFunction(() => document.querySelectorAll('.mobile-service-list button').length === 1)
+          assert.match(await list.locator('button').first().innerText(), /Fixture Service 02/)
+          await search.fill('FixtureServiceNameWithAnExtremelyLongUnbrokenIdentifierToExerciseOverflow')
+          await page.waitForFunction(() => document.querySelectorAll('.mobile-service-list button').length === 1)
+          assert.match(await list.locator('button').first().innerText(), /FixtureServiceNameWithAnExtremelyLongUnbrokenIdentifierToExerciseOverflow/)
+          const longTitle = list.locator('button').first().locator('.mobile-node-copy strong')
+          const titleOverflow = await longTitle.evaluate(element => ({
+            clientWidth: element.clientWidth,
+            scrollWidth: element.scrollWidth,
+            overflowWrap: getComputedStyle(element).overflowWrap,
+          }))
+          assert.ok(titleOverflow.clientWidth > 0, 'long service title has a constrained layout width')
+          assert.ok(titleOverflow.scrollWidth <= titleOverflow.clientWidth + 1, `long service title wraps without horizontal text overflow: ${JSON.stringify(titleOverflow)}`)
+          assert.ok(['anywhere', 'break-word'].includes(titleOverflow.overflowWrap), `long service title permits an unbroken identifier to wrap: ${JSON.stringify(titleOverflow)}`)
+          await search.clear()
+
+          const showDisabled = page.getByLabel('Show disabled')
+          await showDisabled.uncheck()
+          await page.waitForFunction(() => document.querySelectorAll('.mobile-service-list button').length === 42)
+          await search.fill('Fixture Service 41')
+          await page.getByText('No services match the current filters.', { exact: true }).waitFor()
+          await search.clear()
+          await showDisabled.check()
+          await page.waitForFunction(() => document.querySelectorAll('.mobile-service-list button').length === 43)
+
+          // Both sidebar states work without hiding the list; its bottom switch copy must not overlap.
+          await page.setViewportSize({ width: 1440, height: 1100 })
+          await page.getByRole('button', { name: 'Hide sidebar', exact: true }).click()
+          await page.getByRole('button', { name: 'Show sidebar', exact: true }).waitFor()
+          assert.equal(await list.isVisible(), true)
+          await page.getByRole('button', { name: 'Show sidebar', exact: true }).click()
+          await page.getByRole('button', { name: 'Hide sidebar', exact: true }).waitFor()
+          const sidebarMeasurements = await page.evaluate(() => {
+            const copy = document.querySelector('.sidebar-preference-row__copy').getBoundingClientRect()
+            const hint = document.querySelector('.sidebar-preference-row__hint').getBoundingClientRect()
+            const toggle = document.querySelector('.sidebar-switch').getBoundingClientRect()
+            return { copyRight: copy.right, hintRight: hint.right, switchLeft: toggle.left }
+          })
+          assert.ok(sidebarMeasurements.copyRight <= sidebarMeasurements.switchLeft + 1, JSON.stringify(sidebarMeasurements))
+          assert.ok(sidebarMeasurements.hintRight <= sidebarMeasurements.switchLeft + 1, JSON.stringify(sidebarMeasurements))
+
+          const minimalSwitch = page.getByRole('switch', { name: /Minimal mode/ })
+          await minimalSwitch.waitFor()
+          assert.equal(await minimalSwitch.getAttribute('aria-checked'), 'true')
+          // Open the service page via the real inspector control and return by direct route.
+          await inspector.getByRole('button', { name: 'Open service controls', exact: true }).click()
+          await page.waitForURL(url => url.pathname.startsWith('/services/'))
+          await page.goto(app.origin + '/process-map')
+          await page.getByRole('heading', { name: 'Light service list', exact: true }).waitFor()
+          await page.waitForFunction(() => document.querySelectorAll('.mobile-service-list button').length === 43)
+          await page.reload()
+          await page.getByRole('heading', { name: 'Light service list', exact: true }).waitFor()
+          await page.waitForFunction(() => document.querySelectorAll('.mobile-service-list button').length === 43)
+          assert.equal(await page.getByRole('switch', { name: /Minimal mode/ }).getAttribute('aria-checked'), 'true')
+          assert.equal(await page.evaluate(() => localStorage.getItem('dumb.minimalMode')), 'true')
+          assert.equal(app.state.calls.filter(call => call.path === '/api/process/dependency-graph').length, 0, 'minimal mode stays quiet through service navigation, return and reload')
+
+          // The explicit action is the only relationship request while this session remains minimal.
+          await list.getByRole('button', { name: /Plex/ }).click()
+          await page.getByRole('button', { name: 'Load real links', exact: true }).click()
+          await page.getByText(/^Links checked at /).waitFor()
+          const graphCallsAfterManualLoad = app.state.calls.filter(call => call.path === '/api/process/dependency-graph').length
+          assert.equal(graphCallsAfterManualLoad, 43, 'one explicit load requests the 43-process inventory once')
+
+          const beforeToggle = graphCallsAfterManualLoad
+          await page.getByRole('switch', { name: /Minimal mode/ }).click()
+          await page.locator('.process-map-svg').waitFor({ state: 'attached' })
+          assert.equal(await page.evaluate(() => localStorage.getItem('dumb.minimalMode')), 'false')
+          assert.equal(app.state.calls.filter(call => call.path === '/api/process/dependency-graph').length, beforeToggle, 'fresh explicitly loaded relationships are reused when leaving minimal mode')
+          await page.getByRole('switch', { name: /Minimal mode/ }).click()
+          await page.getByRole('heading', { name: 'Light service list', exact: true }).waitFor()
+          assert.equal(await page.evaluate(() => localStorage.getItem('dumb.minimalMode')), 'true')
+          assert.equal(app.state.calls.filter(call => call.path === '/api/process/dependency-graph').length, beforeToggle, 'returning to minimal mode makes no automatic relationship requests')
+          await page.getByRole('switch', { name: /Minimal mode/ }).click()
+          await page.locator('.process-map-svg').waitFor({ state: 'attached' })
+          assert.equal(app.state.calls.filter(call => call.path === '/api/process/dependency-graph').length, beforeToggle, 'a second full-mode toggle reuses the same graph cache')
+          await page.getByRole('switch', { name: /Minimal mode/ }).click()
+          await page.getByRole('heading', { name: 'Light service list', exact: true }).waitFor()
+
+          // At mobile widths the shell starts collapsed; the navigation drawer can still open and close.
+          await page.setViewportSize({ width: 320, height: 900 })
+          const showSidebar = page.getByRole('button', { name: 'Show sidebar', exact: true })
+          await showSidebar.waitFor()
+          await showSidebar.click()
+          await page.getByRole('dialog', { name: 'Navigation menu' }).waitFor()
+          await page.getByRole('button', { name: 'Hide sidebar', exact: true }).click()
+          await page.getByRole('button', { name: 'Show sidebar', exact: true }).waitFor()
+          assert.equal(await list.isVisible(), true)
+
+        }
+        if (process.env.DUMB_TEST_SCREENSHOT_DIR) {
+          await mkdir(process.env.DUMB_TEST_SCREENSHOT_DIR, { recursive: true })
+          await page.setViewportSize({ width: 1440, height: 1100 })
+          await page.screenshot({
+            path: join(process.env.DUMB_TEST_SCREENSHOT_DIR, `after-built-minimal-map-${name}-${theme}.png`),
+            fullPage: true,
+            animations: 'disabled',
+          })
+        }
+        assert.deepEqual(errors, [])
+        await browser.close()
+        browser = null
+      }
+    } finally {
+      await browser?.close()
+      await app.close()
+    }
+  })
+
+  test(`${name}: packaged 43-service topology fits each measured viewport without refetching links`, builtOnly, async () => {
+    const app = await fixture({ supported: false, serviceCount: 42 })
+    let browser
+    try {
+      const opened = await openBrowser(type, app.origin)
+      browser = opened.browser
+      const { page, errors } = opened
+      await page.setViewportSize({ width: 1440, height: 1100 })
+      await page.routeWebSocket('**/ws/status**', socket => {
+        const processes = [
+          { process_name: 'DUMB API', status: 'running' },
+          ...app.state.services.map((service, index) => ({
+            process_name: service.process_name,
+            status: index < 14 ? 'running' : 'stopped',
+          })),
+        ]
+        socket.send(JSON.stringify({ type: 'status', processes }))
+      })
+      await page.goto(app.origin + '/process-map')
+      await page.waitForFunction(() => {
+        const panel = document.querySelector('.map-panel')
+        const svg = document.querySelector('.process-map-svg')
+        return panel && svg && document.querySelectorAll('.service-node').length === 43
+          && document.querySelectorAll('.service-node.node-running').length === 15
+          && document.querySelectorAll('.service-node.node-stopped').length === 28
+      })
+      await page.getByText('43 visible nodes', { exact: false }).waitFor()
+      await page.getByText('44 map API calls', { exact: false }).waitFor()
+      assert.equal(app.state.calls.filter(call => call.path === '/api/process/dependency-graph').length, 43)
+      const initialCalls = app.state.calls.filter(call => call.path === '/api/process/dependency-graph').length
+      const map = page.locator('.process-map-svg')
+      const originalPath = await map.locator('.dependency-edge').getAttribute('d')
+
+      for (const width of [320, 375, 768, 1024, 1440, 1920]) {
+        await page.setViewportSize({ width, height: 1000 })
+        await page.waitForFunction(() => {
+          const panel = document.querySelector('.map-panel')
+          const canvas = document.querySelector('.map-canvas-scroll')
+          const svg = document.querySelector('.process-map-svg')
+          const viewWidth = Math.max(320, Math.round((panel?.clientWidth || 32) - 32))
+          return panel && canvas && svg && svg.clientWidth > 0
+            && svg.viewBox.baseVal.width === viewWidth
+            && canvas.scrollWidth <= canvas.clientWidth + 2
+        })
+        const geometry = await page.evaluate(() => {
+          const svg = document.querySelector('.process-map-svg')
+          const viewBox = svg.viewBox.baseVal
+          const bounds = [...svg.querySelectorAll('.workflow-zone-shell, .service-node-shell')].map(shape => ({
+            x: Number(shape.getAttribute('x')),
+            y: Number(shape.getAttribute('y')),
+            width: Number(shape.getAttribute('width')),
+            height: Number(shape.getAttribute('height')),
+          }))
+          return {
+            viewport: innerWidth,
+            pageWidth: document.documentElement.scrollWidth,
+            viewWidth: viewBox.width,
+            viewHeight: viewBox.height,
+            bounds,
+          }
+        })
+        assert.ok(geometry.pageWidth <= geometry.viewport + 1, `${width}px has no page-level horizontal overflow`)
+        assert.ok(geometry.bounds.every(rect => rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= geometry.viewWidth && rect.y + rect.height <= geometry.viewHeight), `${width}px service and family bounds remain in the viewBox`)
+        assert.equal(app.state.calls.filter(call => call.path === '/api/process/dependency-graph').length, initialCalls, `${width}px resize does not refetch relationships`)
+      }
+
+      await page.getByRole('button', { name: 'Hide sidebar', exact: true }).click()
+      await page.getByRole('button', { name: 'Show sidebar', exact: true }).waitFor()
+      await page.setViewportSize({ width: 1440, height: 1000 })
+      await page.waitForFunction(() => {
+        const panel = document.querySelector('.map-panel')
+        const svg = document.querySelector('.process-map-svg')
+        return panel && svg && svg.viewBox.baseVal.width === Math.max(320, Math.round(panel.clientWidth - 32))
+      })
+      await page.evaluate(() => { document.documentElement.style.zoom = '2' })
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), '200% zoom does not create page-level overflow')
+      assert.equal(app.state.calls.filter(call => call.path === '/api/process/dependency-graph').length, initialCalls)
+      assert.notEqual(await map.locator('.dependency-edge').getAttribute('d'), originalPath)
+      if (process.env.DUMB_TEST_SCREENSHOT_DIR) {
+        await mkdir(process.env.DUMB_TEST_SCREENSHOT_DIR, { recursive: true })
+        await page.evaluate(() => { document.documentElement.style.zoom = '1' })
+        await page.setViewportSize({ width: 1440, height: 1100 })
+        await page.screenshot({
+          path: join(process.env.DUMB_TEST_SCREENSHOT_DIR, `after-built-topology-${name}.png`),
+          fullPage: true,
+          animations: 'disabled',
+        })
+      }
+      assert.deepEqual(errors, [])
+    } finally {
+      await browser?.close()
+      await app.close()
+    }
+  })
+
+  test(`${name}: process-map visibility pauses Minimal requests and resumes stale full-mode links once`, builtOnly, async () => {
+    const app = await fixture({ supported: false, serviceCount: 2 })
+    let browser
+    let graphRequests = 0
+    try {
+      const opened = await openBrowser(type, app.origin, { minimalMode: true })
+      browser = opened.browser
+      const { page, errors } = opened
+      await page.addInitScript(() => {
+        let visible = true
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visible ? 'visible' : 'hidden' })
+        Object.defineProperty(document, 'hidden', { configurable: true, get: () => !visible })
+        window.setTestVisibility = value => {
+          visible = value
+          document.dispatchEvent(new Event('visibilitychange'))
+        }
+      })
+      await page.routeWebSocket('**/ws/status**', socket => {
+        socket.send(JSON.stringify({ type: 'status', processes: [
+          { process_name: 'DUMB API', status: 'running' },
+          ...app.state.services.map(service => ({ process_name: service.process_name, status: 'running' })),
+        ] }))
+      })
+      await page.route('**/api/process/dependency-graph*', async route => {
+        // Keep a refresh pending long enough to submit the same action twice in one browser turn.
+        await delay(60)
+        try { await route.continue() } catch { /* An intentionally superseded request may already be aborted. */ }
+      })
+      page.on('request', request => {
+        try {
+          if (new URL(request.url()).pathname === '/api/process/dependency-graph') graphRequests++
+        } catch { /* Ignore non-URL internal requests. */ }
+      })
+
+      await page.setViewportSize({ width: 1440, height: 1000 })
+      await page.goto(app.origin + '/process-map')
+      const list = page.locator('.mobile-service-list')
+      const inspector = page.getByRole('complementary', { name: 'Selected service details' })
+      await page.getByRole('heading', { name: 'Light service list', exact: true }).waitFor()
+      await page.waitForFunction(() => document.querySelectorAll('.mobile-service-list button').length === 3)
+      await list.getByRole('button', { name: /Plex/ }).click()
+      await inspector.getByRole('heading', { name: 'Plex', exact: true }).waitFor()
+      assert.equal(await page.getByRole('switch', { name: /Minimal mode/ }).getAttribute('aria-checked'), 'true')
+      assert.equal(graphRequests, 0)
+
+      await page.evaluate(() => window.setTestVisibility(false))
+      assert.equal(await page.evaluate(() => document.hidden), true)
+      await page.evaluate(() => window.setTestVisibility(true))
+      assert.equal(await page.evaluate(() => document.hidden), false)
+      assert.equal(graphRequests, 0, 'hiding and resuming a Minimal page does not load relationships')
+      await inspector.getByRole('heading', { name: 'Plex', exact: true }).waitFor()
+      assert.equal(await list.locator('button').count(), 3, 'Minimal inventory and selected-service state survive visibility changes')
+
+      const waitForGraphRequests = async expected => {
+        const deadline = Date.now() + 10000
+        while (graphRequests < expected && Date.now() < deadline) await delay(25)
+        assert.equal(graphRequests, expected, `expected exactly ${expected} browser graph requests`)
+      }
+      const waitForRefresh = async expectedApiCalls => {
+        await page.waitForFunction(expected => {
+          const text = document.querySelector('.map-panel-readout')?.innerText || ''
+          return text.includes('3/3 services checked') && text.includes(`${expected} map API calls`)
+            && !document.querySelector('.map-refresh')?.disabled
+        }, expectedApiCalls)
+      }
+
+      await page.getByRole('switch', { name: /Minimal mode/ }).click()
+      await page.locator('.process-map-svg').waitFor({ state: 'attached' })
+      await waitForGraphRequests(3)
+      await waitForRefresh(4)
+      await inspector.getByText('1 visible links', { exact: false }).waitFor()
+
+      // Vue disables Refresh while loading. Two same-turn clicks model an already queued
+      // duplicate UI action and must share one in-flight sweep rather than abort/restart it.
+      await page.evaluate(() => {
+        const button = document.querySelector('.map-refresh')
+        button.disabled = false
+        button.click()
+        button.disabled = false
+        button.click()
+      })
+      await waitForGraphRequests(6)
+      await waitForRefresh(8)
+      await delay(100)
+      assert.equal(graphRequests, 6, 'duplicate refresh clicks share the same in-flight dependency sweep')
+      await inspector.getByRole('heading', { name: 'Plex', exact: true }).waitFor()
+      await inspector.getByText('1 visible links', { exact: false }).waitFor()
+
+      await page.evaluate(() => {
+        const realNow = Date.now.bind(Date)
+        window.__mapTestClock = { origin: realNow(), offset: 6 * 60 * 1000 }
+        Date.now = () => window.__mapTestClock.origin + window.__mapTestClock.offset
+      })
+      await page.evaluate(() => window.setTestVisibility(false))
+      await delay(100)
+      assert.equal(graphRequests, 6, 'full mode does not refresh stale graph data while the tab is hidden')
+      await inspector.getByText('1 visible links', { exact: false }).waitFor()
+      await page.evaluate(() => window.setTestVisibility(true))
+      await waitForGraphRequests(9)
+      await waitForRefresh(12)
+      await inspector.getByRole('heading', { name: 'Plex', exact: true }).waitFor()
+      await inspector.getByText('1 visible links', { exact: false }).waitFor()
+
+      await page.evaluate(() => { window.__mapTestClock.offset = 12 * 60 * 1000 })
+      await page.getByRole('switch', { name: /Minimal mode/ }).click()
+      await page.getByRole('heading', { name: 'Light service list', exact: true }).waitFor()
+      await page.evaluate(() => window.setTestVisibility(false))
+      await page.evaluate(() => window.setTestVisibility(true))
+      assert.equal(graphRequests, 9, 'a stale graph remains paused through hide and resume in Minimal mode')
+      assert.equal(await page.getByRole('switch', { name: /Minimal mode/ }).getAttribute('aria-checked'), 'true')
+      await inspector.getByRole('heading', { name: 'Plex', exact: true }).waitFor()
+      await inspector.getByText('1 visible links', { exact: false }).waitFor()
+      assert.deepEqual(errors, [])
+    } finally {
+      await browser?.close()
+      await app.close()
+    }
+  })
+
   test(`${name}: visible tabs share authenticated status, fail over and isolate other credentials`, builtOnly, async () => {
     const app = await fixture({ supported: false })
     let browser
@@ -469,6 +961,7 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       await settings.getByLabel('Show stack health').uncheck()
       await settings.getByLabel('Default service map view').selectOption('list')
       await settings.getByLabel('Show service map').uncheck()
+      await page.waitForFunction(() => localStorage.getItem('dashboard.showMap') === 'false')
       await settings.getByLabel('Service cards').selectOption({ label: 'Compact' })
       await page.goto(app.origin + '/')
       await page.locator('div[data-service-name="Plex"]').waitFor()
@@ -477,9 +970,12 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       await page.getByText(/service map is hidden/i).waitFor()
       await page.getByText('Settings → Dashboard').click()
       await settings.getByLabel('Show service map').check()
+      await page.waitForFunction(() => localStorage.getItem('dashboard.showMap') === 'true')
       await page.goto(app.origin + '/process-map')
-      await page.getByRole('region', { name: 'Interactive map of all DUMB services' }).waitFor()
-      assert.equal(await graph.count(), 1)
+      await page.locator('.mobile-service-list').waitFor({ state: 'visible' })
+      await page.waitForFunction(() => [...document.querySelectorAll('.mobile-service-list button')].some(button => button.textContent.includes('Plex')))
+      assert.equal(await page.locator('.mobile-service-list').getByRole('button', { name: /Plex/ }).count(), 1, 'The saved list view remains the selected map view after restoring the service map')
+      assert.equal(await graph.count(), 0)
       assert.deepEqual(errors, [])
     } finally {
       await browser?.close()

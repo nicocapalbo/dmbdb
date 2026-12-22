@@ -1,4 +1,5 @@
 import { setupWalkthroughActions, setupWalkthroughOutcome } from './setupWalkthrough.js'
+import { serviceDisplayName } from './cliDebridIdentity.js'
 
 export function setupChecklistActions(run = {}, scope = {}) {
   return setupWalkthroughActions(run, { ...scope, includeOptionalChecks: true })
@@ -30,7 +31,7 @@ export function setupChecklistFilteredActions(actions = [], status = 'attention'
 }
 
 const familyNames = {
-  infinidysk: 'InfiniDysk', cli_debrid: 'CLI Debrid', riven: 'Riven', decypharr: 'Decypharr',
+  infinidysk: 'InfiniDysk', cli_debrid: 'Clyde', clyde: 'Clyde', riven: 'Riven', decypharr: 'Decypharr',
   plex: 'Plex', jellyfin: 'Jellyfin', emby: 'Emby', silo: 'Silo Server', audiobookshelf: 'Audiobookshelf', sabnzbd: 'SABnzbd',
   sonarr: 'Sonarr', radarr: 'Radarr', lidarr: 'Lidarr', chaptarr: 'Chaptarr', whisparr: 'Whisparr',
   prowlarr: 'Prowlarr', profilarr: 'Profilarr', bazarr: 'Bazarr', seerr: 'Seerr',
@@ -48,7 +49,7 @@ export function setupChecklistGroups(actions = [], services = []) {
       const service = services.find(item => (item.service_key || item.id?.split('.')[0]) === family
         && instanceName(family, item.instance_key || (item.id?.startsWith(family + '.') ? item.id.slice(family.length + 1) : '')) === instance)
       const name = familyNames[family] || family.replaceAll('_', ' ').replace(/^./, letter => letter.toUpperCase())
-      groups.set(key, { key, label: service?.process_name || service?.name || (instance ? name + ' — ' + instance : name), actions: [] })
+      groups.set(key, { key, label: service ? serviceDisplayName(service) : (instance ? name + ' — ' + instance : name), actions: [] })
     }
     groups.get(key).actions.push(action)
   }

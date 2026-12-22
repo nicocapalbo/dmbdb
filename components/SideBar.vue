@@ -4,6 +4,7 @@ import { useStatusStore } from '~/stores/status.js'
 import { useUiStore } from '~/stores/ui.js'
 import { orderServicesByPreference } from '~/helper/serviceOrder.js'
 import { serviceBrandUrl } from '~/helper/serviceBrands.js'
+import { serviceDisplayName } from '~/helper/cliDebridIdentity.js'
 import { dashboardInstallableNames } from '~/helper/dashboardUpdates.js'
 import { useDashboardPreferences } from '~/composables/useDashboardPreferences.js'
 import useService from '~/services/useService.js'
@@ -139,6 +140,7 @@ const matchesSearch = (service, needle) => {
     service?.process_name,
     service?.name,
     service?.config_key,
+    serviceDisplayName(service),
   ].filter(Boolean).join(' '))
   return text.includes(needle)
 }
@@ -658,21 +660,22 @@ watch([
             :to="{ name: 'services-serviceId', params: { serviceId: service.process_name } }"
             active-class="sidebar-service-link--active"
             class="sidebar-service-link"
+            :title="serviceDisplayName(service)"
+            :aria-label="`${serviceDisplayName(service)}, ${statusLabel(service)}`"
             :class="[
               { 'sidebar-service-link--compact': compactMode || minimalMode, 'sidebar-service-link--low-resource': minimalMode },
               { 'text-gray-500 italic': service?.config?.enabled !== true && service?.config?.enabled !== 'true' },
             ]"
             @click="closeSidebar"
           >
-            <span class="flex items-center justify-between gap-2">
+            <span class="sidebar-service-link__content">
               <span class="sidebar-service-link__identity">
                 <span class="sidebar-service-link__logo" aria-hidden="true">
                   <img v-if="sidebarLogoUrl(service)" :src="sidebarLogoUrl(service)" alt="" loading="lazy" decoding="async" @error="markSidebarLogoFailed(service)" />
                   <span v-else class="material-symbols-rounded">deployed_code</span>
                 </span>
                 <span class="sidebar-service-link__status" :class="statusClass(service)" aria-hidden="true"></span>
-                <span class="truncate">{{ service.process_name || service.name }}</span>
-                <span class="sr-only">{{ statusLabel(service) }}</span>
+                <span class="sidebar-service-link__name">{{ serviceDisplayName(service) }}</span>
               </span>
             </span>
           </NuxtLink>
@@ -710,7 +713,7 @@ watch([
         <span class="sidebar-preference-row__icon material-symbols-rounded" aria-hidden="true">memory</span>
         <span class="sidebar-preference-row__copy">
           <span>Minimal mode</span>
-          <span class="sidebar-preference-row__hint">Compact UI · fewer checks every 30 s · Raspberry Pi</span>
+          <span class="sidebar-preference-row__hint">Less polling &amp; motion · Raspberry Pi</span>
         </span>
         <span class="sidebar-switch" :data-on="minimalMode" aria-hidden="true"><span /></span>
       </button>
@@ -756,7 +759,7 @@ watch([
           >
             <button class="flex-1 justify-start py-3 min-w-0" @click="paletteOpen = false; openService(service)">
               <span class="inline-block h-2 w-2 shrink-0 rounded-full" :class="statusClass(service)" aria-hidden="true"></span>
-              <span class="truncate">{{ service.process_name || service.name }}</span>
+              <span class="truncate">{{ serviceDisplayName(service) }}</span>
               <span class="sr-only">{{ statusLabel(service) }}</span>
             </button>
             <span class="flex items-center gap-1">
@@ -915,18 +918,19 @@ watch([
   transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 .sidebar-service-link:hover { border-color: var(--app-border-soft); background: var(--app-surface); color: var(--app-text); }
+.sidebar-service-link__content { display: flex; width: 100%; min-width: 0; align-items: center; }
 .sidebar-service-link__identity { display: flex; min-width: 0; width: 100%; align-items: center; gap: .48rem; }
+.sidebar-service-link__name { display: block; min-width: 0; flex: 1 1 auto; overflow: hidden; color: inherit; font-size: .76rem; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar-service-link__logo { display: grid; width: 1.7rem; height: 1.7rem; flex: none; place-items: center; overflow: hidden; border: 1px solid var(--app-border-soft); border-radius: .48rem; background: color-mix(in srgb, var(--dashboard-signal) 8%, var(--app-surface)); color: var(--dashboard-signal); }
 .sidebar-service-link__logo img { width: 1.12rem; height: 1.12rem; object-fit: contain; }
 .sidebar-service-link__logo .material-symbols-rounded { font-size: 1rem; }
 .sidebar-service-link__status { width: .43rem; height: .43rem; flex: none; border-radius: 50%; box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 11%, transparent); }
-.sidebar-service-link__identity > .truncate { font-size: .76rem; font-weight: 550; }
 .sidebar-service-link--compact { min-height: 1.95rem; padding-block: .2rem; }
 .sidebar-service-link--compact .sidebar-service-link__identity { gap: .38rem; }
 .sidebar-service-link--compact .sidebar-service-link__logo { width: 1.32rem; height: 1.32rem; border-radius: .38rem; }
 .sidebar-service-link--compact .sidebar-service-link__logo img { width: .9rem; height: .9rem; }
 .sidebar-service-link--compact .sidebar-service-link__logo .material-symbols-rounded { font-size: .85rem; }
-.sidebar-service-link--compact .sidebar-service-link__identity > .truncate { font-size: .68rem; }
+.sidebar-service-link--compact .sidebar-service-link__name { font-size: .68rem; }
 .sidebar-log-link { display: flex; min-height: 2.45rem; align-items: center; gap: .55rem; padding: .5rem .65rem; border: 1px solid transparent; border-radius: .7rem; color: var(--app-text-muted); font-size: .8rem; text-decoration: none; transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease; }
 .sidebar-log-link:hover { border-color: var(--app-border-soft); background: var(--app-surface); color: var(--app-text); }
 .sidebar-log-link > .material-symbols-rounded:first-child { color: var(--dashboard-signal); font-size: 1.1rem; }
@@ -945,6 +949,7 @@ watch([
 .sidebar-preference-row {
   display: flex;
   width: 100%;
+  min-width: 0;
   min-height: 3.35rem;
   align-items: center;
   gap: .65rem;
@@ -958,8 +963,8 @@ watch([
 }
 .sidebar-preference-row:hover { border-color: color-mix(in srgb, var(--dashboard-signal) 36%, var(--app-border)); background: color-mix(in srgb, var(--dashboard-signal) 6%, var(--app-surface)); }
 .sidebar-preference-row__icon { display: grid; width: 2rem; height: 2rem; flex: none; place-items: center; border: 1px solid color-mix(in srgb, var(--dashboard-signal) 24%, var(--app-border)); border-radius: .62rem; color: var(--dashboard-signal); background: color-mix(in srgb, var(--dashboard-signal) 9%, var(--app-bg)); font-size: 1.08rem; }
-.sidebar-preference-row__copy { display: grid; min-width: 0; flex: 1; gap: .1rem; font-size: .76rem; font-weight: 650; }
-.sidebar-preference-row__hint { color: var(--app-text-faint); font-size: .64rem; font-weight: 400; }
+.sidebar-preference-row__copy { display: grid; min-width: 0; flex: 1 1 0; gap: .1rem; font-size: .76rem; font-weight: 650; overflow-wrap: anywhere; }
+.sidebar-preference-row__hint { min-width: 0; max-width: 100%; color: var(--app-text-faint); font-size: .64rem; font-weight: 400; white-space: normal; overflow-wrap: anywhere; }
 .sidebar-switch { display: flex; width: 2.1rem; height: 1.2rem; flex: none; align-items: center; padding: .14rem; border: 1px solid var(--app-border); border-radius: 999px; background: var(--app-bg); transition: background-color 150ms ease, border-color 150ms ease; }
 .sidebar-switch > span { width: .82rem; height: .82rem; border-radius: 50%; background: var(--app-text-faint); transition: transform 150ms ease, background-color 150ms ease; }
 .sidebar-switch[data-on='true'] { border-color: var(--dashboard-signal); background: color-mix(in srgb, var(--dashboard-signal) 28%, var(--app-bg)); }

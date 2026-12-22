@@ -787,7 +787,9 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       assert.equal(await fresh.page.evaluate(() => Object.keys(localStorage).some(key => /cleanuparr.*migration|migration.*cleanuparr/i.test(key))), false)
       await fresh.page.goto(fixture.origin + '/settings#notifications')
       fresh.page.once('dialog', dialog => dialog.accept())
+      const forgetResponse = fresh.page.waitForResponse(response => response.request().method() === 'PATCH' && new URL(response.url()).pathname.endsWith('/preferences/cleanuparr-migration'))
       await fresh.page.locator('[data-cleanuparr-migration-preferences]').getByRole('button', { name: 'Remove saved migration invitation choices', exact: true }).click()
+      await forgetResponse
       await fresh.page.waitForFunction(() => document.querySelector('[data-cleanuparr-migration-preferences] button:last-child')?.disabled)
       assert.equal(fixture.snapshot('a').records.length, 0)
       assert.equal(fixture.state.jobs['prepared-InfiniDysk'].status, 'prepared')

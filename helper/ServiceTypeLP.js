@@ -9,6 +9,7 @@ import { parseSiloLogs } from "~/helper/siloLogsParser.js";
 import { parseSabnzbdLogs } from "~/helper/sabnzbdLogsParser.js";
 import { parseCleanuparrLogs } from '~/helper/cleanuparrLogsParser.js';
 import { parseCliDebridLogs } from "~/helper/cliDebridLogsParser.js";
+import { isCliDebridIdentity } from '~/helper/cliDebridIdentity.js'
 import {
   parseNeutArrLogs,
   parseInfiniDyskLogs,
@@ -68,7 +69,7 @@ export function serviceTypeLP({ logsRaw, serviceKey, processName, projectName })
     return parseInfiniDyskLogs(logsRaw, processName)
   }
   if (normalizedServiceKey === SERVICE_KEY.CLI_DEBRID
-    || ['cli debrid', 'cli-debrid'].includes(normalizedProcess.replace(/\s+subprocess$/, ''))) {
+    || isCliDebridIdentity(normalizedServiceKey, normalizedProcess.replace(/\s+subprocess$/, ''))) {
     return parseCliDebridLogs(logsRaw, processName)
   }
   if (typeof logsRaw === 'string' && logsRaw.includes('Rclone') && logsRaw.includes('subprocess')) {

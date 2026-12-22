@@ -5,6 +5,7 @@
 
 ### ✨ Features
 
+* **clyde:** support native setup and preserve legacy configuration ([7b4ff62](https://github.com/nicocapalbo/dmbdb/commit/7b4ff62a25e634db0b9fee1ae46933f2528c8459))
 * integrate Silo Server dashboard and embedded UI ([c6b6a74](https://github.com/nicocapalbo/dmbdb/commit/c6b6a742979db56fdefad17d4b5806ca81c124b3))
 * **sabnzbd:** add manual optional-service dashboard support ([6324602](https://github.com/nicocapalbo/dmbdb/commit/6324602453b4d31e253bf3310b685f221d95a6bd))
 * **setup:** add persistent checklist dismissal ([eb2b77a](https://github.com/nicocapalbo/dmbdb/commit/eb2b77a54d80661ad07590120f7e649c25508cf1))

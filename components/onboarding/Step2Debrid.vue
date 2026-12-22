@@ -3,6 +3,7 @@ import { ref, watch, computed, onMounted } from 'vue'
 import { useOnboardingStore } from '~/stores/onboarding.js'
 import useService from '~/services/useService.js'
 import { cliNativeProviderSetupSupported } from '~/helper/cliDebrid.js'
+import { serviceDisplayName } from '~/helper/cliDebridIdentity.js'
 
 const store = useOnboardingStore()
 
@@ -74,19 +75,19 @@ watch([selectedProvider, apiKey], () => {
 <template>
     <section class="space-y-6">
         <h2 class="text-lg font-semibold">
-            {{ nativeSetupSupported ? 'Configure CLI Debrid providers' : 'Configure ' + coreService.name + ' Debrid Service' }}
+            {{ nativeSetupSupported ? 'Configure Clyde providers' : 'Configure ' + serviceDisplayName(coreService.name) + ' Debrid Service' }}
         </h2>
         <div v-if="nativeSetupSupported" class="dumb-panel dumb-panel--quiet space-y-3 rounded-md border border-[var(--app-accent)] p-4">
-            <p>Configure the providers and Usenet options supported by your selected CLI Debrid version in its own interface. The RealDebrid shortcut here is optional and is intended for Zurg-based setups.</p>
+            <p>Configure the providers and Usenet options supported by your selected Clyde version in its own interface. The RealDebrid shortcut here is optional and is intended for Zurg-based setups.</p>
             <label class="flex items-center gap-2">
                 <input v-model="providerConfiguration" type="radio" value="native" @change="chooseProviderConfiguration" class="accent-[var(--app-accent)]" />
-                <span>Configure providers in CLI Debrid</span>
+                <span>Configure providers in Clyde</span>
             </label>
             <label class="flex items-center gap-2">
                 <input v-model="providerConfiguration" type="radio" value="shortcut" @change="chooseProviderConfiguration" class="accent-[var(--app-accent)]" />
                 <span>Use the optional RealDebrid shortcut for Zurg</span>
             </label>
-            <p v-if="providerConfiguration === 'native'" class="text-sm">Finish provider setup in CLI Debrid after it starts. Existing shortcut credentials are retained.</p>
+            <p v-if="providerConfiguration === 'native'" class="text-sm">Finish provider setup in Clyde after it starts. Existing shortcut credentials are retained.</p>
         </div>
         <p v-if="usingShortcut" class="text-[var(--app-text)]">
             Select which debrid provider to use and enter your API key.
