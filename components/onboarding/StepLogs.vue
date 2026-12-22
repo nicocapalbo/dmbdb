@@ -8,6 +8,7 @@ import { logsParser } from '~/helper/logsParser.js'
 import { useOnboardingStore } from '~/stores/onboarding.js'
 import { useUiStore } from '~/stores/ui.js'
 import { formatTimestamp } from '~/helper/formatTimestamp.js'
+import { serviceDisplayName } from '~/helper/cliDebridIdentity.js'
 
 const processesStore = useProcessesStore()
 const logsStore = useLogsStore()
@@ -40,7 +41,10 @@ const levelItems = [
 
 const processItems = computed(() => {
     const processes = [...new Set(parsedLogs.value.map(log => log.process).filter(Boolean))]
-    return [{ value: '', label: 'All Processes' }, ...processes.map(p => ({ value: p, label: p }))]
+    return [{ value: '', label: 'All Processes' }, ...processes.map(process => ({
+        value: process,
+        label: serviceDisplayName(process)
+    }))]
 })
 
 function flushLogs() {
@@ -101,7 +105,7 @@ onBeforeUnmount(() => {
 
 function downloadOnboardingLog() {
   const blob = new Blob(
-    [parsedLogs.value.map(log => `${formatLogTimestamp(log.timestamp)} [${log.level}] ${log.process}: ${log.message}`).join('\n')],
+    [parsedLogs.value.map(log => `${formatLogTimestamp(log.timestamp)} [${log.level}] ${serviceDisplayName(log.process)}: ${log.message}`).join('\n')],
     { type: 'text/plain' }
   )
   const url = URL.createObjectURL(blob)
@@ -170,7 +174,7 @@ watch(() => store.step, (newStep) => {
             'text-[var(--app-danger)]': log.level === 'ERROR',
             'text-[var(--app-text-faint)]': log.level === 'DEBUG'
           }">[{{ log.level }}]</span>
-          <span class="text-[var(--app-accent)]">{{ log.process }}</span>:
+          <span class="text-[var(--app-accent)]">{{ serviceDisplayName(log.process) }}</span>:
           <span>{{ log.message }}</span>
         </div>
       </div>

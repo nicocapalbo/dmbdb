@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import test from 'node:test'
 import {
   isCliDebridIdentity,
@@ -14,10 +15,28 @@ test('all supported Clyde and legacy aliases share a display identity without ch
   assert.equal(isCliDebridIdentity('Clydearr'), false, 'a similar prefix is not a Clyde service')
   assert.equal(isCliDebridIdentity('clidebridder'), false, 'a similar legacy prefix is not CLI Debrid')
   assert.equal(serviceDisplayName('CLI Debrid'), 'Clyde')
+  assert.equal(serviceDisplayName('cli_debrid'), 'Clyde')
+  assert.equal(serviceDisplayName('clyde'), 'Clyde')
   assert.equal(serviceDisplayName('Clyde (formerly CLI Debrid)'), 'Clyde')
   assert.equal(serviceDisplayName('CLI Debrid Main'), 'Clyde Main')
+  assert.equal(serviceDisplayName('CLI Debrid Archive'), 'Clyde Archive')
   assert.equal(serviceDisplayName({ config_key: 'cli_debrid', process_name: 'Saved Main' }), 'Saved Main')
   assert.equal(serviceDisplayName('CLI Battery'), 'CLI Battery')
+})
+
+test('onboarding logs render modern Clyde labels while retaining raw process values', () => {
+  const source = fs.readFileSync(
+    new URL('../components/onboarding/StepLogs.vue', import.meta.url),
+    'utf8',
+  )
+  assert.match(source, /import \{ serviceDisplayName \} from '~\/helper\/cliDebridIdentity\.js'/)
+  assert.match(source, /value: process,\s*label: serviceDisplayName\(process\)/)
+  assert.match(source, /serviceDisplayName\(log\.process\)/)
+  assert.match(source, /log\.process === selectedProcessFilter\.value/)
+
+  const log = { process: 'CLI Debrid Main' }
+  assert.equal(serviceDisplayName(log.process), 'Clyde Main')
+  assert.equal(log.process, 'CLI Debrid Main')
 })
 
 test('detail aliases resolve only to one matching retained process name and instance', () => {
