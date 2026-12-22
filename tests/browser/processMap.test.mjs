@@ -152,9 +152,13 @@ test('the whole map page can scroll on desktop and mobile', async t => {
     })
     const initial = await page.evaluate(() => scrollY)
     assert.ok(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight), 'the page content must extend beyond the viewport')
-    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
-    assert.ok(await page.waitForFunction(y => scrollY > y, initial).then(() => true))
-    await page.waitForFunction(() => scrollY + innerHeight >= document.documentElement.scrollHeight - 2, null, { timeout: 5000 })
+    const scrollPosition = await page.evaluate(() => {
+      const maxScroll = document.documentElement.scrollHeight - innerHeight
+      scrollTo({ top: maxScroll, behavior: 'instant' })
+      return { maxScroll, scrollY }
+    })
+    assert.ok(scrollPosition.maxScroll > initial, 'the page must have a scrollable range')
+    assert.ok(Math.abs(scrollPosition.scrollY - scrollPosition.maxScroll) <= 2, 'the page should scroll to its bottom without relying on smooth-scroll timing')
   }
 })
 
