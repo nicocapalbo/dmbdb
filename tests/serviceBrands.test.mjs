@@ -14,7 +14,7 @@ const excludedArtworkFiles = [
   'postgresql.svg', 'qbittorrent.svg', 'radarr.svg', 'rclone.svg', 'redis.svg', 'slskd.svg',
   'sonarr.svg', 'traefikproxy.svg', 'transmission.svg', 'zilean.png', 'zurg.png',
   'aiostreams.png', 'altmount.png', 'bazarr.png', 'cleanuparr.png', 'decypharr.png',
-  'dumb-logo.png', 'flaresolverr.png', 'infinidysk.svg', 'kavita.svg', 'kometa.png',
+  'dumb-bridge.svg', 'dumb-logo.png', 'flaresolverr.png', 'infinidysk.svg', 'kavita.svg', 'kometa.png',
   'lidarr.svg', 'maintainerr.svg', 'navidrome.png', 'neutarr.svg', 'pgadmin.png',
   'profilarr.svg', 'prowlarr.svg', 'pulsarr.svg', 'readarr.svg', 'riven.png',
   'sabnzbd.svg', 'seerr.svg', 'tautulli.svg', 'whisparr.svg',
@@ -22,21 +22,21 @@ const excludedArtworkFiles = [
 const pathDataOnlyArtworkFiles = ['kavita.svg', 'lidarr.svg', 'prowlarr.svg', 'readarr.svg', 'sabnzbd.svg']
 
 test('resolves local service marks by service key before process name', () => {
-  assert.equal(serviceBrandSlug({ config_key: 'traefik_proxy_admin', process_name: 'Traefik Proxy Admin' }), '')
-  assert.equal(serviceBrandSlug({ config_key: 'plex', process_name: 'Plex Media Server 2' }), '')
-  assert.equal(serviceBrandSlug({ process_name: 'Kavita Main' }), '')
+  assert.equal(serviceBrandSlug({ config_key: 'traefik_proxy_admin', process_name: 'Traefik Proxy Admin' }), 'tpa-icon.svg')
+  assert.equal(serviceBrandSlug({ config_key: 'plex', process_name: 'Plex Media Server 2' }), 'plex-app.png')
+  assert.equal(serviceBrandSlug({ process_name: 'Kavita Main' }), 'kavita-upstream.svg')
   assert.equal(serviceBrandSlug({ config_key: 'cli_debrid', process_name: 'CLI Debrid' }), 'cli-debrid.svg')
   assert.equal(serviceBrandSlug({ config_key: 'cli_battery', process_name: 'CLI Battery' }), 'cli-battery.svg')
-  assert.equal(serviceBrandSlug({ config_key: 'dmb_api_service' }), 'dumb-bridge.svg')
-  assert.equal(serviceBrandSlug({ config_key: 'dmb_frontend' }), 'dumb-bridge.svg')
-  assert.equal(serviceBrandSlug({ config_key: 'nzbdav' }), '')
-  assert.equal(serviceBrandSlug({ process_name: 'Whisparr Main' }), '')
-  assert.equal(serviceBrandSlug({ process_name: 'Seerr Main' }), '')
-  assert.equal(serviceBrandSlug({ config_key: 'kavita' }), '')
-  assert.equal(serviceBrandSlug({ process_name: 'Riven Backend' }), '')
-  assert.equal(serviceBrandSlug({ config_key: 'dumb', process_name: 'DUMB API' }), 'dumb-bridge.svg')
-  assert.equal(serviceBrandSlug({ config_key: 'dumb_api_service', process_name: 'DUMB API' }), 'dumb-bridge.svg')
-  assert.equal(serviceBrandSlug({ config_key: 'dumb_frontend', process_name: 'DUMB Frontend' }), 'dumb-bridge.svg')
+  assert.equal(serviceBrandSlug({ config_key: 'dmb_api_service' }), 'dumb-logo.png')
+  assert.equal(serviceBrandSlug({ config_key: 'dmb_frontend' }), 'dumb-logo.png')
+  assert.equal(serviceBrandSlug({ config_key: 'nzbdav' }), 'infinidysk-upstream.svg')
+  assert.equal(serviceBrandSlug({ process_name: 'Whisparr Main' }), 'whisparr-upstream.svg')
+  assert.equal(serviceBrandSlug({ process_name: 'Seerr Main' }), 'seerr-upstream.svg')
+  assert.equal(serviceBrandSlug({ config_key: 'kavita' }), 'kavita-upstream.svg')
+  assert.equal(serviceBrandSlug({ process_name: 'Riven Backend' }), 'riven-upstream.png')
+  assert.equal(serviceBrandSlug({ config_key: 'dumb', process_name: 'DUMB API' }), 'dumb-logo.png')
+  assert.equal(serviceBrandSlug({ config_key: 'dumb_api_service', process_name: 'DUMB API' }), 'dumb-logo.png')
+  assert.equal(serviceBrandSlug({ config_key: 'dumb_frontend', process_name: 'DUMB Frontend' }), 'dumb-logo.png')
 })
 
 test('Clyde and legacy CLI Debrid names use one neutral utility symbol, separate from CLI Battery', () => {
@@ -50,10 +50,10 @@ test('Clyde and legacy CLI Debrid names use one neutral utility symbol, separate
   assert.equal(serviceBrandSlug({ config_key: 'cli_battery' }), 'cli-battery.svg')
 })
 
-test('every configured local brand logo exists in the public service-logo directory', () => {
+test('every configured local brand logo exists in the public images directory', () => {
   for (const [serviceKey, logo] of Object.entries(SERVICE_BRAND_ICONS)) {
     const url = serviceBrandUrl({ config_key: serviceKey })
-    assert.equal(url, `/images/service-logos/${logo}`, `${serviceKey} should resolve consistently`)
+    assert.equal(url, logo === 'dumb-logo.png' ? '/images/dumb-logo.png' : `/images/service-logos/${logo}`, `${serviceKey} should resolve consistently`)
     assert.equal(existsSync(fileURLToPath(new URL(`../public${url}`, import.meta.url))), true, `${url} should exist`)
   }
 })
@@ -73,7 +73,7 @@ test('unsupported artwork keys resolve to no image so the UI shows its neutral s
 
 test('distributed logo files, mappings, and provenance manifest stay in sync', () => {
   const files = readdirSync(serviceLogoDirectory).filter(file => /\.(?:png|svg)$/i.test(file)).sort()
-  const mappedFiles = [...new Set(Object.values(SERVICE_BRAND_ICONS))].sort()
+  const mappedFiles = [...new Set(Object.values(SERVICE_BRAND_ICONS))].filter(file => file !== 'dumb-logo.png').sort()
   const uiFiles = []
 
   assert.deepEqual(files, [...new Set([...mappedFiles, ...uiFiles])].sort(), 'do not leave unused image files in the static service-logo directory')
@@ -87,8 +87,8 @@ test('distributed logo files, mappings, and provenance manifest stay in sync', (
 })
 
 test('baseline evidence matrix and archived hashes cover all 51 audited service-logo files', () => {
-  const baselineFiles = [...excludedArtworkFiles, ...readdirSync(serviceLogoDirectory).filter(file => /\.(?:png|svg)$/i.test(file))].sort()
-  assert.equal(new Set(baselineFiles).size, 51, 'the audit baseline must contain 47 excluded files and four shipped files')
+  const baselineFiles = [...excludedArtworkFiles, 'silo.png', 'cli-battery.svg', 'cli-debrid.svg'].sort()
+  assert.equal(new Set(baselineFiles).size, 51, 'the audit baseline must contain 48 excluded files and three shipped files')
 
   const matrix = serviceLogoSources.split('## Baseline evidence matrix (51 service-logo files)')[1]?.split('### Audited baseline SHA-256 values')[0]
   assert.ok(matrix, 'SOURCES.md must contain the full baseline evidence matrix')
@@ -134,11 +134,10 @@ test('distributed file checksums in SOURCES.md match every shipped image', () =>
 })
 
 test('built service images contain only the source-approved local set', () => {
+  // A local preview may serve an older build. Compare only freshly built output.
+  if (process.env.DUMB_TEST_REQUIRE_BUILT_ASSETS !== '1') return
   const buildLogoDirectory = fileURLToPath(new URL('../.output/public/images/service-logos/', import.meta.url))
-  if (!existsSync(buildLogoDirectory)) {
-    assert.notEqual(process.env.DUMB_TEST_REQUIRE_BUILT_ASSETS, '1', 'the built asset integrity check requires pnpm build output')
-    return
-  }
+  assert.ok(existsSync(buildLogoDirectory), "the built asset integrity check requires pnpm build output")
 
   const sourceFiles = readdirSync(serviceLogoDirectory).filter(file => /\.(?:png|svg)$/i.test(file)).sort()
   const builtFiles = readdirSync(buildLogoDirectory).filter(file => /\.(?:png|svg)$/i.test(file)).sort()
@@ -164,8 +163,27 @@ test('does not guess a logo for an unmapped service', () => {
 
 test('creates a same-origin local URL only for a recognized brand', () => {
   assert.equal(serviceBrandUrl({ config_key: 'silo' }), '/images/service-logos/silo.png')
-  assert.equal(serviceBrandUrl({ config_key: 'readarr' }), '')
-  assert.equal(serviceBrandUrl({ config_key: 'bazarr' }), '')
-  assert.equal(serviceBrandUrl({ config_key: 'flaresolverr' }), '')
+  assert.equal(serviceBrandUrl({ config_key: 'readarr' }), '/images/service-logos/readarr-upstream.svg')
+  assert.equal(serviceBrandUrl({ config_key: 'bazarr' }), '/images/service-logos/bazarr-upstream.png')
+  assert.equal(serviceBrandUrl({ config_key: 'flaresolverr' }), '/images/service-logos/flaresolverr-upstream.png')
   assert.equal(serviceBrandUrl({ config_key: 'unknown-service' }), '')
+})
+
+test('official replacements keep original files and accessible notices', () => {
+  const about = readFileSync(new URL('../pages/settings.vue', import.meta.url), 'utf8')
+  for (const key of ['plex', 'jellyfin', 'authelia', 'deluge', 'qbittorrent', 'silo', 'sonarr', 'radarr', 'lidarr', 'whisparr', 'readarr', 'bazarr']) {
+    const file = serviceBrandSlug({ config_key: key })
+    assert.ok(file && serviceLogoSources.includes(file))
+    assert.ok(about.toLowerCase().includes(key))
+  }
+  for (const [, file] of serviceLogoSources.matchAll(/\(\.\.\/\.\.\/licenses\/([\w.-]+)\)/g)) {
+    assert.ok(existsSync(new URL('../public/licenses/' + file, import.meta.url)))
+  }
+})
+
+test('third-party logos do not bleed into unrelated services', () => {
+  assert.equal(serviceBrandSlug({ process_name: 'Plexamp' }), '')
+  assert.equal(serviceBrandSlug({ config_key: 'tautulli', process_name: 'Plex Monitor' }), 'tautulli-upstream.svg')
+  assert.equal(serviceBrandSlug({ process_name: 'Plex Media Server' }), 'plex-app.png')
+  assert.equal(serviceBrandSlug({ process_name: 'Silo Server' }), 'silo.png')
 })

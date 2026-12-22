@@ -1,12 +1,68 @@
 # Service logo sources
 
-Only the unchanged Silo icon and local project utility symbols are shipped from this directory. The inventory below records each of the 51 service-logo image files present at the audited baseline. A source repository's software license is evidence about its code; it is not treated as blanket permission for standalone artwork, required notices, or trademark use.
+Current inclusions are listed above the historical baseline. All artwork is served locally; see also Settings → About.
+
+## Unmodified integration artwork
+
+These are service identifiers, not DUMB branding. Inclusion does not imply sponsorship, endorsement or affiliation. The original SVGs are served directly, without any conversion. The historical rows below refer to the removed gray variants, not these replacements.
+
+- `plex-app.png` — [Plex app icon](https://watch.plex.tv/icons/icon-192x192.png), downloaded 2026-12-22. [Compatibility use and attribution](https://www.plex.tv/about/privacy-legal/plex-trademarks-and-guidelines/). Plex, the Plex Play logo and Plex Media Server are trademarks of Plex and used under a license.
+- `jellyfin-official.svg` — [Jellyfin Project, color icon](https://github.com/jellyfin/jellyfin-ux/blob/69a2b7b1237732a134dd501ff55b9404cf2d1601/logos/SVG/jellyfin-icon--color-on-dark.svg). [CC BY-SA 4.0](../../licenses/jellyfin-artwork.txt). [Interoperability policy](https://jellyfin.org/docs/general/contributing/branding/).
+- `authelia-official.svg` — [Authelia official cropped mark](https://github.com/authelia/authelia/blob/3c8039c39b7f30889301cddf27edf07a0967bf9b/docs/static/svgs/branding/logo-cropped.svg), [© 2026 Authelia](../../licenses/authelia-notice.txt). [Apache-2.0](../../licenses/authelia-artwork.txt), [branding guide](https://www.authelia.com/reference/guides/branding/).
+- `deluge-original.svg` — [Deluge icon](https://github.com/deluge-torrent/deluge/blob/0b5f45b486e8e974ba8a0b1d6e8edcd124fca62a/deluge/ui/data/pixmaps/deluge.svg) by Jakub Steiner, contributor Tuomas Kuosmanen. [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/) per embedded metadata retained in the file.
+- `qbittorrent-tray.svg` — [qBittorrent contributors, tray icon](https://github.com/qbittorrent/qBittorrent/blob/80e00eecd5db01336a4a3146c8335a9ac6a6cea1/src/icons/qbittorrent-tray.svg). [Image licensing](../../licenses/qbittorrent.txt), [GPL-3.0-or-later](../../licenses/GPL-3.0.txt), [icon credits](https://github.com/qbittorrent/qBittorrent/blob/80e00eecd5db01336a4a3146c8335a9ac6a6cea1/src/icons/README.md). The original SVG is the editable source.
+
+## Original *arr identifiers
+
+These unmodified project assets identify installed services. Redistribution relies on the projects’ [GPL v3](../../licenses/GPL-3.0.txt) notices and inclusion of the artwork in their source trees, not separate trademark grants. No endorsement is implied. The baseline table describes earlier files, not these replacements.
+
+- `sonarr-upstream.svg` — [Sonarr original](https://github.com/Sonarr/Sonarr/blob/913b845faadc3c9fc005abfba815426743d01bdf/Logo/Sonarr.svg), [Sonarr contributors, © 2010-2023](https://github.com/Sonarr/Sonarr/blob/913b845faadc3c9fc005abfba815426743d01bdf/README.md).
+- `radarr-upstream.svg` — [Radarr original](https://github.com/Radarr/Radarr/blob/5f624a147bb62d37b731d9a0ae02bfd338793962/Logo/Radarr.svg), [Radarr contributors, © 2010-2022](https://github.com/Radarr/Radarr/blob/5f624a147bb62d37b731d9a0ae02bfd338793962/README.md).
+- `lidarr-upstream.svg` — [Lidarr original](https://github.com/Lidarr/Lidarr/blob/f6025269321d67784e22215ec97e108a37d8099c/Logo/Lidarr.svg), [Lidarr contributors, © 2010-2021](https://github.com/Lidarr/Lidarr/blob/f6025269321d67784e22215ec97e108a37d8099c/README.md).
+- `readarr-upstream.svg` — [Readarr original](https://github.com/Readarr/Readarr/blob/0b79d3000d4e5f8425f499970b0190e2c421fceb/Logo/Readarr.svg), [Readarr contributors, © 2010-2022](https://github.com/Readarr/Readarr/blob/0b79d3000d4e5f8425f499970b0190e2c421fceb/README.md).
+- `whisparr-upstream.svg` — [Whisparr original](https://github.com/Whisparr/Whisparr/blob/1864d1cc07c30de1538c02c312920d73941a8d20/Logo/Whisparr.svg), [Whisparr contributors, © 2010-2022](https://github.com/Whisparr/Whisparr/blob/1864d1cc07c30de1538c02c312920d73941a8d20/README.md).
+- `bazarr-upstream.png` — [Bazarr original](https://github.com/morpheus65535/bazarr/blob/5406d98d5efa630f7f491216133d81905a819431/frontend/public/images/logo64.png), [Bazarr contributors, © 2010-2026](https://github.com/morpheus65535/bazarr/blob/5406d98d5efa630f7f491216133d81905a819431/README.md).
+
+See also [Sonarr copyright and author notices](../../licenses/sonarr-copyright.md). Bazarr credits OpenSubtitles as inspiration. Prowlarr credits the [box vector by Freepik](https://www.freepik.com/vectors/box) in its [README](https://github.com/Prowlarr/Prowlarr/blob/5cabfc8114179fd9c607bba1ef99e85b066bc044/README.md).
+
+## Additional identification artwork
+
+Unmodified project files. [Notices](../../licenses/service-artwork.txt) · [GPL v3](../../licenses/GPL-3.0.txt) · [AGPL v3](../../licenses/AGPL-3.0.txt). Repository terms are evidence, not separate trademark grants. Inclusion for identification does not imply permission has been independently confirmed. The historical removal decisions below describe earlier files, not this inventory.
+
+- `aiostreams-upstream.png` — [Viren070/AIOStreams](https://github.com/Viren070/AIOStreams/blob/00440a175d36777643ebf285ea077be2a5a36b15/packages/desktop/app/icons/aiostreams.png) · AGPL v3
+- `altmount-upstream.png` — [kipsilabs/altmount](https://github.com/kipsilabs/altmount/blob/207df9b4ecf5ea6e75a2c88ad8bac49ea9d340a8/frontend/public/maskable-icon-512x512.png) · See project notice
+- `audiobookshelf-upstream.png` — [advplyr/audiobookshelf](https://github.com/advplyr/audiobookshelf/blob/6ab988ea0bc8e3eec62001b4d4cd9b6edfd9da5e/images/Logo.png) · GPL v3
+- `chaptarr-upstream.png` — [Chaptarr/chaptarr](https://github.com/Chaptarr/chaptarr/blob/3934db377a5311d1414a1a74e8a10c0960b90309/Logo/128.png) · GPL v3
+- `cleanuparr-upstream.png` — [Cleanuparr/Cleanuparr](https://github.com/Cleanuparr/Cleanuparr/blob/c03ef32b424b881596904a082a47ac965fc0f48c/Logo/128.png) · GPL v3
+- `decypharr-upstream.png` — [sirrobot01/decypharr](https://github.com/sirrobot01/decypharr/blob/d6f8df094dfe58eff16932f64c5e13bc24ae1d3a/pkg/server/assets/images/favicon/android-chrome-192x192.png) · See project notice
+- `flaresolverr-upstream.png` — [FlareSolverr/FlareSolverr](https://github.com/FlareSolverr/FlareSolverr/blob/cc2224b21e31c09a713eb25690a8e8dcdf50d8d8/resources/flaresolverr_logo.png) · See project notice
+- `infinidysk-upstream.svg` — [infinidysk/infinidysk](https://github.com/infinidysk/infinidysk/blob/4158281c2f87890d462b3fca12213beacdf33182/ui/public/logo.svg) · See project notice
+- `kavita-upstream.svg` — [Kareadita/Kavita](https://github.com/Kareadita/Kavita/blob/40032ff080376b316b4f21ad019b046e1f7efad4/Logo/kavita.svg) · GPL v3
+- `kometa-upstream.png` — [Kometa-Team/Kometa](https://github.com/Kometa-Team/Kometa/blob/e7ec53edd66ffc7da390f553c4bce5c1f38e22f3/.github/logo.png) · See project notice
+- `maintainerr-upstream.svg` — [Maintainerr/Maintainerr](https://github.com/Maintainerr/Maintainerr/blob/f4c2e9532dac40dc2bc3a9b359ad5fe1a74983ac/apps/ui/public/logo_icon.svg) · See project notice
+- `mediastorm-upstream.png` — [godver3/mediastorm](https://github.com/godver3/mediastorm/blob/a2f72f0435ec6e97f07b309b7297b098bd594060/backend/handlers/static/icon-192.png) · No separate artwork grant verified
+- `navidrome-upstream.png` — [Navidrome/navidrome](https://github.com/Navidrome/navidrome/blob/952454d18099f85945dce34128061e2c0d20236d/resources/logo-192x192.png) · GPL v3
+- `neutarr-upstream.svg` — [I-am-PUID-0/NeutArr](https://github.com/I-am-PUID-0/NeutArr/blob/fd4e0838f3fd1ce7899203b96698ddba88a74af8/frontend/static/logo/neutarr.svg) · GPL v3
+- `pgadmin-upstream.png` — [pgadmin-org/pgadmin4](https://github.com/pgadmin-org/pgadmin4/blob/a5cca9fbe46fd9d6f96cb80ac3a9580361e93bbf/docs/en_US/images/logo-128.png) · See project notice
+- `profilarr-upstream.svg` — [Dictionarry-Hub/profilarr](https://github.com/Dictionarry-Hub/profilarr/blob/f0064576e2ab34433d28cda2d7f38dba42863cc6/src/lib/client/assets/logo.svg) · AGPL v3
+- `prowlarr-upstream.svg` — [Prowlarr/Prowlarr](https://github.com/Prowlarr/Prowlarr/blob/5cabfc8114179fd9c607bba1ef99e85b066bc044/Logo/Prowlarr.svg) · No separate artwork grant verified
+- `pulsarr-upstream.svg` — [jamcalli/Pulsarr](https://github.com/jamcalli/Pulsarr/blob/c2594c90115ccc289b25b80b16c98c1af76ff932/assets/icons/pulsarr.svg) · AGPL v3
+- `rclone-upstream.svg` — [rclone/rclone](https://github.com/rclone/rclone/blob/8f1c309c8149a734ccc3a0d2ce185b936dbe783a/graphics/logo/svg/logo_symbol_color.svg) · See project notice
+- `riven-upstream.png` — [rivenmedia/riven-frontend](https://github.com/rivenmedia/riven-frontend/blob/3c9298115672738b259cdc75baced3b90bbf8d34/static/apple-touch-icon.png) · GPL v3
+- `sabnzbd-upstream.svg` — [sabnzbd/sabnzbd](https://github.com/sabnzbd/sabnzbd/blob/12237bd1914b0beedf1cbd4a57d46dace3f9e5fd/interfaces/Config/templates/staticcfg/images/logo-full.svg) · See project notice
+- `seerr-upstream.svg` — [seerr-team/seerr](https://github.com/seerr-team/seerr/blob/324893f75b22a1d5821d4dc8e39b2de3d8bd5771/public/os_icon.svg) · See project notice
+- `tautulli-upstream.svg` — [Tautulli/Tautulli](https://github.com/Tautulli/Tautulli/blob/457b42f3bf32ce13e73c2aef4dc8b7f7a2df3a55/data/interfaces/default/images/logo-circle.svg) · GPL v3
+- `tpa-icon.svg` — [Traefik Proxy Admin](https://github.com/I-am-PUID-0/traefik-proxy-admin/blob/fdb1b619b908480751215bf29610316185000a57/public/tpa-icon.svg) · [project notice](../../licenses/tpa-notice.txt) · [AGPL-3.0-or-later](../../licenses/AGPL-3.0.txt). This is the admin project’s own mark, not the Traefik logo.
+- `traefik-upstream.png` — [traefik/traefik](https://github.com/traefik/traefik/blob/65afa7ef5788e1bbbb4f2185d05ab6d473f06ee5/webui/public/icons/icon-192x192.png) · See project notice
+- `transmission-upstream.svg` — [transmission/transmission](https://github.com/transmission/transmission/blob/4c99ee734cd91797f003b66efc371c7e5915ece2/icons/hicolor_apps_scalable_transmission.svg) · See project notice
+- `zilean-upstream.png` — [iPromKnight/zilean](https://github.com/iPromKnight/zilean/blob/8bfd20d49deda5e263a06476b47176d2a876a200/src/Zilean.ApiService/wwwroot/images/zilean-logo.png) · No separate artwork grant verified
+- `zurg-upstream.png` — [debridmediamanager/zurg-site](https://github.com/debridmediamanager/zurg-site/blob/74a07c0f4a9eb3ad732301003866192daade8d1d/public/icon-192.png) · No separate artwork grant verified
 
 ## Baseline evidence matrix (51 service-logo files)
 
 The source links below pin the reviewed file or Simple Icons revision. A repository/account is source provenance, not proof that it owns the artwork. “Not found” means the supplied artwork audit did not establish a separate grant; it is not a legal conclusion. Software-license metadata is kept separate from artwork permission. The software column records only license evidence supplied by the audit; where it points to Simple Icons per-icon metadata without a stated value, this matrix does not infer a license value. “Byte-identical” refers to the baseline file compared with the cited source; “path-only” means only double-quoted SVG path `d` attributes matched. The baseline hashes are preserved in the block below; the current shipped hashes appear at the end and are calculated from Git-canonical bytes (SVG line endings normalized to LF).
 
-| Baseline file / state | Immutable source / provenance owner | Software metadata (not an artwork license) | Artwork permission | Trademark / notices | Baseline change | Current disposition |
+| Baseline file / state | Immutable source / provenance owner | Software metadata (not an artwork license) | Artwork permission | Trademark / notices | Baseline change | Baseline disposition |
 |---|---|---|---|---|---|---|
 | `aiostreams.png` — removed | [Viren070/AIOStreams @ 00440a1](https://github.com/Viren070/AIOStreams/blob/00440a175d36777643ebf285ea077be2a5a36b15/packages/desktop/app/icons/aiostreams.png); repository publisher identified, rights holder not independently established | AGPL-3.0 repository license | No separate artwork grant found in supplied audit | Service-specific conditions/notices not identified in supplied audit | byte-identical | Removed; neutral service-family symbol |
 | `altmount.png` — removed | [kipsilabs/altmount @ 207df9b](https://github.com/kipsilabs/altmount/blob/207df9b4ecf5ea6e75a2c88ad8bac49ea9d340a8/frontend/public/maskable-icon-512x512.png); rights holder not independently established | MIT repository license | No separate artwork grant found in supplied audit | Service-specific conditions/notices not identified | byte-identical | Removed; neutral service-family symbol |
@@ -20,7 +76,7 @@ The source links below pin the reviewed file or Simple Icons revision. A reposit
 | `cloudflare.svg` — removed | [Simple Icons @ 781ea2f](https://github.com/simple-icons/simple-icons/blob/781ea2f03e98ed37c848e83d76b443eaa0165213/icons/cloudflare.svg); source project Cloudflare; underlying mark owner not independently established | Pinned Simple Icons per-icon data; software metadata is not an art grant | No written logo permission documented | [Cloudflare trademark rules](https://www.cloudflare.com/trademark/) require written permission for this service tile; the web-badge exception does not cover it | gray recolor of Simple Icons path | Removed; neutral fallback |
 | `decypharr.png` — removed | [sirrobot01/decypharr @ d6f8df0](https://github.com/sirrobot01/decypharr/blob/d6f8df094dfe58eff16932f64c5e13bc24ae1d3a/pkg/server/assets/images/favicon/android-chrome-192x192.png); rights holder not independently established | MIT repository license | No separate artwork grant found in supplied audit | Service-specific conditions/notices not identified | byte-identical | Removed; neutral service-family symbol |
 | `deluge.svg` — removed | [Simple Icons @ 781ea2f](https://github.com/simple-icons/simple-icons/blob/781ea2f03e98ed37c848e83d76b443eaa0165213/icons/deluge.svg); origin [deluge-torrent/deluge @ 0b5f45b](https://github.com/deluge-torrent/deluge/blob/0b5f45b486e8e974ba8a0b1d6e8edcd124fca62a/deluge/ui/data/pixmaps/deluge.svg); underlying mark owner not independently established | Simple Icons per-icon metadata says GPL-3.0-only | No separate art permission verified for the gray derivative | Gray adaptation did not carry forward notices; no separate brand condition identified | gray recolor of Simple Icons path | Removed; neutral fallback |
-| `dumb-bridge.svg` — shipped | Local project asset in [dmbdb @ 0130d24](https://github.com/nicocapalbo/dmbdb/blob/0130d24c398021acf5783224c4d09c1898c1dfba/public/images/service-logos/dumb-bridge.svg); Git author recorded as Divilon, original authorship/rights ownership not independently verified | dmbdb package metadata is GPL-3.0-only software metadata | No separate asset license or standalone permission documented | DUMB project mark; trademark/notice terms for this asset not identified in supplied audit | local; Git blob matches baseline | Shipped for DUMB API and frontend identity |
+| `dumb-bridge.svg` — removed | Local project asset in [dmbdb @ 0130d24](https://github.com/nicocapalbo/dmbdb/blob/0130d24c398021acf5783224c4d09c1898c1dfba/public/images/service-logos/dumb-bridge.svg); Git author recorded as Divilon, original authorship/rights ownership not independently verified | dmbdb package metadata is GPL-3.0-only software metadata | No separate asset license or standalone permission documented | DUMB project mark; trademark/notice terms for this asset not identified in supplied audit | local; Git blob matches baseline | Replaced by the existing DUMB logo |
 | `dumb-logo.png` — removed | Baseline copy in [dmbdb @ 0130d24](https://github.com/nicocapalbo/dmbdb/blob/0130d24c398021acf5783224c4d09c1898c1dfba/public/images/service-logos/dumb-logo.png); duplicate of the DUMB UI image associated with [branding commit bf282e4](https://github.com/nicocapalbo/dmbdb/commit/bf282e4); rights holder not independently established | dmbdb package metadata is GPL-3.0-only software metadata | No separate asset license or standalone permission documented | Project mark; specific asset terms/notices not identified | local duplicate | Removed as unused duplicate; UI uses `public/images/dumb-logo.png` |
 | `emby.svg` — removed | [Simple Icons @ 781ea2f](https://github.com/simple-icons/simple-icons/blob/781ea2f03e98ed37c848e83d76b443eaa0165213/icons/emby.svg); origin Emby; underlying mark owner not independently established | Pinned Simple Icons per-icon data; software metadata is not an art grant | No separate permission verified for this gray derivative | Emby brand conditions/notices not identified in supplied audit | gray recolor of Simple Icons path | Removed; neutral fallback |
 | `flaresolverr.png` — removed | [FlareSolverr/FlareSolverr @ cc2224b](https://github.com/FlareSolverr/FlareSolverr/blob/cc2224b21e31c09a713eb25690a8e8dcdf50d8d8/resources/flaresolverr_logo.png); rights holder not independently established | MIT repository license | No separate artwork grant found in supplied audit | Service-specific conditions/notices not identified | byte-identical | Removed; neutral service-family symbol |
@@ -118,7 +174,7 @@ bdc1b44dd5437ebb8695d19b26e4785c182e0a24e5d11415608f809e7b27681d  public/images/
 f8d96adceb5c1ae38f206007e1cec7194c0cbf1c3b9b5b5423457fe4110f8a4e  public/images/service-logos/zurg.png
 ~~~
 
-## Neutral fallbacks: adapted Simple Icons
+## Historical exclusions: adapted Simple Icons
 
 These 16 files were gray recolors of Simple Icons paths. The pinned Simple Icons [per-icon metadata](https://github.com/simple-icons/simple-icons/blob/781ea2f03e98ed37c848e83d76b443eaa0165213/data/simple-icons.json) and its [disclaimer](https://github.com/simple-icons/simple-icons/blob/develop/DISCLAIMER.md) do not clear underlying marks or brand rules. The previous color adaptation was removed. Service labels and controls remain; the UI uses local Material Symbols or service-family glyphs.
 
@@ -140,7 +196,7 @@ These 16 files were gray recolors of Simple Icons paths. The pinned Simple Icons
 - **traefikproxy.svg** - [pinned Simple Icons file](https://github.com/simple-icons/simple-icons/blob/781ea2f03e98ed37c848e83d76b443eaa0165213/icons/traefikproxy.svg); [corporate guide](https://traefik.io/downloads/Traefik_Labs_Brand_Guidelines.pdf) does not establish permission for this Proxy variant. Neutral fallback.
 ## Upstream comparison sources removed pending asset-specific evidence
 
-This section lists 23 upstream comparison sources. Five bundled SVGs matched only the path data and differed in other SVG content: `kavita.svg`, `lidarr.svg`, `prowlarr.svg`, `readarr.svg`, and `sabnzbd.svg`. These five were not byte-for-byte matches; the other 18 files in this section were byte-for-byte matches. No replacement artwork is shipped. All 23 files were removed from the frontend because the review did not establish asset-specific copyright permission, applicable trademark conditions, and required notices. The linked repository license is recorded as source evidence only and does not resolve those items.
+This section lists 23 upstream comparison sources. Five bundled SVGs matched only the path data and differed in other SVG content: `kavita.svg`, `lidarr.svg`, `prowlarr.svg`, `readarr.svg`, and `sabnzbd.svg`. These five were not byte-for-byte matches; the other 18 files in this section were byte-for-byte matches. See the current replacements above. All 23 files were removed from the frontend because the review did not establish asset-specific copyright permission, applicable trademark conditions, and required notices. The linked repository license is recorded as source evidence only and does not resolve those items.
 
 - `lidarr.svg` — path data matches; other SVG content differs. Compare with the [Lidarr logo](https://github.com/Lidarr/Lidarr/blob/f6025269321d67784e22215ec97e108a37d8099c/Logo/Lidarr.svg); repository declares GPL-3.0.
 - `readarr.svg` — path data matches; other SVG content differs. Compare with the [Readarr logo](https://github.com/Readarr/Readarr/blob/0b79d3000d4e5f8425f499970b0190e2c421fceb/Logo/Readarr.svg); repository declares GPL-3.0.
@@ -168,7 +224,7 @@ This section lists 23 upstream comparison sources. Five bundled SVGs matched onl
 
 ## Shipped local utility symbols
 
-- `dumb-bridge.svg` — local DUMB bridge/network utility symbol contributed in [commit 0130d24](https://github.com/nicocapalbo/dmbdb/commit/0130d24c398021acf5783224c4d09c1898c1dfba); see the immutable [asset blob](https://github.com/nicocapalbo/dmbdb/blob/0130d24c398021acf5783224c4d09c1898c1dfba/public/images/service-logos/dumb-bridge.svg). Git records Divilon as the commit author, but that does not independently establish original authorship or rights ownership. The repository's [package metadata](https://github.com/nicocapalbo/dmbdb/blob/0130d24c398021acf5783224c4d09c1898c1dfba/package.json) identifies the software as GPL-3.0-only; no separate asset license or standalone permission is documented. Retained unchanged for DUMB API and frontend identity.
+- `dumb-bridge.svg` — retired local DUMB bridge/network utility symbol contributed in [commit 0130d24](https://github.com/nicocapalbo/dmbdb/commit/0130d24c398021acf5783224c4d09c1898c1dfba); see the immutable [asset blob](https://github.com/nicocapalbo/dmbdb/blob/0130d24c398021acf5783224c4d09c1898c1dfba/public/images/service-logos/dumb-bridge.svg). Git records Divilon as the commit author, but that does not independently establish original authorship or rights ownership. The repository's [package metadata](https://github.com/nicocapalbo/dmbdb/blob/0130d24c398021acf5783224c4d09c1898c1dfba/package.json) identifies the software as GPL-3.0-only; no separate asset license or standalone permission is documented. Replaced by the shared DUMB logo.
 - `cli-debrid.svg` — local abstract terminal/download utility symbol contributed in [commit 0130d24](https://github.com/nicocapalbo/dmbdb/commit/0130d24c398021acf5783224c4d09c1898c1dfba); see the immutable [asset blob](https://github.com/nicocapalbo/dmbdb/blob/0130d24c398021acf5783224c4d09c1898c1dfba/public/images/service-logos/cli-debrid.svg). Git records Divilon as the commit author, but that does not independently establish original authorship or rights ownership. The repository's [package metadata](https://github.com/nicocapalbo/dmbdb/blob/0130d24c398021acf5783224c4d09c1898c1dfba/package.json) identifies the software as GPL-3.0-only; no separate asset license or standalone permission is documented. Retained unchanged as a generic utility symbol for Clyde and legacy CLI Debrid names, not an official Clyde mark.
 - `cli-battery.svg` — local battery/terminal utility symbol contributed in [commit 0130d24](https://github.com/nicocapalbo/dmbdb/commit/0130d24c398021acf5783224c4d09c1898c1dfba); see the immutable [asset blob](https://github.com/nicocapalbo/dmbdb/blob/0130d24c398021acf5783224c4d09c1898c1dfba/public/images/service-logos/cli-battery.svg). Git records Divilon as the commit author, but that does not independently establish original authorship or rights ownership. The repository's [package metadata](https://github.com/nicocapalbo/dmbdb/blob/0130d24c398021acf5783224c4d09c1898c1dfba/package.json) identifies the software as GPL-3.0-only; no separate asset license or standalone permission is documented. Retained unchanged for CLI Battery, a separate service.
 - `silo.png` — exact, unchanged Silo app icon from [Silo](https://github.com/Silo-Server/silo-server/blob/0fcdb5926e04d8e93d636e427ef2169876712c26/assets/icon.png). Silo's [TRADEMARK.md at the same pinned commit](https://github.com/Silo-Server/silo-server/blob/0fcdb5926e04d8e93d636e427ef2169876712c26/TRADEMARK.md) permits bundling this unchanged icon to identify Silo and states © 2026 Silo Media L.L.C.; this is not AGPL artwork. Do not recolor or animate the image.
@@ -184,27 +240,60 @@ The service names and behavior remain available. These images are not distribute
 - **transmission.svg** - exact upstream [Transmission icon](https://github.com/transmission/transmission/blob/4c99ee734cd91797f003b66efc371c7e5915ece2/icons/hicolor_apps_scalable_transmission.svg); upstream icon credits do not list this file, so standalone use remains unresolved.
 - **zilean.png** - exact file from [Zilean](https://github.com/iPromKnight/zilean/blob/8bfd20d49deda5e263a06476b47176d2a876a200/src/Zilean.ApiService/wwwroot/images/zilean-logo.png); no repository license was identified.
 - **zurg.png** - exact file from [Zurg](https://github.com/debridmediamanager/zurg-site/blob/74a07c0f4a9eb3ad732301003866192daade8d1d/public/icon-192.png); no repository license was identified.
-- **dumb-logo.png** - unused duplicate of `public/images/dumb-logo.png`; no code referenced the copy in this directory, and the dashboard/service card already uses `dumb-bridge.svg`. The unused copy was removed.
+- **dumb-logo.png** — removed duplicate. The API, frontend and map hub share the sidebar asset at `public/images/dumb-logo.png`.
 
 ## Other static UI artwork outside the service-logo directory
 
-- **public/images/dumb-logo.png** - DUMB project mark, attributed in repository history to upstream branding commit [bf282e4](https://github.com/nicocapalbo/dmbdb/commit/bf282e4); unchanged by this PR, used by layout/login/setup/onboarding/sidebar, and present in the production output. It is not a service logo.
+- **public/images/dumb-logo.png** - DUMB project mark, attributed in repository history to upstream branding commit [bf282e4](https://github.com/nicocapalbo/dmbdb/commit/bf282e4); unchanged by this PR, used by layout/login/setup/onboarding/sidebar, and present in the production output. It also identifies both DUMB services and the map hub.
 - **public/favicon.ico** - pre-existing DUMB project favicon, attributed in repository history to upstream branding commit [bf282e4](https://github.com/nicocapalbo/dmbdb/commit/bf282e4); unchanged and present in the production output. It is not a service logo.
 - **assets/icons/dmb.svg** - pre-existing source asset attributed in repository history to [3141d25](https://github.com/nicocapalbo/dmbdb/commit/3141d25); no code reference was found in the audited tree, and it is not emitted into `.output/public`. It remains unused and unchanged.
 - These three first-party UI assets are outside the 51-file service-logo set. This pass records their repository provenance and build/use disposition; it does not establish a separate artwork license or notice for them.
-
-## Inventory limits
-
-The initial frontend snapshot contained 51 image files in `public/images/service-logos`: 47 are now removed and four remain (three local utility symbols plus Silo's explicitly permitted, unchanged icon). `helper/serviceBrands.js` maps only those four files; all other service keys use neutral glyphs. The built output was checked after rebuild to confirm it contains exactly the same four files and matching bytes. The separately inventoried DUMB logo and favicon remain in the UI build; `assets/icons/dmb.svg` is unused and not emitted. This inventory does not cover fonts, runtime media, every inline drawing, or artwork embedded in third-party software. No private permissions were assumed and no rights holders were contacted.
-
 
 ## SHA-256 checksums of shipped service directory images
 
 SVG hashes below use Git-canonical LF line endings so the values remain stable on Windows and Linux; PNGs are hashed as raw bytes.
 
 ~~~text
+31f8399d9d0cb55c3896ecf72e3344e81d23c22cd9faf74081f65a201915bab3  public/images/service-logos/aiostreams-upstream.png
+8650c67c21d9c737e0366339110f2e3b849abe476c03e1e932870b3915cb4d3c  public/images/service-logos/altmount-upstream.png
+2463e4f96353d42e030b895231bd0ad18980313e4bbe648e78ed1047391cecb9  public/images/service-logos/audiobookshelf-upstream.png
+9d14c83ee3749d8beed177638733ef115e03ef03860a915f0d988752fe0a2c69  public/images/service-logos/authelia-official.svg
+d081b72da4ede356f479a6d5d2258665203df7c7ecc966a380edb2c67bc8973a  public/images/service-logos/bazarr-upstream.png
+8607f9c54d9392f978221f5e95c59a89aa38561c0720a88d4e9db9658130f1aa  public/images/service-logos/chaptarr-upstream.png
+97bd8485bb034487914916633533763f7c99a5e134311baa7334d1bdca1f2480  public/images/service-logos/cleanuparr-upstream.png
 8b58b52204dc4a296b1c8e6ebf37a7ab114c526c70a338ae09add82bee56aa60  public/images/service-logos/cli-battery.svg
 7dad9d8ed0b3bd7bb2cd8000bbbfa763f49c10dff61f332fdec71e3a27dfd2e6  public/images/service-logos/cli-debrid.svg
-19ef51e80741d10e8b3b2296a358b7462e97b3890527c6c5ec4a9756aea217f2  public/images/service-logos/dumb-bridge.svg
+6f11a63cbb9b9d533cf010b4a35c0f595c9df64099a8c75f7205659340576b40  public/images/service-logos/decypharr-upstream.png
+67ab9d5c03f646109bc6c2f15bb95bf36350dc89ce90d6ac5ec680bc3becf1db  public/images/service-logos/deluge-original.svg
+d9e46d383aaa30a3d85cd688d67e122d0bb0f776b31ea525baeaebe8062e97d9  public/images/service-logos/flaresolverr-upstream.png
+7cd9a03d1412c3004b6e5d911392fbed6deb1565dd101d5b6e15ae1995666197  public/images/service-logos/infinidysk-upstream.svg
+cf3262b0eee6a47b8a09515ef01dd9a2151cb58022645e68acbf09efc9d0ed20  public/images/service-logos/jellyfin-official.svg
+24d93390f282b7f45abd5118fae75081bc23662046e308d72917eb74666fc722  public/images/service-logos/kavita-upstream.svg
+1b2d1580cde8c608a75ec352fde5ef726850e50fa1be3e7009f34a17c453dbf0  public/images/service-logos/kometa-upstream.png
+21655693baccd6d69169f5429d7ca360be31796cc343624acb578751eb639fc7  public/images/service-logos/lidarr-upstream.svg
+4160c1b190eccb7483dd13233914aebf6a9b38b60eb1a9cb09334a7357d873c1  public/images/service-logos/maintainerr-upstream.svg
+cf8440f9dc3e56c983d6d8d13ce41059d56d870db7ced7904b8b8837729e83ea  public/images/service-logos/mediastorm-upstream.png
+91d4a1d192bf18694a7c49b0966de9a83480492b5930e23e6a9d1e32ef0741a0  public/images/service-logos/navidrome-upstream.png
+d77141e449f744fe05b2d915667af6a4e12aa3d4898d8af9efe1cd337a029c05  public/images/service-logos/neutarr-upstream.svg
+d19e191237b77aaf9d705dbf6650de1b93eb93312a3db07b824b3c425e3d30e0  public/images/service-logos/pgadmin-upstream.png
+3019552c1716594768cb580e50c3904e396b4e0327635a78c5bc9763a3a75890  public/images/service-logos/plex-app.png
+017c0aa2818a9fcf5f25b532220ebe8f7c9b372a5e34bc99e2dec4f4adf20c5f  public/images/service-logos/profilarr-upstream.svg
+a8ed9073263696dcaec3c6dc477c82dae4fc83dd13914899def26388758784f0  public/images/service-logos/prowlarr-upstream.svg
+f87a71dce564395d7214bfc3b3cdbef34f811867cf0586f7326a4a6040cf16f5  public/images/service-logos/pulsarr-upstream.svg
+371d532463d91677316853c807f35991e8140b3cd8f6fe25ced10eeef7ee035d  public/images/service-logos/qbittorrent-tray.svg
+ad9c1d2e34ed7d03e7dd288a12e49f6a2f5f5d1d49176bf3fbfd2f4a9c7dc0c1  public/images/service-logos/radarr-upstream.svg
+bfc8f1b25ada3a31cf3c25eb818d46c11c78717c0ca0d3d42c00f25af69b3eb5  public/images/service-logos/rclone-upstream.svg
+bb2748b6adf431c5f7cbf946836d660d75602389df505620241c28d0abad3b24  public/images/service-logos/readarr-upstream.svg
+a8ccea1ebf5a950c6fc92f61b481ac5dba0ebb0cc4911474d66a545feb6a3875  public/images/service-logos/riven-upstream.png
+9d479ee6afc6aac81b82bd2bfd0f6d6837592c9ee7b6bb1458b0b01183e2a752  public/images/service-logos/sabnzbd-upstream.svg
+b063bcbcb04f780466bbe8f01b0523e5fb3ff67dc32cb0347ad7612fbdfa09f4  public/images/service-logos/seerr-upstream.svg
 4837c2f9b3aad6917db3c534eb40e03fadcdf6e651da63dc45a902e2bdd13a2a  public/images/service-logos/silo.png
+e75b18bbf2f662788214437e47bacf6393676231ceddae32e6d02cffabc50c75  public/images/service-logos/sonarr-upstream.svg
+958f85a2632cfc9eda1cf1963ba854b08cb63cf3eddc6a74517ea68b36a7e5e0  public/images/service-logos/tautulli-upstream.svg
+691cae7a6fd6c1456cd326f624ba5161d690f1cb9fa7ee28b46d9576695b4058  public/images/service-logos/tpa-icon.svg
+03736dce8237b758fe36bf12cb300e6a75e77a9ded8111eb380ce3d9affc8429  public/images/service-logos/traefik-upstream.png
+3e4d67e348c5f99498bcdfdd7608ec3e4a6d42a57a7418ca25c4b6348a21093a  public/images/service-logos/transmission-upstream.svg
+bdc1b44dd5437ebb8695d19b26e4785c182e0a24e5d11415608f809e7b27681d  public/images/service-logos/whisparr-upstream.svg
+995286c991d07342762ddfff798202eab25b5400c6ccc0d45d22e6819a33ca8c  public/images/service-logos/zilean-upstream.png
+f8d96adceb5c1ae38f206007e1cec7194c0cbf1c3b9b5b5423457fe4110f8a4e  public/images/service-logos/zurg-upstream.png
 ~~~

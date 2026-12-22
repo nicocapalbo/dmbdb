@@ -1,4 +1,6 @@
 <script setup>
+import { useStorage } from '@vueuse/core'
+const minimalMode = useStorage('dumb.minimalMode', false, undefined, { writeDefaults: false, onError: () => {} })
 import SettingsWorkspace from '~/components/SettingsWorkspace.vue'
 import { useDashboardPreferences } from '~/composables/useDashboardPreferences.js'
 const { expandedCards, showHealth, showMap, defaultView } = useDashboardPreferences()
@@ -567,6 +569,10 @@ onMounted(() => {
     </SettingsSection>
 
     <SettingsSection section-id="appearance" title="Appearance">
+      <label class="flex items-center gap-3 mb-4">
+        <input v-model="minimalMode" type="checkbox" class="h-4 w-4" />
+        <span>Minimal mode <small class="block">Reduce motion and background checks on this browser. Load map links on demand.</small></span>
+      </label>
       <div class="mb-5 px-2 flex flex-wrap gap-3 items-center">
         <label class="flex flex-wrap items-center gap-3 font-medium">Apply theme to
           <select class="rounded-lg border border-slate-500/40 bg-gray-800 px-3 py-2" :disabled="savingTheme || !sharedTheme"
@@ -1128,6 +1134,25 @@ onMounted(() => {
             <span>Sponsor</span>
           </a>
         </div>
+      </div>
+    </SettingsSection>
+
+    <SettingsSection section-id="service-artwork" title="Service artwork and licenses">
+      <div class="mt-2 space-y-2 [&_a]:underline">
+        <p>Unmodified icons identify supported services. No affiliation or endorsement is implied.</p>
+        <p>Plex, the Plex Play logo and Plex Media Server are trademarks of Plex and used under a license.</p>
+        <p>Silo and the Silo logo are trademarks of Silo Media L.L.C. Icon © 2026 Silo Media L.L.C.</p>
+        <p>Sonarr, Radarr, Lidarr, Readarr, Whisparr and Bazarr contributors · <a href="/licenses/GPL-3.0.txt">GPL v3</a> · <a href="/licenses/sonarr-copyright.md">Sonarr credits</a></p>
+        <p>Cleanuparr, Chaptarr, Navidrome, Kavita, NeutArr, Audiobookshelf, Riven and Tautulli · GPL v3. AIOStreams, Profilarr and Pulsarr · <a href="/licenses/AGPL-3.0.txt">AGPL v3</a>.</p>
+        <p>Prowlarr · <a href="https://www.freepik.com/vectors/box" target="_blank" rel="noopener noreferrer">Box vector created by Freepik</a>.</p>
+        <p>Traefik Proxy Admin · <a href="/licenses/tpa-notice.txt">Contributor notice</a> · <a href="/licenses/AGPL-3.0.txt">AGPL 3.0 or later</a>.</p>
+        <p>InfiniDysk, Seerr, Traefik, pgAdmin, Kometa, AltMount, Decypharr, FlareSolverr, Maintainerr, rclone, SABnzbd and Transmission · <a href="/licenses/service-artwork.txt">Project credits and license notices</a>.</p>
+        <p>MediaStorm, Zilean and Zurg · project icons for identification; separate artwork permissions unconfirmed.</p>
+        <p>Jellyfin Project · <a href="/licenses/jellyfin-artwork.txt">CC BY-SA 4.0</a></p>
+        <p>© 2026 Authelia · <a href="/licenses/authelia-artwork.txt">Apache 2.0</a></p>
+        <p>Deluge · Jakub Steiner and Tuomas Kuosmanen · <a href="https://creativecommons.org/licenses/by-sa/2.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 2.0</a></p>
+        <p>qBittorrent contributors · <a href="/licenses/GPL-3.0.txt">GPL 3.0 or later</a></p>
+        <a href="/images/service-logos/SOURCES.md" target="_blank" rel="noopener noreferrer">Artwork sources and notices</a>
       </div>
     </SettingsSection>
 

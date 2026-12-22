@@ -11,7 +11,7 @@ const navigation = ref(0)
 const groups = computed(() => [
   { category: 'Preferences', name: 'Display', icon: 'palette', sections: [
     ['dashboard', 'Dashboard', 'health service map cards graph'],
-    ['appearance', 'Appearance', 'theme light dark colors browser shared'],
+    ['appearance', 'Appearance', 'theme light dark colors browser shared minimal mode motion polling'],
     ['log-timestamp', 'Log timestamp', 'format date clock time'],
   ] },
   { category: 'Preferences', name: 'Notifications', icon: 'notifications', sections: [
@@ -32,6 +32,7 @@ const groups = computed(() => [
   ] },
   { category: 'Project', name: 'About & support', icon: 'info', sections: [
     ['about', 'About', 'versions releases sponsor updates'],
+    ['service-artwork', 'Service artwork and licenses', 'icons logos image attribution credits copyright trademarks licences sources'],
     ['support', 'Support', 'help issues documentation'],
     ['contributors', 'Contributors', 'maintainers github'],
   ] },
@@ -96,7 +97,8 @@ h1 { font-size: 1.9rem; font-weight: 650; letter-spacing: -.035em; }
 nav { position: sticky; top: 1rem; max-height: calc(100dvh - 2rem); overflow: auto; }
 nav p { font-size: .7rem; font-weight: 650; text-transform: uppercase; letter-spacing: .1em; margin: 1.6rem .8rem .45rem; color: var(--app-text-muted); }
 nav p:first-child { margin-top: .45rem; }
-nav button { width: 100%; border-radius: .65rem; padding: .75rem .8rem; font-size: .92rem; text-align: left; }
+nav button { justify-content: flex-start; width: 100%; border-radius: .65rem; padding: .75rem .8rem; font-size: .92rem; text-align: left; }
+nav button .material-symbols-rounded { width: 1.25rem; flex: none; text-align: center; }
 nav button:hover { background: var(--app-bg-soft); }
 nav button[aria-current] { background: color-mix(in srgb, #3985ee 18%, var(--app-bg)); font-weight: 650; box-shadow: inset 3px 0 #3985ee; }
 .material-symbols-rounded { font-size: 1.2rem; }

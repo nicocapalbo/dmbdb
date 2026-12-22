@@ -476,12 +476,13 @@ onMounted(load)
 
 <template>
   <div class="notification-settings">
-  <InAppNoticePreferences />
+  <SettingsSection section-id="notifications" title="Notifications">
+    <InAppNoticePreferences />
 
   <div v-if="supportState === 'checking'" class="text-sm text-[var(--app-text-faint)]" role="status" aria-live="polite">
     Checking notification support…
   </div>
-  <SettingsSection v-else-if="supportState === 'unsupported'" section-id="notifications" title="Notifications">
+  <template v-else-if="supportState === 'unsupported'">
     <div class="flex flex-col gap-2 px-2 text-sm text-[var(--app-text-muted)]" role="status">
       <p class="font-semibold">Notifications are not supported by this backend.</p>
       <p class="text-[var(--app-text-faint)]">
@@ -494,8 +495,8 @@ onMounted(load)
         class="w-fit text-xs text-[var(--app-accent)] underline"
       >Notification documentation</a>
     </div>
-  </SettingsSection>
-  <SettingsSection v-else-if="supportState === 'error'" section-id="notifications" title="Notifications">
+  </template>
+  <template v-else-if="supportState === 'error'">
     <div class="flex flex-col items-start gap-3 px-2 text-sm" role="alert">
       <p class="text-[var(--app-danger)]">Notification settings could not be loaded.</p>
       <p class="text-[var(--app-text-faint)]">{{ supportError }}</p>
@@ -508,8 +509,8 @@ onMounted(load)
         {{ loading ? 'Checking…' : 'Retry' }}
       </button>
     </div>
-  </SettingsSection>
-  <SettingsSection v-else-if="supportState === 'supported' && supported" section-id="notifications" title="Notifications">
+  </template>
+  <template v-else-if="supportState === 'supported' && supported">
     <div class="flex flex-col gap-6 px-2">
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -883,6 +884,7 @@ onMounted(load)
       </div>
       </div>
     </div>
+  </template>
   </SettingsSection>
   </div>
 </template>
