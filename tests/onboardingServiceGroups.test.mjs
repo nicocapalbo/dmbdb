@@ -5,12 +5,12 @@ import { groupOnboardingServices } from '../helper/onboardingServiceGroups.js'
 const currentCoreKeys = [
   'plex', 'jellyfin', 'emby', 'silo', 'cli_debrid', 'decypharr', 'infinidysk',
   'altmount', 'riven_backend', 'radarr', 'sonarr', 'lidarr', 'prowlarr',
-  'whisparr', 'seerr', 'neutarr', 'profilarr',
+  'whisparr', 'seerr', 'neutarr', 'cleanuparr', 'profilarr',
 ]
 const currentOptionalKeys = [
   'zilean', 'pgadmin', 'postgres', 'riven_frontend', 'tautulli', 'bazarr',
   'pulsarr', 'maintainerr', 'aiostreams', 'audiobookshelf', 'mediastorm',
-  'kavita', 'traefik_proxy_admin', 'authelia', 'cloudflared', 'sabnzbd', 'chaptarr',
+  'kavita', 'kometa', 'navidrome', 'traefik_proxy_admin', 'authelia', 'cloudflared', 'sabnzbd', 'chaptarr',
 ]
 
 test('every current onboarding catalog entry has a functional category, including the legacy mount alias', () => {

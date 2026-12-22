@@ -80,6 +80,8 @@ async function loadComponent(path) {
     .replace(/import \{ useOnboardingStore \} from ['"]~\/stores\/onboarding\.js['"]/, 'const useOnboardingStore = () => globalThis.__dumbAudiobookshelfOnboardingFixture')
     .replace(/import useService from ['"]~\/services\/useService\.js['"]/, 'const useService = () => ({ configService: {} })')
     .replace(/import \{ useProcessesStore \} from ['"]~\/stores\/processes\.js['"]/, "const useProcessesStore = () => ({ projectName: 'DUMB' })")
+    .replace("import KometaSelection from './KometaSelection.vue'", "const KometaSelection = () => null")
+    .replace("import InstanceEditor from './InstanceEditor.vue'", "const InstanceEditor = () => null")
     .replace(/import DescriptionText from ['"]~\/components\/DescriptionText\.vue['"]/, 'const DescriptionText = () => null')
     .replace(/import ServiceDescription from ['"]~\/components\/ServiceDescription\.vue['"]/, `import ServiceDescription from ${JSON.stringify(descriptionModule)}`)
     .replace(/import ServiceCategory from ['"]~\/components\/onboarding\/ServiceCategory\.vue['"]/, `import ServiceCategory from ${JSON.stringify(categoryModule)}`)

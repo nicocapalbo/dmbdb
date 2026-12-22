@@ -1,4 +1,5 @@
 <script setup>
+import { canAddInstance } from '~/helper/instanceSetup.js'
 import { openServiceUtility } from '~/helper/serviceUtilityNavigation.js'
 import { isLocalServiceUiHost, serviceUiDefaultEmbedSrc, serviceUiDirectUrl } from '~/helper/serviceUiLaunch.js'
 import SetupStatusPanel from '~/components/SetupStatusPanel.vue'
@@ -2297,6 +2298,7 @@ const getConfig = async (processName) => {
   serviceLoadError.value = ''
   try {
     service.value = await processService.fetchProcess(processName)
+    if (['kometa', 'neutarr', 'cleanuparr'].includes(service.value?.config_key)) await getBackendCapabilities()
     if (!service.value) throw new Error('The service was not returned by the API.')
     // If backend returns a raw string, keep it for the editor, but we'll parse on change/save
     Config.value = service.value?.config_raw ?? service.value?.config ?? {}
@@ -2906,6 +2908,21 @@ const loadSeerrSyncFailed = async () => {
     seerrSyncFailed.value = Array.isArray(data?.failed_requests) ? data.failed_requests : []
   } catch (error) {
     seerrSyncFailedError.value = error?.response?.data?.detail || 'Failed to load failed requests.'
+  }
+}
+
+const forgettingSubordinate = ref(false)
+const forgetSeerrSubordinate = async (label) => {
+  if (forgettingSubordinate.value || seerrSyncStatus.value?.subordinates?.[label]?.stale !== true) return
+  if (!window.confirm('Forget local sync history and failed entries for ' + label + '? No requests will be deleted from either Seerr instance.')) return
+  forgettingSubordinate.value = true
+  try {
+    await seerrSyncService.forgetSubordinate(label)
+    await Promise.all([loadSeerrSyncStatus(), loadSeerrSyncFailed()])
+  } catch (error) {
+    toast.error({ title: 'Could not forget history', message: error?.response?.data?.detail || 'Refresh sync status and try again.' })
+  } finally {
+    forgettingSubordinate.value = false
   }
 }
 
@@ -5509,8 +5526,10 @@ const handleServiceResetCompleted = async (result) => {
   serviceResetPanelOpen.value = false
   const removedCount = Array.isArray(result?.removed_paths) ? result.removed_paths.length : 0
   toast.success({
-    title: result?.action === 'remove' ? 'Service removed' : 'Service reset',
-    message: result?.action === 'remove'
+    title: result?.config_action === 'remove_instance' ? 'Instance removed' : result?.action === 'remove' ? 'Service removed' : 'Service reset',
+    message: result?.action === 'detach'
+      ? 'DUMB removed the custom instance and kept its application files and data.'
+      : result?.action === 'remove'
       ? `DUMB reset the selected configuration and cleared ${removedCount} managed path${removedCount === 1 ? '' : 's'}.`
       : 'DUMB restored the selected configuration to disabled defaults and kept application files.',
   })
@@ -5553,6 +5572,18 @@ const applyDefaultTabIfReady = () => {
 const openRcloneOptimizer = () => setSelectedTab(rcloneOptimizerTabId)
 
 const serviceToolGroups = computed(() => [
+  {
+    id: 'instances',
+    label: 'Instances',
+    items: [{
+      id: 'add-instance',
+      icon: 'add_circle',
+      label: 'Add instance',
+      description: 'Configure and review a separate instance of this service.',
+      visible: canAddInstance(currentServiceConfigKey.value, backendCapabilities.value),
+      onSelect: () => navigateTo({ path: '/onboarding', query: { instance: currentServiceConfigKey.value } }),
+    }],
+  },
   {
     id: 'automation',
     label: 'Automation',
@@ -7432,8 +7463,13 @@ onMounted(async () => {
                     :key="key"
                     class="flex flex-wrap items-center gap-2"
                   >
-                    <span class="text-slate-100">{{ key }}</span>
+                    <span class="break-all text-slate-100">{{ key }}</span>
+                    <button v-if="entry?.stale === true" type="button" class="button-small border border-slate-50/20"
+                      :disabled="forgettingSubordinate" @click="forgetSeerrSubordinate(key)">
+                      Removed · Forget history
+                    </button>
                     <span class="text-emerald-300">✓ {{ entry?.synced ?? 0 }}</span>
+                    <span v-if="entry?.duplicates" class="text-slate-300">{{ entry.duplicates }} already present</span>
                     <span v-if="entry?.failed" class="text-amber-300">⚠ {{ entry.failed }}</span>
                   </div>
                 </div>

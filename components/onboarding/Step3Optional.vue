@@ -1,4 +1,5 @@
 <script setup>
+import KometaSelection from './KometaSelection.vue'
 import { ref, onMounted, watch, computed, reactive } from 'vue'
 import useService from '~/services/useService.js'
 import { useOnboardingStore } from '~/stores/onboarding.js'
@@ -70,8 +71,9 @@ onMounted(async () => {
     const config = store._Config || {}
 
     // Split into enabled vs available
-    enabledOptionals.value = finalOptionals.filter(opt => config[opt.key]?.enabled === true)
-    optionalOptions.value = finalOptionals.filter(opt => !config[opt.key]?.enabled)
+    const enabled = opt => !(opt.key === "kometa" && store._capabilities?.kometa_onboarding_instances) && (opt.key === "kometa" ? config.kometa?.instances?.Default ?? config.kometa : config[opt.key])?.enabled === true
+    enabledOptionals.value = finalOptionals.filter(enabled)
+    optionalOptions.value = finalOptionals.filter(opt => !enabled(opt))
 
     // Sanitize preselected optionals to those that are actually available
     const availableKeys = new Set(finalOptionals.map(opt => opt.key))
@@ -94,6 +96,10 @@ onMounted(async () => {
 // sync selection with store
 watch(selectedKeys, (keys) => {
     store.optionalServices = [...keys]
+    if (keys.includes('kometa') && store._capabilities?.kometa_onboarding_instances && store._Config?.kometa?.instances?.Default?.enabled) {
+      store.includeKometaDefault = false
+      if (!store.kometaRows.length) store.addKometaRow()
+    }
 })
 
 const optionalOptionsForDisplay = computed(() =>
@@ -219,6 +225,7 @@ const autheliaSelected = computed(() => selectedKeys.value.includes('authelia'))
                 <div class="mt-3 text-[var(--app-text-faint)] prose prose-sm">
                 <ServiceDescription :text="opt.description" />
                 </div>
+                <KometaSelection v-if="opt.key === 'kometa' && selectedKeys.includes(opt.key) && store._capabilities?.kometa_onboarding_instances" />
             </details>
             </ServiceCategory>
             </div>

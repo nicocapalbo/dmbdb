@@ -749,3 +749,36 @@ for (const [name, browserType] of [['chromium', chromium], ['firefox', firefox]]
   })
 
 }
+
+for (const engine of [chromium, firefox]) {
+  test(engine.name() + ': focused instance setup isolates drafts, keeps preflight and reviews only the new instance', async t => {
+    const browser = await engine.launch()
+    t.after(() => browser.close())
+    const page = await browser.newPage({viewport:{width:344,height:740}})
+    page.setDefaultTimeout(8000)
+    const input = makeInput({optional_only_onboarding:true,kometa_onboarding_instances:true})
+    input.optionalCatalog = [{key:'kometa', name:'Kometa', supports_instances:true, service_options:{}}]
+    await page.addInitScript(input => { window.__setupWizardInput = input }, input)
+    for (const key of ['sonarr','kometa']) {
+      await page.goto(fixture.origin + '/?instance=' + key)
+      await page.getByRole('heading',{name:'Add instance'}).waitFor()
+      const next = page.getByRole('button',{name:'Next',exact:true})
+      assert.equal(await next.isDisabled(),true)
+      await page.getByLabel(/instance 1 name/i).fill('Anime')
+      await next.click()
+      assert.equal((await snapshot(page)).step.id,'preflight')
+      await next.click()
+      const {step,payload} = await snapshot(page)
+      assert.equal(step.id,'review')
+      if (key === 'sonarr') {
+        assert.equal(payload.core_services[0].instance_name,'Anime')
+        assert.deepEqual(payload.optional_services,[])
+      } else {
+        assert.deepEqual(payload.core_services,[])
+        assert.deepEqual(payload.optional_service_options.kometa.instances,[{instance_name:'Anime',schedule:'05:00'}])
+      }
+    }
+    await page.goto(fixture.origin + '/?instance=rclone')
+    await page.getByRole('heading',{name:'Onboarding Wizard'}).waitFor()
+  })
+}

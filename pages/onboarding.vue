@@ -1,4 +1,6 @@
 <script setup>
+import { independentInstances } from '~/helper/instanceSetup.js'
+import { onUnmounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import { useSetupArrangementsStore } from '~/stores/setupArrangements.js'
@@ -11,6 +13,13 @@ import {
 } from '~/helper/aiostreams.js'
 
 const store = useOnboardingStore()
+const target = useRoute().query.instance
+if (independentInstances.has(target) && !store.submitting && store.currentWizardStep.id !== 'progress') {
+  // Keep an unfinished full setup draft independent from this focused run.
+  const draft = { ...store.$state }
+  store.beginInstance(target)
+  onUnmounted(() => store.$patch(state => Object.assign(state, draft)))
+}
 const setup = useSetupArrangementsStore()
 const { step, coreServices, submitting } = storeToRefs(store)
 // current service key for conditional disabling
@@ -83,6 +92,7 @@ onMounted(async () => {
 
 const StepArrangement = defineAsyncComponent(() => import('~/components/onboarding/StepArrangement.vue'))
 const components = {
+  instances: defineAsyncComponent(() => import('~/components/onboarding/StepInstances.vue')),
   services: Step1CoreService, preflight: StepPreflight, provider: Step2Debrid,
   companions: Step3Optional, options: Step4ServiceOptions, serviceUi: StepServiceUi,
   arrangement: StepArrangement, review: Step5Review, progress: StepLogs,
@@ -105,11 +115,13 @@ const nextBlocked = computed(() => (
   || (store.currentWizardStep.id === 'preflight' && store.preflightHasBlockingIssues)
   || (store.currentWizardStep.component === 'provider' && !store.providerStepReady(debridEntry.value))
   || (store.currentWizardStep.id === 'arrangement' && !store.arrangementGuideReady)
+  || (store.instanceTarget && (store.preflightRunning || store.targetError))
+  || (['companions', 'instances'].includes(store.currentWizardStep.component) && store.kometaError)
   || store._instanceNameBlocked
   || !rivenFrontendOrigin.value || !cloudflaredTunnelTokenEntered.value
   || !aioStreamsBaseUrlValid.value || !aioStreamsAdminCredentialsValid.value
 ))
-const startBlocked = computed(() => submitting.value
+const startBlocked = computed(() => submitting.value || store.kometaError || store.targetError
   || (!coreServices.value.length && !store.optionalServices.length)
   || (!supportsOptionalOnly.value && !coreServices.value.length)
   || (store._capabilities?.setup_arrangements === true && (
@@ -136,9 +148,9 @@ async function leaveSetup(destination = '/') {
         <header class="dumb-page-head">
             <h1 class="dumb-page-title flex items-center gap-3">
                 <img src="/images/dumb-logo.png" alt="" class="size-10 rounded-full" />
-                Onboarding Wizard
+                {{ store.instanceTarget ? 'Add instance' : 'Onboarding Wizard' }}
             </h1>
-            <NuxtLink v-if="installationBackupSupported(store._capabilities) && !isProgress && !submitting" to="/settings#backups" target="_blank" rel="noopener noreferrer" class="dumb-button" data-testid="installation-onboarding-restore"><span class="material-symbols-rounded" aria-hidden="true">restore</span> Restore an existing installation</NuxtLink>
+            <NuxtLink v-if="!store.instanceTarget && installationBackupSupported(store._capabilities) && !isProgress && !submitting" to="/settings#backups" target="_blank" rel="noopener noreferrer" class="dumb-button" data-testid="installation-onboarding-restore"><span class="material-symbols-rounded" aria-hidden="true">restore</span> Restore an existing installation</NuxtLink>
         </header>
 
         <p ref="stepTitle" tabindex="-1" class="step-title" aria-live="polite">
@@ -176,7 +188,8 @@ async function leaveSetup(destination = '/') {
         <p v-if="store.navigationError" role="alert" class="mt-4 text-amber-200">{{ store.navigationError }}</p>
         </div>
         <footer class="wizard-actions flex flex-wrap justify-between gap-3">
-            <button v-if="step === 1" :disabled="skipping" @click="skipOnboarding" class="dumb-button">{{ skipping ? 'Skipping…' : 'Skip Onboarding' }}</button>
+            <NuxtLink v-if="step === 1 && store.instanceTarget" class="dumb-button" to="/">Cancel</NuxtLink>
+            <button v-else-if="step === 1" :disabled="skipping" @click="skipOnboarding" class="dumb-button">{{ skipping ? 'Skipping…' : 'Skip Onboarding' }}</button>
             <button v-else-if="!isProgress && !isTerminal" @click="store.back()" :disabled="submitting" class="dumb-button">Back</button>
             <button v-if="!isReview && !isProgress && !isTerminal" @click="store.next()" :disabled="nextBlocked" class="dumb-button dumb-button--primary">{{ nextLabel }}</button>
             <button v-if="isReview" @click="store.submit()" :disabled="startBlocked" class="dumb-button dumb-button--primary">{{ submitting ? 'Starting…' : 'Start services' }}</button>

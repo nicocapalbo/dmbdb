@@ -89,6 +89,9 @@ onMounted(async () => { if (supported.value) await store.previewSetupChoices() }
       <p v-for="service in reviewPayload.optional_services || []" :key="typeof service === 'string' ? service : service.key">{{ typeof service === 'string' ? service : service.key }}</p>
       <p class="text-sm text-[var(--app-text-muted)]">This DUMB version starts the selected apps. Follow the app guides to finish their connections afterward.</p>
     </section>
+    <p v-for="row in reviewPayload.optional_service_options?.kometa?.instances || []" :key="row.instance_name" class="break-words text-sm">
+      Kometa · {{ row.instance_name }} · {{ row.schedule ? row.schedule + ' server time' : 'Existing schedule' }}
+    </p>
     <aside v-if="optionalSelected('authelia')" class="dumb-panel dumb-panel--quiet rounded-lg border border-[var(--app-accent)] p-4 text-sm">
       <h3 class="font-semibold">Authelia needs a sign-in setup step</h3>
       <p class="mt-1">DUMB installs Authelia and leaves it stopped until you finish its initial account setup. After onboarding, open its checklist task to continue. A stopped status at that point is expected.</p>

@@ -63,6 +63,8 @@ const optionalCatalog = [
   metadata('authelia', 'Authelia'),
   metadata('audiobookshelf', 'Audiobookshelf'),
   metadata('kavita', 'Kavita'),
+  metadata('navidrome', 'Navidrome'),
+  metadata('kometa', 'Kometa'),
   metadata('aiostreams', 'AIOStreams'),
   metadata('future_amber', 'Amber utility'),
 ]
@@ -212,6 +214,10 @@ for (const [name, browserType] of [['chromium', chromium], ['firefox', firefox]]
       assert.equal(await checkbox(page, 'Amber utility').isVisible(), true)
       assert.deepEqual((await snapshot(page)).reviewPayload, beforeToggle.reviewPayload)
       assert.deepEqual((await snapshot(page)).userServiceOptions, beforeToggle.userServiceOptions)
+      for (const title of ['Navidrome', 'Kavita', 'Kometa']) await checkbox(page, title).check()
+      assert.deepEqual((await snapshot(page)).reviewPayload.optional_services.sort(),
+        ['aiostreams', 'kavita', 'kometa', 'navidrome'])
+      for (const title of ['Navidrome', 'Kavita', 'Kometa']) await checkbox(page, title).uncheck()
       assert.equal((await snapshot(page)).metadataUnchanged, true)
       assert.deepEqual(errors, [])
       if (name === 'chromium' && process.env.DUMB_ONBOARDING_SCREENSHOTS === '1') {
@@ -426,5 +432,26 @@ for (const [name, browserType] of [['chromium', chromium], ['firefox', firefox]]
     } finally {
       await browser.close()
     }
+  })
+}
+
+for (const [name, browserType] of [['chromium', chromium], ['firefox', firefox]]) {
+  test(name + ': optional Kometa selections keep independent schedules and skip an active Default', async t => {
+    const { browser, page } = await openFixture(browserType, {
+      step: 'optional', coreCatalog: [], optionalCatalog: [metadata('kometa', 'Kometa', true)],
+      config: {kometa: {instances: {Default: {enabled: true}, Anime: {enabled: false}}}},
+      capabilities: {kometa_onboarding_instances: true}, optionalServices: ['kometa'],
+    })
+    t.after(() => browser.close())
+    page.setDefaultTimeout(5000)
+    await page.getByLabel('Kometa instance 1 name').fill('Movies')
+    await page.getByLabel('Daily run').fill('02:10')
+    await page.getByRole('button', {name:'Add another instance'}).click()
+    await page.getByLabel('Kometa instance 2 name').fill('anime')
+    assert.match(await page.getByRole('alert').innerText(), /unique/)
+    await page.getByLabel('Kometa instance 2 name').fill('Shows')
+    assert.deepEqual((await snapshot(page)).reviewPayload.optional_service_options.kometa.instances, [
+      {instance_name:'Movies', schedule:'02:10'}, {instance_name:'Shows',schedule:'05:00'},
+    ])
   })
 }

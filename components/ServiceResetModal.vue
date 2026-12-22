@@ -9,6 +9,7 @@ const emit = defineEmits(['close', 'completed'])
 const { processService } = useService()
 
 const action = ref('reset')
+const canDetach = ref(false)
 const confirmation = ref('')
 const preview = ref(null)
 const loading = ref(false)
@@ -48,7 +49,10 @@ const loadPreview = async () => {
   preview.value = null
   try {
     const result = await processService.previewServiceReset(props.processName, action.value)
-    if (requestId === previewRequest) preview.value = result
+    if (requestId === previewRequest) {
+      canDetach.value = result?.can_detach === true
+      preview.value = result
+    }
   } catch (candidate) {
     if (requestId === previewRequest) {
       error.value = errorDetail(candidate, 'Unable to preview this operation.')
@@ -90,7 +94,9 @@ const apply = async () => {
       }
     } else {
       preview.value = null
-      error.value = detail
+      error.value = canDetach.value && isRemove.value && detail.includes("share PUID")
+        ? "To remove just the DUMB entry without stopping other services, select Remove instance, keep files. " + detail
+        : detail
     }
   } finally {
     applying.value = false
@@ -121,17 +127,23 @@ watch([action, () => props.processName], () => {
       </div>
 
       <div class="space-y-4 overflow-y-auto p-4">
-        <div class="grid gap-2 sm:grid-cols-2">
+        <div class="grid gap-2" :class="canDetach ? 'sm:grid-cols-3' : 'sm:grid-cols-2'">
           <label class="cursor-pointer rounded border p-3" :class="action === 'reset' ? 'border-sky-500 bg-sky-950/30' : 'border-slate-700 bg-slate-950/25'">
             <span class="flex items-start gap-2">
               <input v-model="action" type="radio" value="reset" class="mt-1 accent-sky-400" :disabled="applying" />
               <span><strong class="text-slate-100">Reset DUMB configuration</strong><span class="mt-1 block text-xs text-slate-400">Disable and restore DUMB defaults while keeping application files and data.</span></span>
             </span>
           </label>
+          <label v-if="canDetach" class="cursor-pointer rounded border p-3" :class="action === 'detach' ? 'border-sky-500 bg-sky-950/30' : 'border-slate-700 bg-slate-950/25'">
+            <span class="flex items-start gap-2">
+              <input v-model="action" type="radio" value="detach" class="mt-1 accent-sky-400" :disabled="applying" />
+              <span><strong class="text-slate-100">Remove instance, keep files</strong><span class="mt-1 block text-xs text-slate-400">Forget this custom instance in DUMB. Keep its application files and data on disk.</span></span>
+            </span>
+          </label>
           <label class="cursor-pointer rounded border p-3" :class="action === 'remove' ? 'border-rose-500 bg-rose-950/30' : 'border-slate-700 bg-slate-950/25'">
             <span class="flex items-start gap-2">
               <input v-model="action" type="radio" value="remove" class="mt-1 accent-rose-400" :disabled="applying" />
-              <span><strong class="text-rose-100">Remove service files</strong><span class="mt-1 block text-xs text-slate-400">Also clear only the selected service's DUMB-owned config/runtime/data paths.</span></span>
+              <span><strong class="text-rose-100">Remove service files</strong><span class="mt-1 block text-xs text-slate-400">Delete the managed paths listed below. Other services sharing the same user may need to stop.</span></span>
             </span>
           </label>
         </div>
@@ -141,7 +153,7 @@ watch([action, () => props.processName], () => {
           <div class="rounded border border-slate-700 bg-slate-950/30 p-3 text-sm text-slate-300">
             <p><strong class="text-slate-100">Configuration:</strong> {{ configActionLabel }}</p>
             <p class="mt-1"><strong class="text-slate-100">Process:</strong> Stop {{ preview.process_name }} before applying.</p>
-            <p class="mt-1"><strong class="text-slate-100">Recovery:</strong> A private full-config backup is written before configuration changes. Removed service files are not backed up.</p>
+            <p class="mt-1"><strong class="text-slate-100">Recovery:</strong> A private full-config backup is written before configuration changes. <span v-if="isRemove">Removed service files are not backed up.</span></p>
           </div>
 
           <div v-if="isRemove" class="rounded border border-rose-500/40 bg-rose-950/20 p-3">
@@ -153,7 +165,7 @@ watch([action, () => props.processName], () => {
                 <span class="font-sans text-slate-500">({{ target.exists ? (target.operation === 'clear_directory' ? 'clear directory contents' : 'delete file') : 'not currently present' }})</span>
               </li>
             </ul>
-            <p v-else class="mt-2 text-sm text-amber-200">No exclusively owned managed file paths can be safely removed for this target.</p>
+            <p v-else class="mt-2 text-sm text-amber-200">Configuration only. No managed files or media will be deleted.</p>
           </div>
 
           <div v-if="preview.warnings?.length" class="rounded border border-amber-500/40 bg-amber-950/25 p-3 text-sm text-amber-100">
@@ -179,7 +191,7 @@ watch([action, () => props.processName], () => {
         <button class="button-small border border-slate-600 !px-4 !py-2" :disabled="applying" @click="requestClose">Cancel</button>
         <button class="button-small border border-rose-500/50 bg-rose-800 !px-4 !py-2 text-white hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-40" :disabled="!canApply" @click="apply">
           <span class="material-symbols-rounded !text-[18px]">{{ applying ? 'progress_activity' : isRemove ? 'delete_forever' : 'restart_alt' }}</span>
-          <span>{{ applying ? 'Working…' : isRemove ? 'Remove selected service files' : 'Reset DUMB configuration' }}</span>
+          <span>{{ applying ? 'Working…' : isRemove && preview?.file_targets?.length ? 'Remove selected service files' : preview?.config_action === 'remove_instance' ? 'Remove instance' : 'Reset DUMB configuration' }}</span>
         </button>
       </div>
     </div>

@@ -145,6 +145,7 @@ const DUMB_SEERR_SYNC_API_PATHS = new Set([
   '/api/seerr-sync/failed',
   '/api/seerr-sync/state',
   '/api/seerr-sync/test',
+  '/api/seerr-sync/forget-subordinate',
 ]);
 
 // Helper to check if a service name matches a static path service (supports partial matches like 'sonarr_nzbdav')

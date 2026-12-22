@@ -1,3 +1,4 @@
+import { instanceError, canAddInstance } from '~/helper/instanceSetup.js'
 import { defineStore } from 'pinia'
 import useService from '~/services/useService.js'
 import { useProcessesStore } from '~/stores/processes.js'
@@ -51,6 +52,9 @@ export const useOnboardingStore = defineStore('onboarding', {
     coreServices: [],
     /** mix of string or { key, service_options } */
     optionalServices: [],
+    instanceTarget: '',
+    kometaRows: [],
+    includeKometaDefault: true,
 
     // internal caches
     _coreMeta: [],
@@ -76,13 +80,29 @@ export const useOnboardingStore = defineStore('onboarding', {
     totalCore: s => s.coreServices.length,
     totalOpt: s => s.optionalServices.length,
 
+    targetError() {
+      const key = this.instanceTarget
+      if (!key || this.preflightRunning) return ''
+      if (!canAddInstance(key, this._capabilities)) return 'This backend does not offer new instances for this service.'
+      if (key === 'kometa') return ''
+      if (!this._coreMeta.some(s => s.key === key && s.supports_instances)) return 'Instance setup is unavailable for this service.'
+      return instanceError(this.coreServices, this._Config?.[key]?.instances)
+    },
+    kometaError() {
+      if (!this._capabilities?.kometa_onboarding_instances || !this.optionalServices.includes('kometa')) return ''
+      if (!this.includeKometaDefault && !this.kometaRows.length) return 'Select Default or add a named instance.'
+      return instanceError(this.kometaRows, this._Config?.kometa?.instances, true)
+    },
     wizardSteps() {
-      return onboardingSteps({
+      const steps = onboardingSteps({
         providers: this.debridCoreServices,
         services: this.servicesMetaWithOptions,
         serviceUi: this.serviceUiPrompt,
         arrangements: this._capabilities?.setup_arrangements === true,
       })
+      if (!this.instanceTarget) return steps
+      return steps.filter(s => !['companions', 'service-ui'].includes(s.id))
+        .map(s => s.id === 'services' ? { ...s, component: 'instances', label: 'Name instances' } : s)
     },
     currentWizardStep() { return this.wizardSteps[this.step - 1] || this.wizardSteps[0] },
     optionsStart() { return this.wizardSteps.findIndex(entry => entry.component === 'options') + 1 },
@@ -234,6 +254,15 @@ export const useOnboardingStore = defineStore('onboarding', {
         if (!optionalKeys.includes(parent)) continue
         optionalServiceOptions[parent] = opts
       }
+      if (optionalKeys.includes('kometa') && state._capabilities?.kometa_onboarding_instances) {
+        optionalServiceOptions.kometa = {
+          ...optionalServiceOptions.kometa,
+          instances: [
+            ...(state.includeKometaDefault ? [{ instance_name: 'Default' }] : []),
+            ...state.kometaRows.map(({ instance_name, schedule }) => ({ instance_name, schedule })),
+          ],
+        }
+      }
       const core_services = state.coreServices.map(core => {
         const meta = state._coreMeta.find(m => m.key === core.name)
         const svcOpts = {}
@@ -351,11 +380,25 @@ export const useOnboardingStore = defineStore('onboarding', {
       this.needsOnboarding = await configService.getOnboardingStatus()
     },
 
+    addKometaRow() {
+      this.kometaRows.push({ instance_name: '', schedule: '05:00' })
+    },
+    beginInstance(key) {
+      this.$reset()
+      this.instanceTarget = key
+      if (key === 'kometa') {
+        this.includeKometaDefault = false
+        this.optionalServices = [key]
+        this.addKometaRow()
+      } else {
+        this.coreServices = [{ name: key, instance_name: '' }]
+      }
+    },
     async next() {
       this.navigationError = ''
       this.failedStepId = ''
       try {
-        if (this.currentWizardStep?.id === 'companions') await this.loadMetadata()
+        if (this.currentWizardStep?.id === 'companions' || (this.instanceTarget && this.step === 1)) await this.loadMetadata()
         if (this.step < this.wizardSteps.length) this.step++
       } catch (error) {
         this.failedStepId = this.currentWizardStep?.id || ''
@@ -367,7 +410,7 @@ export const useOnboardingStore = defineStore('onboarding', {
     async skip() {
       const { configService } = useService()
       this.step = this.successStep
-      await configService.setOnboardingComplete()
+      if (!this.instanceTarget) await configService.setOnboardingComplete()
       this.needsOnboarding = false
     },
 
@@ -658,7 +701,7 @@ export const useOnboardingStore = defineStore('onboarding', {
     },
 
     async submit() {
-      if (this.submitting || (!this.coreServices.length && !this.optionalServices.length)) return
+      if (this.kometaError || this.targetError || this.submitting || (!this.coreServices.length && !this.optionalServices.length)) return
       this.failedStepId = ''
       this.submitting = true
       try {
@@ -699,7 +742,7 @@ export const useOnboardingStore = defineStore('onboarding', {
     async complete() {
       const { configService } = useService()
       const procStore = useProcessesStore()
-      await configService.setOnboardingComplete()
+      if (!this.instanceTarget) await configService.setOnboardingComplete()
       // Leaving the wizard is independent of application readiness. The retained
       // run remains authoritative when a process refresh is temporarily unavailable.
       try { await procStore.getProcesses() } catch { /* Dashboard can retry its normal refresh. */ }

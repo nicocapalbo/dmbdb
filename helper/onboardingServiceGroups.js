@@ -21,13 +21,13 @@ const categories = [
     key: 'library-automation',
     title: 'Library automation',
     description: 'Organize libraries, subtitles, profiles, and upgrades.',
-    serviceKeys: ['bazarr', 'chaptarr', 'cleanuparr', 'lidarr', 'maintainerr', 'neutarr', 'profilarr', 'radarr', 'sonarr', 'whisparr']
+    serviceKeys: ['bazarr', 'chaptarr', 'cleanuparr', 'lidarr', 'maintainerr', 'kometa', 'neutarr', 'profilarr', 'radarr', 'sonarr', 'whisparr']
   },
   {
     key: 'media-playback',
     title: 'Media libraries and playback',
     description: 'Browse and play movies, shows, music, audiobooks, and digital books.',
-    serviceKeys: ['aiostreams', 'audiobookshelf', 'kavita', 'mediastorm', 'emby', 'jellyfin', 'plex', 'silo']
+    serviceKeys: ['aiostreams', 'audiobookshelf', 'kavita', 'navidrome', 'mediastorm', 'emby', 'jellyfin', 'plex', 'silo']
   },
   {
     key: 'requests-discovery',

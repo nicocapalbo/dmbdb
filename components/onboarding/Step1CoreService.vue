@@ -1,4 +1,5 @@
 <script setup>
+import InstanceEditor from './InstanceEditor.vue'
 import { ref, watch, onMounted, computed, reactive, nextTick, triggerRef } from 'vue'
 import useService from '~/services/useService.js'
 import { useProcessesStore } from '~/stores/processes.js'
@@ -847,40 +848,7 @@ watch(instanceNameBlocked, (v) => { store._instanceNameBlocked = v }, { immediat
                   v-if="selectedNames.includes(service.key) && service.supports_instances"
                   class="dumb-panel dumb-panel--quiet mt-4 p-3 rounded-md bg-[var(--app-surface)] border border-[var(--app-border)]"
                 >
-                  <div class="flex items-center justify-between mb-2">
-                    <label class="text-sm text-[var(--app-text-muted)]">Instances</label>
-                    <button type="button" @click="addInstance(service.key)" class="dumb-button dumb-button--primary text-xs px-2 py-1 rounded" title="Add another instance of this service.">
-                      Add another instance
-                    </button>
-                  </div>
-
-                  <div class="space-y-3">
-                    <div
-                      v-for="(inst, idx) in instancesFor(service.key)"
-                      :key="service.key + '-' + idx"
-                      class="dumb-panel dumb-panel--quiet p-3 rounded-md bg-[var(--app-panel-deep)] border border-[var(--app-border)]"
-                    >
-                      <div class="flex items-center gap-3">
-                        <input
-                          v-model.trim="inst.instance_name"
-                          :aria-label="service.name + ' instance ' + (idx + 1) + ' name'"
-                          type="text"
-                          placeholder="e.g., TV, Anime, Movies"
-                          title="Instance name used to create a separate service configuration."
-                          class="dumb-control flex-1 rounded-md bg-[var(--app-panel-deep)] border border-[var(--app-border)] px-3 py-2 focus:outline-none focus:ring-2 focus:ring-[var(--app-accent)]"
-                          maxlength="64"
-                        />
-                        <button
-                          v-if="instancesFor(service.key).length > 1"
-                          type="button"
-                          class="dumb-button text-xs px-2 py-1 rounded bg-[var(--app-bg-soft)] hover:bg-[var(--app-surface-muted)] text-[var(--app-text)]"
-                          @click="removeInstance(service.key, idx)"
-                          title="Remove this instance."
-                        >Remove</button>
-                      </div>
-                    </div>
-                  </div>
-
+                  <InstanceEditor :label="service.name" :rows="instancesFor(service.key)" @add="addInstance(service.key)" @remove="removeInstance(service.key, $event)" />
                   <p v-if="hasEmptyInstanceName(service.key)" class="text-xs text-[var(--app-warning)] mt-2">
                     Please enter an instance name for all {{ service.name }} instances.
                   </p>

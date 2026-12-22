@@ -13,6 +13,10 @@ export const seerrSyncRepository = () => ({
     const { data } = await axios.get('/api/seerr-sync/state')
     return data
   },
+  async forgetSubordinate(label) {
+    const { data } = await axios.post('/api/seerr-sync/forget-subordinate', { label })
+    return data
+  },
   async clearFailed(fingerprint = null) {
     const params = {}
     if (fingerprint) params.fingerprint = fingerprint
