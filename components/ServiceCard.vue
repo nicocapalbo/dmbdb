@@ -8,6 +8,7 @@ import {performServiceAction} from "~/composables/serviceActions.js";
 import { extractRestartInfo } from "~/helper/restartInfo.js";
 import { useConfigStore } from "~/stores/config.js";
 import { serviceBrandUrl } from '~/helper/serviceBrands.js'
+import { serviceDisplayName } from '~/helper/cliDebridIdentity.js'
 import { formatBytes, resourceColorClass } from "~/helper/formatMetrics.js";
 import {
   normalizeServiceHealthStatus,
@@ -80,6 +81,7 @@ const serviceIcon = computed(() => {
   return 'deployed_code'
 })
 const serviceLogoFailed = ref(false)
+const serviceName = computed(() => serviceDisplayName(props.process))
 const serviceLogoUrl = computed(() => serviceLogoFailed.value ? '' : serviceBrandUrl(props.process))
 const serviceMotionKey = computed(() => normalizeName(props.process?.config_key || props.process?.process_name))
 const serviceMotionAccents = Object.freeze({
@@ -93,7 +95,7 @@ const serviceMotionAccents = Object.freeze({
   sabnzbd: '#198f50', qbittorrent: '#2f67ba', transmission: '#d84c3f', deluge: '#d5853c',
   slskd: '#8f6df2', rclone: '#3f8cff',
   riven: '#4f80ff', decypharr: '#19b9d1', infinidysk: '#38bdf8', altmount: '#35c5d6',
-  clidebrid: '#52bfff', aiostreams: '#9b7bf7', zurg: '#4f80ff', dumb: '#38bdf8',
+  clidebrid: '#52bfff', clyde: '#52bfff', aiostreams: '#9b7bf7', zurg: '#4f80ff', dumb: '#38bdf8',
   dumbapi: '#38bdf8', dumbapiservice: '#38bdf8', dumbfrontend: '#22d3ee',
   postgresql: '#336791', postgres: '#336791', redis: '#dc514a', mariadb: '#365d96',
   mysql: '#00758f', pgadmin: '#e3523b', traefik: '#24a1c1', traefikproxyadmin: '#24a1c1',
@@ -107,7 +109,7 @@ const serviceMotionFamily = computed(() => {
   if (/^(sonarr|radarr|lidarr|readarr|whisparr|bazarr|chaptarr|cleanuparr|neutarr|seerr|overseerr|jellyseerr|maintainerr|profilarr)/.test(key)) return 'catalog'
   if (/^(prowlarr|zilean|flaresolverr|jackett)/.test(key)) return 'discovery'
   if (/^(sabnzbd|qbittorrent|transmission|deluge|aria2|slskd|rclone)/.test(key)) return 'transfer'
-  if (/^(riven|decypharr|altmount|infinidysk|clidebrid|aiostreams|zurg)/.test(key)) return 'bridge'
+  if (/^(riven|decypharr|altmount|infinidysk|clidebrid|clyde|aiostreams|zurg)/.test(key)) return 'bridge'
   if (/^(postgres|redis|mariadb|mysql|sqlite|pgadmin)/.test(key)) return 'data'
   return 'platform'
 })
@@ -158,7 +160,7 @@ const updateAvailableLabel = computed(() => {
   return version ? `Update available: ${version}` : 'Update available'
 })
 const serviceOpenLabel = computed(() => {
-  const base = `Open ${props.process?.process_name}; status ${displayStatus.value}; health ${displayHealthLabel.value}`
+  const base = `Open ${serviceName.value}; status ${displayStatus.value}; health ${displayHealthLabel.value}`
   return showUpdateAction.value ? `${base}; ${updateAvailableLabel.value}` : base
 })
 
@@ -387,7 +389,7 @@ watch(() => props.process?.process_name, () => {
           <img v-if="serviceLogoUrl" :src="serviceLogoUrl" alt="" loading="lazy" decoding="async" @error="serviceLogoFailed = true" />
           <span v-else class="material-symbols-rounded">{{ serviceIcon }}</span>
         </span>
-        <span class="service-tile__name">{{ process.process_name }}</span>
+        <span class="service-tile__name">{{ serviceName }}</span>
         <span
           v-if="showUpdateAction"
           class="service-tile__update-indicator"
@@ -450,7 +452,7 @@ watch(() => props.process?.process_name, () => {
     <div
       class="service-tile__controls"
       role="group"
-      :aria-label="`${process.process_name} controls`"
+      :aria-label="`${serviceName} controls`"
       :aria-busy="reorderBusy ? 'true' : undefined"
     >
       <span
@@ -469,7 +471,7 @@ watch(() => props.process?.process_name, () => {
           <button
             type="button"
             class="service-tile__action service-tile__reorder-action"
-            :aria-label="`Move ${process.process_name} up`"
+            :aria-label="`Move ${serviceName} up`"
             :aria-disabled="!canMoveUp || reorderBusy ? 'true' : undefined"
             :disabled="!canMoveUp || reorderBusy"
             :data-reorder-direction="'up'"
@@ -485,7 +487,7 @@ watch(() => props.process?.process_name, () => {
           <button
             type="button"
             class="service-tile__action service-tile__reorder-action"
-            :aria-label="`Move ${process.process_name} down`"
+            :aria-label="`Move ${serviceName} down`"
             :aria-disabled="!canMoveDown || reorderBusy ? 'true' : undefined"
             :disabled="!canMoveDown || reorderBusy"
             :data-reorder-direction="'down'"
@@ -505,8 +507,8 @@ watch(() => props.process?.process_name, () => {
           :href="uiLaunchUrl"
           target="_blank"
           rel="noopener noreferrer"
-          :aria-label="`Open ${process.process_name} in New Tab`"
-          :title="`Open ${process.process_name} in New Tab`"
+          :aria-label="`Open ${serviceName} in New Tab`"
+          :title="`Open ${serviceName} in New Tab`"
           class="service-tile__action"
           draggable="false"
           data-service-launch
@@ -521,19 +523,19 @@ watch(() => props.process?.process_name, () => {
       </VTooltip>
       <template v-if="showServiceControls">
         <VTooltip>
-          <button type="button" class="service-tile__action" :aria-label="`Start ${process.process_name}`" :disabled="displayStatus === PROCESS_STATUS.RUNNING || loading" @click="executeAction(SERVICE_ACTIONS.START)">
+          <button type="button" class="service-tile__action" :aria-label="`Start ${serviceName}`" :disabled="displayStatus === PROCESS_STATUS.RUNNING || loading" @click="executeAction(SERVICE_ACTIONS.START)">
             <span class="material-symbols-rounded !text-[20px] font-fill" aria-hidden="true">play_arrow</span>
           </button>
           <template #popper>Start service</template>
         </VTooltip>
         <VTooltip>
-          <button type="button" class="service-tile__action" :aria-label="`Stop ${process.process_name}`" :disabled="displayStatus === PROCESS_STATUS.STOPPED || loading" @click="executeAction(SERVICE_ACTIONS.STOP)">
+          <button type="button" class="service-tile__action" :aria-label="`Stop ${serviceName}`" :disabled="displayStatus === PROCESS_STATUS.STOPPED || loading" @click="executeAction(SERVICE_ACTIONS.STOP)">
             <span class="material-symbols-rounded !text-[20px] font-fill" aria-hidden="true">stop</span>
           </button>
           <template #popper>Stop service</template>
         </VTooltip>
         <VTooltip>
-          <button type="button" class="service-tile__action" :aria-label="`Restart ${process.process_name}`" :disabled="loading" @click="executeAction(SERVICE_ACTIONS.RESTART)">
+          <button type="button" class="service-tile__action" :aria-label="`Restart ${serviceName}`" :disabled="loading" @click="executeAction(SERVICE_ACTIONS.RESTART)">
             <span class="material-symbols-rounded !text-[20px] font-fill" aria-hidden="true">refresh</span>
           </button>
           <template #popper>Restart service</template>

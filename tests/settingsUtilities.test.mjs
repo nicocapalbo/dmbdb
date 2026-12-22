@@ -57,6 +57,15 @@ test('saved symlink policy or backend history qualifies disabled service tools a
   assert.ok(rows.every(row => ids(row).includes('symlinks')))
 })
 
+test('Clyde aliases retain the existing symlink utility without changing process names or roots', () => {
+  for (const key of ['cli_debrid', 'cli-debrid', 'clidebrid', 'clyde']) {
+    const rows = catalog([service(key, 'Saved Clyde Instance', { enabled: true })])
+    assert.equal(rows[0]?.processName, 'Saved Clyde Instance')
+    assert.ok(ids(rows[0]).includes('symlinks'))
+    assert.equal(rows[0].tools.find(tool => tool.id === 'symlinks').href, '/services/Saved%20Clyde%20Instance?utility=symlinks')
+  }
+})
+
 test('strict capability advertisements and service-key scopes prevent unsupported or old-backend actions', () => {
   const processes = [service('plex', 'Plex', { enabled: true }), service('radarr', 'Radarr', { enabled: true })]
   assert.deepEqual(catalog(processes, { capabilities: null }), [])

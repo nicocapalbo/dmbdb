@@ -27,6 +27,7 @@ import {
 } from '~/constants/aiProviders.js'
 import SelectComponent from "~/components/SelectComponent.vue"
 import { serviceTypeLP } from "~/helper/ServiceTypeLP.js"
+import { isCliDebridIdentity, resolveCliDebridProcessName, serviceDisplayName } from '~/helper/cliDebridIdentity.js'
 import { mergeProfilarrLogEntries } from '~/helper/attachedServiceLogsParser.js'
 import { extractRestartInfo } from "~/helper/restartInfo.js"
 import { configFromUpdateResponse, configUpdateErrorText, normalizeJsonEditorValue } from '~/helper/configEditor.js'
@@ -375,7 +376,7 @@ let symlinkJobCenterTimer = null
 const SYMLINK_JOB_HISTORY_LIMIT = 40
 const SYMLINK_JOB_HISTORY_GLOBAL_KEY = 'dumb:symlink-job-history:global'
 const SYMLINK_JOB_HISTORY_PREFIX = 'dumb:symlink-job-history:'
-const SYMLINK_SERVICE_KEYS = new Set(['decypharr', 'infinidysk', 'nzbdav', 'clidebrid', 'rivenbackend'])
+const SYMLINK_SERVICE_KEYS = new Set(['decypharr', 'infinidysk', 'nzbdav', 'clidebrid', 'clyde', 'rivenbackend'])
 const symlinkLastPayloadByOperation = reactive({
   symlink_repair: null,
   symlink_manifest_backup: null,
@@ -430,9 +431,9 @@ const symlinkPrefixPathOptions = [
 const symlinkRepairPlaybookOptions = [
   { value: PLAYBOOK_DECYPHARR_PRESET, label: 'Decypharr beta consolidated (preset rewrite)' },
   { value: PLAYBOOK_MOVE_INDIVIDUAL_TO_COMBINED, label: 'Move individual root -> combined root' },
-  { value: PLAYBOOK_COPY_CLID_TO_DECYPHARR, label: 'Copy CLI Debrid -> Decypharr tree' },
-  { value: PLAYBOOK_MOVE_CLID_TO_DECYPHARR, label: 'Move CLI Debrid -> Decypharr tree' },
-  { value: PLAYBOOK_RETARGET_CLID_MOUNT_TO_DECYPHARR, label: 'Retarget CLI Debrid mount targets -> Decypharr mount' },
+  { value: PLAYBOOK_COPY_CLID_TO_DECYPHARR, label: 'Copy Clyde -> Decypharr tree' },
+  { value: PLAYBOOK_MOVE_CLID_TO_DECYPHARR, label: 'Move Clyde -> Decypharr tree' },
+  { value: PLAYBOOK_RETARGET_CLID_MOUNT_TO_DECYPHARR, label: 'Retarget Clyde mount targets -> Decypharr mount' },
   { value: PLAYBOOK_CUSTOM_ROOT_MIGRATION, label: 'Custom root migration' },
   { value: PLAYBOOK_CUSTOM_PREFIX, label: 'Custom prefix rewrite' },
 ]
@@ -451,6 +452,7 @@ const serviceDocsUrlByKey = {
   dumbfrontend: 'https://dumbarr.com/services/dumb/dumb-frontend/',
   dmbdb: 'https://dumbarr.com/services/dumb/dumb-frontend/',
   clidebrid: 'https://dumbarr.com/services/core/cli-debrid/',
+  clyde: 'https://dumbarr.com/services/core/cli-debrid/',
   decypharr: 'https://dumbarr.com/services/core/decypharr/',
   infinidysk: 'https://dumbarr.com/services/core/infinidysk/',
   nzbdav: 'https://dumbarr.com/services/core/infinidysk/',
@@ -1542,7 +1544,7 @@ const isSeerrService = computed(() => {
 })
 const isSymlinkService = computed(() => {
   const key = normalizeName(service.value?.config_key || '')
-  return SYMLINK_SERVICE_KEYS.has(key)
+  return SYMLINK_SERVICE_KEYS.has(key) || isCliDebridIdentity(key)
 })
 const showSymlinkRepairToggle = computed(() => symlinkRepairSupported.value && isSymlinkService.value)
 const showSymlinkManifestTools = computed(() =>
@@ -1559,7 +1561,7 @@ const currentSymlinkRootDefaults = computed(() => {
   if (key === 'decypharr') return ['/mnt/debrid/decypharr_symlinks']
   if (key === 'infinidysk') return ['/mnt/debrid/infinidysk-symlinks']
   if (key === 'nzbdav') return ['/mnt/debrid/nzbdav-symlinks']
-  if (key === 'clidebrid') return ['/mnt/debrid/clid_symlinks']
+  if (key === 'clidebrid' || isCliDebridIdentity(key)) return ['/mnt/debrid/clid_symlinks']
   if (key === 'rivenbackend') {
     const configured = String(service.value?.config?.symlink_library_path || '').trim()
     return configured ? [configured] : ['/mnt/debrid/riven_symlinks']
@@ -4395,6 +4397,7 @@ const isSymlinkCapableProcess = (processEntry = {}) => {
     || processName.includes('riven')
     || processName.includes('clid')
     || processName.includes('clidebrid')
+    || processName.includes('clyde')
 }
 
 const discoverGlobalSymlinkActiveJobs = async () => {
@@ -6201,7 +6204,20 @@ watch(isSeerrService, async (isSeerr) => {
 onMounted(async () => {
   uiStore.loadLogTimestampFormat()
   uiStore.getSidebarPreferences()
-  process_name_param.value = route.params.serviceId
+  const requestedServiceId = String(route.params.serviceId || '')
+  process_name_param.value = requestedServiceId
+  if (isCliDebridIdentity(requestedServiceId)) {
+    let inventory = processesStore.getProcessesList
+    if (!processesStore.processesLoaded) {
+      try {
+        inventory = await processesStore.getProcesses()
+      } catch {
+        // Keep the requested alias so the existing service error panel can report
+        // the backend response if no inventory is available.
+      }
+    }
+    process_name_param.value = resolveCliDebridProcessName(requestedServiceId, inventory) || requestedServiceId
+  }
   loadDefaultTabPreference()
   loadSymlinkJobHistory()
   // Load service first; others can run in parallel afterwards
@@ -6301,7 +6317,7 @@ onMounted(async () => {
       <header class="dumb-page-head mx-4 mt-2">
         <div class="dumb-page-head__copy flex flex-col gap-1">
           <div class="flex items-center gap-3">
-            <h1 class="dumb-page-title min-w-0 break-words">{{ service?.process_name }}</h1>
+            <h1 class="dumb-page-title min-w-0 break-words">{{ serviceDisplayName(service) }}</h1>
             <div :class="serviceStatusDotClass" :title="serviceStatusTitle" class="w-3 h-3 rounded-full" />
             <span
               v-if="serviceHealthDisplayStatus"
@@ -7516,7 +7532,7 @@ onMounted(async () => {
                         </a>
                       </div>
                       <div title="Repair, snapshot, and schedule symlink operations.">Manage repair, snapshot backup/restore, and backup scheduling for service symlink roots.</div>
-                      <div title="Used when roots override is empty." class="text-slate-400">Defaults include Decypharr, InfiniDysk, CLI Debrid, and Riven roots.</div>
+                      <div title="Used when roots override is empty." class="text-slate-400">Defaults include Decypharr, InfiniDysk, Clyde, and Riven roots.</div>
                     </div>
                 </div>
                 <div
@@ -8995,7 +9011,7 @@ onMounted(async () => {
                     class="whitespace-nowrap odd:bg-[var(--app-bg-soft)] even:bg-[var(--app-surface)]">
                     <td class="text-xs px-2 py-0.1">{{ formatLogTimestamp(log.timestamp) }}</td>
                     <td class="text-xs px-2 py-0.1">{{ log.level }}</td>
-                    <td class="text-xs px-2 py-0.1">{{ log.process }}</td>
+                    <td class="text-xs px-2 py-0.1">{{ serviceDisplayName(log.process) }}</td>
                     <td class="text-xs px-2 py-0.1">{{ log.message }}</td>
                   </tr>
                 </tbody>
@@ -9064,7 +9080,7 @@ onMounted(async () => {
                 class="whitespace-nowrap odd:bg-[var(--app-bg-soft)] even:bg-[var(--app-surface)]">
                 <td class="text-xs px-2 py-0.1">{{ formatLogTimestamp(log.timestamp) }}</td>
                 <td class="text-xs px-2 py-0.1">{{ log.level }}</td>
-                <td class="text-xs px-2 py-0.1">{{ log.process }}</td>
+                <td class="text-xs px-2 py-0.1">{{ serviceDisplayName(log.process) }}</td>
                 <td class="text-xs px-2 py-0.1">{{ log.message }}</td>
               </tr>
             </tbody>
@@ -9133,7 +9149,7 @@ onMounted(async () => {
                 class="whitespace-nowrap odd:bg-[var(--app-bg-soft)] even:bg-[var(--app-surface)]">
                 <td class="text-xs px-2 py-0.1">{{ formatLogTimestamp(log.timestamp) }}</td>
                 <td class="text-xs px-2 py-0.1">{{ log.level }}</td>
-                <td class="text-xs px-2 py-0.1">{{ log.process }}</td>
+                <td class="text-xs px-2 py-0.1">{{ serviceDisplayName(log.process) }}</td>
                 <td class="text-xs px-2 py-0.1">{{ log.message }}</td>
               </tr>
             </tbody>

@@ -90,8 +90,8 @@ test('CLI Debrid release, branch and exact source edits retain their selected ta
 
 test('CLI Debrid keeps its service identity and default symlink data path', () => {
   const action = { id: 'cli_debrid::account', service_key: 'cli_debrid', source: 'cli_debrid' }
-  assert.equal(setupChecklistGroups([action])[0].label, 'CLI Debrid')
-  assert.equal(setupChecklistGroups([action], [{ id: 'cli_debrid', service_key: 'cli_debrid', process_name: 'CLI Debrid' }])[0].label, 'CLI Debrid')
+  assert.equal(setupChecklistGroups([action])[0].label, 'Clyde')
+  assert.equal(setupChecklistGroups([action], [{ id: 'cli_debrid', service_key: 'cli_debrid', process_name: 'CLI Debrid' }])[0].label, 'Clyde')
   const capabilities = { symlink_repair: true }
   for (const name of ['CLI Debrid', 'My retained process']) {
     const rows = buildSettingsUtilityCatalog({ capabilities, processes: [{ config_key: 'cli_debrid', process_name: name, config: { enabled: true } }] })

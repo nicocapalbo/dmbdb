@@ -75,6 +75,11 @@ test('stable CLI service keys and canonical process spellings dispatch before ge
   const { serviceTypeLP } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'))
   for (const identity of [
     { serviceKey: 'cli_debrid', processName: 'My retained name' },
+    { serviceKey: 'clyde', processName: 'Clyde' },
+    { serviceKey: 'cli-debrid', processName: 'CLI-Debrid Main' },
+    { serviceKey: 'clidebrid', processName: 'Clyde Main' },
+    { serviceKey: 'unknown', processName: 'CLI Debrid Main' },
+    { serviceKey: 'unknown', processName: 'Clyde Archive' },
     { serviceKey: 'unknown', processName: 'CLI-Debrid' },
     { serviceKey: 'unknown', processName: 'CLI Debrid' },
   ]) {
