@@ -5,6 +5,7 @@ import { useProcessesStore } from '~/stores/processes.js'
 import { useStatusStore } from '~/stores/status.js'
 import useService from '~/services/useService.js'
 import { serviceBrandUrl } from '~/helper/serviceBrands.js'
+import { serviceDisplayName } from '~/helper/cliDebridIdentity.js'
 import { useDashboardPreferences } from '~/composables/useDashboardPreferences.js'
 import { feedLabel } from '~/helper/stackStatus.js'
 
@@ -27,11 +28,15 @@ const searchQuery = ref('')
 const showDisabled = ref(true)
 const scope = ref('all')
 const mapView = ref(defaultView.value === 'list' ? 'list' : 'map')
-const mapCanvasRef = ref(null)
+const mapPanelRef = ref(null)
+const mapPanelWidth = ref(1200)
 const graphCache = new Map()
 const GRAPH_CACHE_TTL_MS = 5 * 60 * 1000
 const GRAPH_CONCURRENCY = 4
 let graphRequestId = 0
+let mapLayoutObserver = null
+let mapResizeFallback = null
+let mapResizeListenerAttached = false
 let statusBaselineReady = false
 let previousObservedStates = new Map()
 
@@ -54,7 +59,7 @@ const orbitalFamilies = [
   { id: 'cyan', label: 'Control & platform', keys: [] },
 ]
 const familyForNode = (node) => {
-  const identity = `${node?.configKey || ''} ${node?.processName || ''}`.toLowerCase().replace(/[^a-z0-9]+/g, ' ')
+  const identity = `${node?.configKey || ''} ${node?.processName || ''} ${node?.label || ''}`.toLowerCase().replace(/[^a-z0-9]+/g, ' ')
   return orbitalFamilies.find(family => family.keys.some(key => identity.includes(key))) || orbitalFamilies.at(-1)
 }
 
@@ -82,34 +87,55 @@ const layout = computed(() => {
     family,
     nodes: allMapNodes.value.filter(node => familyForNode(node).id === family.id),
   })).filter(group => group.nodes.length)
-  const placedNodes = []
-  const width = 1760
-  const columns = 3
-  const columnGap = 230
-  const rowGap = 84
-  const panelWidth = 720
-  const maxRows = Math.max(1, ...grouped.map(group => Math.ceil(group.nodes.length / columns)))
-  const panelHeight = 100 + maxRows * rowGap
-  const height = Math.max(1120, panelHeight * 2 + 330)
+  const width = Math.max(320, Math.min(1500, Math.round(mapPanelWidth.value - 32)))
+  const familyColumns = width >= 820 ? 2 : 1
+  const familyGapX = 28
+  const familyGapY = 34
+  const horizontalGutter = 12
+  const familyWidth = (width - horizontalGutter * 2 - familyGapX * (familyColumns - 1)) / familyColumns
+  const nodeWidth = 202
+  const nodeGap = 24
+  const rowGap = 92
+  const nodeColumns = Math.max(1, Math.min(3, Math.floor((familyWidth - 36 + nodeGap) / (nodeWidth + nodeGap))))
+  const descriptors = grouped.map((group, index) => {
+    const rows = Math.max(1, Math.ceil(group.nodes.length / nodeColumns))
+    return { ...group, index, rows, height: 156 + (rows - 1) * rowGap }
+  })
+  const familyRows = Math.ceil(descriptors.length / familyColumns)
+  const rowHeights = Array.from({ length: familyRows }, (_, row) => Math.max(
+    0,
+    ...descriptors.slice(row * familyColumns, (row + 1) * familyColumns).map(group => group.height),
+  ))
+  const rowY = []
+  let contentBottom = 20
+  for (let row = 0; row < familyRows; row += 1) {
+    rowY[row] = contentBottom
+    contentBottom += rowHeights[row] + familyGapY
+  }
+  if (familyRows) contentBottom -= familyGapY
+
   const centerX = width / 2
-  const centerY = height / 2
-  const groups = grouped.map(({ family, nodes }) => {
-    const upper = family.id === 'violet' || family.id === 'amber'
-    const left = family.id === 'violet' || family.id === 'green'
-    const x = left ? 18 : width - 18 - panelWidth
-    const y = upper ? 24 : height - 24 - panelHeight
-    const anchorX = left ? x + panelWidth + 14 : x - 14
-    const anchorY = upper ? y + panelHeight + 14 : y - 14
+  const centerY = contentBottom + 132
+  const placedNodes = []
+  const groups = descriptors.map(({ family, nodes, index, rows, height: panelHeight }) => {
+    const column = index % familyColumns
+    const row = Math.floor(index / familyColumns)
+    const x = horizontalGutter + column * (familyWidth + familyGapX)
+    const y = rowY[row]
+    const nodeSpan = nodeColumns * nodeWidth + (nodeColumns - 1) * nodeGap
+    const originX = x + (familyWidth - nodeSpan) / 2 + nodeWidth / 2
     const familyLayout = layoutProcessMapNodes(nodes, {
-      columns,
-      columnGap,
+      columns: nodeColumns,
+      columnGap: nodeWidth + nodeGap,
       rowGap,
-      originX: x + 110,
-      originY: y + 120,
+      originX,
+      originY: y + 100,
       width,
-      height,
+      height: panelHeight,
     })
     placedNodes.push(...familyLayout.nodes.map(node => ({ ...node, workflowId: family.id })))
+    const anchorX = x + familyWidth / 2
+    const anchorY = y + panelHeight
     const dx = anchorX - centerX
     const dy = anchorY - centerY
     const distance = Math.hypot(dx, dy) || 1
@@ -122,7 +148,7 @@ const layout = computed(() => {
       label: family.label,
       x,
       y,
-      width: panelWidth,
+      width: familyWidth,
       height: panelHeight,
       count: nodes.length,
       anchorX,
@@ -131,7 +157,7 @@ const layout = computed(() => {
     }
   })
 
-  return { width, height, centerX, centerY, groups, nodes: placedNodes }
+  return { width, height: Math.max(360, centerY + 120), centerX, centerY, groups, nodes: placedNodes }
 })
 const visibleNodes = computed(() => {
   const query = searchQuery.value.trim().toLowerCase()
@@ -383,6 +409,7 @@ const loadGraph = async (processName, { force = false, preserveCache = false } =
 }
 
 const refreshSelectedGraphIfStale = () => {
+  if (minimalMode.value) return
   const processName = selectedProcessName.value
   const cached = processName ? graphCache.get(`${scope.value}:all-services`) : null
   if (!cached || graphLoading.value || graphCacheIsFresh(cached)) return
@@ -391,6 +418,37 @@ const refreshSelectedGraphIfStale = () => {
 
 const refreshSelectedGraphWhenVisible = () => {
   if (!document.hidden) refreshSelectedGraphIfStale()
+}
+
+const updateMapPanelWidth = () => {
+  const width = Math.round(mapPanelRef.value?.clientWidth || 0)
+  if (width > 0) mapPanelWidth.value = width
+}
+const observeMapPanel = () => {
+  if (!mapPanelRef.value) return
+  if (typeof ResizeObserver !== 'undefined') {
+    if (!mapLayoutObserver) {
+      mapLayoutObserver = new ResizeObserver(([entry]) => {
+        const width = Math.round(entry?.contentRect?.width || 0)
+        if (width > 0) mapPanelWidth.value = width
+      })
+    }
+    mapLayoutObserver.observe(mapPanelRef.value)
+    return
+  }
+  mapResizeFallback ||= updateMapPanelWidth
+  if (!mapResizeListenerAttached) {
+    window.addEventListener('resize', mapResizeFallback)
+    mapResizeListenerAttached = true
+  }
+  updateMapPanelWidth()
+}
+const stopObservingMapPanel = () => {
+  mapLayoutObserver?.disconnect()
+  if (mapResizeListenerAttached && mapResizeFallback) {
+    window.removeEventListener('resize', mapResizeFallback)
+    mapResizeListenerAttached = false
+  }
 }
 
 const selectService = (processName) => {
@@ -439,13 +497,14 @@ watch(minimalMode, (enabled) => {
   }
 })
 watch(defaultView, value => { mapView.value = value === 'list' ? 'list' : 'map' })
-watch([mapView, minimalMode], ([view, minimal]) => {
-  if (view !== 'map' || minimal) return
-  nextTick(() => {
-    const canvas = mapCanvasRef.value
-    if (canvas) canvas.scrollLeft = Math.max(0, (canvas.scrollWidth - canvas.clientWidth) / 2)
-  })
-}, { flush: 'post', immediate: true })
+watch(showMap, async visible => {
+  if (!visible) {
+    stopObservingMapPanel()
+    return
+  }
+  await nextTick()
+  observeMapPanel()
+})
 watch(() => [...statusStore.statusByName.entries()].map(([name, snapshot]) => ({
   name,
   status: String(snapshot?.status || 'unknown'),
@@ -479,6 +538,7 @@ watch(() => [...statusStore.statusByName.entries()].map(([name, snapshot]) => ({
 }, { flush: 'post' })
 
 onMounted(async () => {
+  observeMapPanel()
   window.addEventListener('focus', refreshSelectedGraphIfStale)
   document.addEventListener('visibilitychange', refreshSelectedGraphWhenVisible)
   if (statusStore.status !== 'connected' && !statusStore.installationPaused) {
@@ -489,13 +549,14 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   graphRequestId += 1
+  stopObservingMapPanel()
   window.removeEventListener('focus', refreshSelectedGraphIfStale)
   document.removeEventListener('visibilitychange', refreshSelectedGraphWhenVisible)
 })
 </script>
 
 <template>
-  <main class="process-map-page">
+  <main class="process-map-page" :class="{ 'is-minimal': minimalMode }">
     <header class="map-heading">
       <div class="map-heading-bridge" aria-hidden="true"><BridgeSignal class="process-map-bridge" /></div>
       <div class="map-heading-copy">
@@ -522,7 +583,7 @@ onBeforeUnmount(() => {
     </section>
 
     <section v-if="showMap" class="map-workspace">
-      <div class="map-panel">
+      <div ref="mapPanelRef" class="map-panel">
         <header class="map-panel-heading">
           <div>
             <p class="map-eyebrow">SERVICE FAMILY TOPOLOGY</p>
@@ -597,8 +658,15 @@ onBeforeUnmount(() => {
           :services="enabledServices"
           @select="selectService"
         />
+        <p
+          v-else-if="!minimalMode && mapView === 'dependencies' && !graph && !graphLoading && !graphError"
+          class="map-message map-empty-state"
+          role="status"
+        >
+          {{ selectedProcessName ? 'No dependency graph is loaded for this service yet. Use Refresh links to request it.' : 'Select a service to load its dependency paths.' }}
+        </p>
 
-        <div v-if="!minimalMode" ref="mapCanvasRef" class="map-canvas-scroll" :class="{ 'map-canvas-scroll--active': mapView === 'map' }" role="region" aria-label="Interactive map of all DUMB services">
+        <div v-if="!minimalMode && mapView === 'map'" class="map-canvas-scroll map-canvas-scroll--active" role="region" aria-label="Interactive map of all DUMB services">
           <svg
             class="process-map-svg"
             :viewBox="`0 0 ${layout.width} ${layout.height}`"
@@ -706,7 +774,7 @@ onBeforeUnmount(() => {
           </div>
         </section>
 
-        <section class="mobile-service-list" :class="{ 'mobile-service-list--active': mapView === 'list' || minimalMode }" aria-labelledby="mobile-service-list-title">
+        <section v-if="minimalMode || mapView === 'list'" class="mobile-service-list mobile-service-list--active" aria-labelledby="mobile-service-list-title">
           <h2 id="mobile-service-list-title">Services</h2>
           <button
             v-for="node in visibleNodes"
@@ -777,7 +845,7 @@ onBeforeUnmount(() => {
 
           <ul v-if="selectedLinks.length" class="inspector-links" aria-label="Visible relationships">
             <li v-for="link in selectedLinks" :key="link.id">
-              <strong>{{ link.source }}</strong> <span aria-hidden="true">→</span><span class="sr-only">provides to</span> <strong>{{ link.target }}</strong>
+              <strong>{{ serviceDisplayName(link.source) }}</strong> <span aria-hidden="true">→</span><span class="sr-only">provides to</span> <strong>{{ serviceDisplayName(link.target) }}</strong>
               <span class="inspector-link-kind">{{ edgeKindLabel(link) }}</span>
               <span v-if="edgeSignals(link).length" class="inspector-link-signals">{{ edgeSignals(link).join(' · ') }}</span>
             </li>
@@ -820,6 +888,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .process-map-page {
   height: auto;
+  min-width: 0;
   --map-cyan: #62e5d4;
   --map-violet: #9a8cff;
   --map-amber: #f0bf6a;
@@ -871,8 +940,8 @@ onBeforeUnmount(() => {
 .map-message { margin: 0; padding: .6rem .9rem; color: var(--app-text-muted); font-size: .78rem; }
 .map-error { color: var(--map-rose); background: color-mix(in srgb, var(--map-rose) 9%, transparent); }
 .map-error button { display: inline; padding: 0 .25rem; color: var(--map-cyan); text-decoration: underline; }
-.map-canvas-scroll { overflow-x: auto; overflow-y: visible; overscroll-behavior-x: contain; scrollbar-color: var(--app-border) transparent; }
-.process-map-svg { display: block; width: 100%; min-width: 760px; height: auto; color: var(--app-text); }
+.map-canvas-scroll { min-width: 0; max-width: 100%; overflow-x: auto; overflow-y: visible; overscroll-behavior-x: contain; scrollbar-color: var(--app-border) transparent; }
+.process-map-svg { display: block; width: 100%; min-width: 0; max-width: 100%; height: auto; color: var(--app-text); }
 .map-ground { fill: #081521; stroke: #1b3444; stroke-width: 1; }
 .map-grid-line { stroke: #21404c; stroke-opacity: .3; stroke-width: 1; }
 .map-grid-dot { fill: #47727b; opacity: .3; }
@@ -888,8 +957,9 @@ onBeforeUnmount(() => {
 .service-node-state { fill: #b0c2cf; font-size: 10px; }
 .service-node-key { fill: #91aab8; font-size: 10px; }
 .map-node-brand { display: grid; width: 38px; height: 38px; place-items: center; padding: 6px; border-radius: 9px; background: #edf2f8; color: #475569; }
-.map-node-brand img { display: block; width: 100%; height: 100%; object-fit: contain; transition: transform .22s ease, filter .22s ease; }
-.service-node:hover .map-node-brand img, .node-selected .map-node-brand img { transform: scale(1.12) rotate(-3deg); filter: drop-shadow(0 0 5px rgb(98 229 212 / 45%)); }
+.map-node-brand { transition: transform .22s ease, box-shadow .22s ease; }
+.map-node-brand img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.service-node:hover .map-node-brand, .node-selected .map-node-brand { transform: translateY(-2px); box-shadow: 0 0 12px color-mix(in srgb, var(--node-family, var(--map-cyan)) 35%, transparent); }
 .service-node-dot { fill: #8493a3; }
 .node-running .service-node-dot, .state-running { fill: var(--map-cyan); color: var(--map-cyan); }
 .node-idle .service-node-dot, .state-idle { fill: #76c9b2; color: #76c9b2; }
@@ -904,7 +974,16 @@ onBeforeUnmount(() => {
 .legend-dot.state-attention { background: var(--map-amber); }
 .legend-line { width: 1.2rem; height: 0; border-top: 2px solid var(--map-violet); }
 .soft-line { border-top-style: dashed; border-color: #8d98b6; }
-.mobile-service-list { display: none; }
+.mobile-service-list { display: none; min-width: 0; gap: .45rem; padding: .65rem; }
+.mobile-service-list--active { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
+.mobile-service-list h2 { grid-column: 1 / -1; margin: .2rem .25rem .25rem; color: var(--app-text-muted); font-size: .8rem; font-weight: 650; }
+.mobile-service-list button { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, auto); align-items: center; gap: .45rem .7rem; min-width: 0; width: 100%; padding: .62rem .7rem; border: 1px solid var(--app-border-soft); border-radius: .65rem; background: var(--app-bg); text-align: left; }
+.mobile-node-copy { display: flex; flex-direction: column; min-width: 0; gap: .12rem; }
+.mobile-node-copy strong { min-width: 0; color: var(--app-text); font-size: .8rem; line-height: 1.35; overflow-wrap: anywhere; }
+.mobile-node-copy small, .mobile-node-state { color: var(--app-text-faint); font-size: .68rem; line-height: 1.4; overflow-wrap: anywhere; }
+.mobile-node-meta { display: flex; flex-wrap: wrap; min-width: 0; gap: .15rem .5rem; }
+.mobile-node-copy .mobile-family-label { color: var(--node-family); }
+.mobile-node-state { min-width: 0; max-width: 7rem; text-align: right; }
 .service-inspector { display: flex; flex-direction: column; min-height: 28rem; padding: 1.15rem; }
 .inspector-heading { display: flex; align-items: center; gap: .8rem; }
 .inspector-orb { display: grid; place-items: center; width: 2.8rem; height: 2.8rem; flex: none; border: 1px solid color-mix(in srgb, var(--map-cyan) 45%, transparent); border-radius: 50%; color: var(--map-cyan); background: color-mix(in srgb, var(--map-cyan) 9%, var(--app-bg)); }
@@ -931,6 +1010,7 @@ onBeforeUnmount(() => {
 .service-inspector { overflow-wrap: anywhere; }
 .inspector-title { min-width: 0; }
 .inspector-description { margin-bottom: .75rem; }
+.inspector-description, .inspector-footnote { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 :global([data-appearance-mode=light] .process-map-page) {
   --map-cyan: #07695e;
   --map-violet: #5442ad;
@@ -1008,7 +1088,7 @@ onBeforeUnmount(() => {
 .map-search { background: var(--app-panel-deep); }
 .map-refresh { background: var(--app-bg-soft); transition: color .18s ease, border-color .18s ease, background .18s ease; }
 .map-canvas-scroll { padding: .8rem; background: radial-gradient(ellipse at 51% 6%, color-mix(in srgb, var(--orbital-cyan) 6%, transparent), transparent 46%); }
-.process-map-svg { min-width: 760px; border: 1px solid color-mix(in srgb, var(--orbital-cyan) 13%, var(--app-border-soft)); border-radius: 1rem; background: var(--app-panel-deep); }
+.process-map-svg { min-width: 0; border: 1px solid color-mix(in srgb, var(--orbital-cyan) 13%, var(--app-border-soft)); border-radius: 1rem; background: var(--app-panel-deep); }
 .map-ground { fill: var(--app-panel-deep); stroke: color-mix(in srgb, var(--orbital-cyan) 20%, var(--app-border-soft)); }
 .map-grid-line { stroke: var(--orbital-cyan); stroke-opacity: .08; }
 .map-grid-dot { fill: var(--orbital-cyan); opacity: .22; }
@@ -1033,7 +1113,7 @@ onBeforeUnmount(() => {
 .service-node-state { fill: var(--app-text-muted); }
 .service-node-key { fill: var(--app-text-faint); }
 .map-node-brand { box-shadow: 0 4px 14px rgb(0 0 0 / 18%); }
-.service-node:hover .map-node-brand img, .node-selected .map-node-brand img { filter: drop-shadow(0 0 5px color-mix(in srgb, var(--node-family) 65%, transparent)); }
+.service-node:hover .map-node-brand, .node-selected .map-node-brand { box-shadow: 0 0 12px color-mix(in srgb, var(--node-family) 35%, transparent); }
 .legend-dot.family-cyan { background: var(--orbital-cyan); }
 .legend-dot.family-violet { background: var(--orbital-violet); }
 .legend-dot.family-amber { background: var(--orbital-amber); }
@@ -1093,7 +1173,7 @@ onBeforeUnmount(() => {
 }
 @media (prefers-reduced-motion: reduce) {
   .edge-live, .node-active .service-node-dot, .connection-connected .eyebrow-beacon { animation: none; }
-  .service-node-shell, .map-node-brand img { transition: none; }
+  .service-node-shell, .map-node-brand { transition: none; }
 }
 @media (max-width: 1100px) {
   .map-workspace { grid-template-columns: minmax(0, 1fr); }
@@ -1114,18 +1194,9 @@ onBeforeUnmount(() => {
   .map-mobile-view-toggle button { min-height: 2.5rem; border-radius: .6rem; color: var(--app-text-muted); font-size: .78rem; }
   .map-mobile-view-toggle button[aria-pressed='true'] { color: var(--map-cyan); background: color-mix(in srgb, var(--map-cyan) 12%, var(--app-bg)); }
   .map-mobile-view-toggle { display: grid; }
-  .process-map-svg { min-width: 760px; }
+  .process-map-svg { min-width: 0; }
   .map-canvas-scroll { display: none; }
   .map-canvas-scroll--active { display: block; }
-  .mobile-service-list { display: none; gap: .45rem; padding: .65rem; }
-  .mobile-service-list--active { display: grid; }
-  .mobile-service-list h2 { margin: .2rem .25rem .25rem; font-size: .8rem; font-weight: 650; color: var(--app-text-muted); }
-  .mobile-service-list button { display: flex; align-items: center; justify-content: flex-start; gap: .7rem; min-width: 0; padding: .65rem; border: 1px solid var(--app-border-soft); border-radius: .7rem; background: var(--app-bg); text-align: left; }
-  .mobile-service-list button.mobile-node-selected { border-color: var(--map-cyan); background: color-mix(in srgb, var(--map-cyan) 8%, var(--app-bg)); }
-  .mobile-node-copy { display: flex; flex: 1; flex-direction: column; min-width: 0; gap: .12rem; }
-  .mobile-node-copy strong { overflow: hidden; color: var(--app-text); font-size: .8rem; text-overflow: ellipsis; white-space: nowrap; }
-  .mobile-node-copy small, .mobile-node-state { color: var(--app-text-faint); font-size: .68rem; }
-  .mobile-node-state { flex: none; }
   .service-inspector { min-height: 0; }
 }
 @media (max-width: 520px) {
@@ -1162,7 +1233,7 @@ onBeforeUnmount(() => {
 .bridge-core--live .bridge-core-ring--outer { animation: core-spin 25s linear infinite; transform-box: fill-box; transform-origin: center; }
 .bridge-core--live .bridge-core-ring--inner { animation: core-spin-reverse 17s linear infinite; transform-box: fill-box; transform-origin: center; }
 .managed-line { border-top-style: dashed; border-color: var(--orbital-cyan); }
-.process-map-svg { min-width: 1400px; }
+.process-map-svg { min-width: 0; }
 .map-canvas-scroll { background: radial-gradient(ellipse at 50% 50%, color-mix(in srgb, var(--orbital-cyan) 7%, transparent), transparent 42%); }
 .map-summary { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
 @keyframes core-spin { to { transform: rotate(360deg); } }
@@ -1210,15 +1281,12 @@ onBeforeUnmount(() => {
 .inspector-links li > strong:last-of-type { text-align: right; }
 .inspector-link-kind, .inspector-link-signals { grid-column: 1 / -1; color: var(--app-text-faint); font-size: .62rem; }
 .inspector-link-kind { color: var(--orbital-cyan); }
-:global([data-minimal-mode='true']) .process-map-page .map-heading-bridge { display: none; }
-:global([data-minimal-mode='true']) .process-map-page .map-heading { min-height: auto; }
-:global([data-minimal-mode='true']) .process-map-page .map-summary--minimal { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-:global([data-minimal-mode='true']) .process-map-page .mobile-service-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: .45rem; padding: .65rem; }
-:global([data-minimal-mode='true']) .process-map-page .mobile-service-list button { display: flex; align-items: center; justify-content: flex-start; gap: .7rem; min-width: 0; padding: .62rem .7rem; border: 1px solid var(--app-border-soft); border-radius: .65rem; background: var(--app-bg); text-align: left; }
-:global([data-minimal-mode='true']) .process-map-page .mobile-node-copy { display: flex; flex: 1; flex-direction: column; min-width: 0; gap: .12rem; }
-:global([data-minimal-mode='true']) .process-map-page .mobile-node-copy strong { overflow: hidden; color: var(--app-text); font-size: .79rem; text-overflow: ellipsis; white-space: nowrap; }
-:global([data-minimal-mode='true']) .process-map-page .mobile-node-copy small, :global([data-minimal-mode='true']) .process-map-page .mobile-node-state { color: var(--app-text-faint); font-size: .67rem; }
-:global([data-minimal-mode='true']) .process-map-page .mobile-node-state { flex: none; }
+.process-map-page.is-minimal .map-heading-bridge { display: none; }
+.process-map-page.is-minimal .map-heading { min-height: auto; }
+.process-map-page.is-minimal .map-summary--minimal { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.process-map-page.is-minimal .mobile-service-list { display: grid; }
+.process-map-page.is-minimal .mobile-service-list button { justify-content: flex-start; }
+.process-map-page.is-minimal .mobile-node-copy small, .process-map-page.is-minimal .mobile-node-state { font-size: .67rem; }
 .map-summary { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
 .activity-timeline { position: relative; display: flex; gap: .75rem; overflow-x: auto; margin: 1rem 0 0; padding: 0 0 .45rem; list-style: none; scrollbar-color: var(--app-border) transparent; }
 .activity-timeline::before { position: absolute; top: .36rem; right: .5rem; left: .5rem; height: 1px; background: linear-gradient(90deg, var(--orbital-cyan), color-mix(in srgb, var(--orbital-violet) 54%, transparent), transparent); content: ''; }
@@ -1229,7 +1297,7 @@ onBeforeUnmount(() => {
 .activity-event-copy span { font-size: .65rem; }
 .activity-event time { font-size: .61rem; }
 .activity-empty { padding: .8rem; border-left: 2px solid var(--orbital-cyan); background: color-mix(in srgb, var(--orbital-cyan) 5%, var(--app-bg)); }
-:global([data-appearance-theme='light']) .workflow-zone-shell { fill: color-mix(in srgb, var(--node-family) 5%, white); fill-opacity: .92; }
+:global([data-appearance-theme='light'] .process-map-page .workflow-zone-shell) { fill: color-mix(in srgb, var(--node-family) 5%, white); fill-opacity: .92; }
 @media (prefers-reduced-motion: reduce) { :global(.map-heading-bridge .bridge-pulse) { animation: none !important; } }
 @media (max-width: 760px) {
   .activity-heading { align-items: flex-start; flex-direction: column; }
@@ -1239,7 +1307,7 @@ onBeforeUnmount(() => {
   .activity-event { flex-basis: auto; padding: .65rem .7rem .65rem 1.4rem; }
   .activity-event-marker { top: .85rem; left: .05rem; }
   .activity-event-copy { grid-column: auto; }
-  .process-map-svg { min-width: 1400px; }
+  .process-map-svg { min-width: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .family-routes *, .bridge-core *, .activity-event-marker { animation: none !important; transition: none !important; }

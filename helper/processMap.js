@@ -1,3 +1,5 @@
+import { serviceDisplayName } from './cliDebridIdentity.js'
+
 export const PROCESS_MAP_WIDTH = 1100
 export const PROCESS_MAP_COLUMNS = 4
 
@@ -39,7 +41,7 @@ export const buildProcessMapNodes = (processes = [], statusByName = new Map(), g
     nodes.set(processName, {
       id: processName,
       processName,
-      label: processName,
+      label: serviceDisplayName(service) || processName,
       configKey: String(service?.config_key || service?.key || ''),
       enabled,
       configured: true,
@@ -63,7 +65,7 @@ export const buildProcessMapNodes = (processes = [], statusByName = new Map(), g
     nodes.set(processName, {
       id: processName,
       processName,
-      label: String(graphNode?.label || graphNode?.process_name || processName),
+      label: serviceDisplayName({ config_key: graphNode?.key, process_name: graphNode?.label || graphNode?.process_name || processName }) || String(graphNode?.label || graphNode?.process_name || processName),
       configKey: String(graphNode?.key || ''),
       enabled: null,
       configured: false,
