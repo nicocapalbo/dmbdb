@@ -10,7 +10,7 @@ export const SETTINGS_UTILITY_IDS = Object.freeze([
 ])
 const utilityIds = new Set(SETTINGS_UTILITY_IDS)
 const symlinkKeys = new Set(['decypharr', 'infinidysk', 'nzbdav', 'clidebrid', 'rivenbackend'])
-const healthDefaults = ['infinidysk', 'nzbdav', 'sonarr', 'radarr', 'lidarr', 'prowlarr', 'whisparr', 'bazarr', 'plex']
+const healthDefaults = ['infinidysk', 'nzbdav', 'sonarr', 'radarr', 'lidarr', 'sportarr', 'prowlarr', 'whisparr', 'bazarr', 'plex']
 const defaultRoots = new Set([
   '/mnt/debrid/decypharr_symlinks', '/mnt/debrid/infinidysk-symlinks',
   '/mnt/debrid/nzbdav-symlinks', '/mnt/debrid/clid_symlinks',

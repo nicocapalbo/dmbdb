@@ -465,6 +465,7 @@ const serviceDocsUrlByKey = {
   silo: 'https://dumbarr.com/dev/services/core/silo/',
   sonarr: 'https://dumbarr.com/services/core/sonarr/',
   radarr: 'https://dumbarr.com/services/core/radarr/',
+  sportarr: 'https://dumbarr.com/services/core/sportarr/',
   lidarr: 'https://dumbarr.com/services/core/lidarr/',
   prowlarr: 'https://dumbarr.com/services/core/prowlarr/',
   whisparr: 'https://dumbarr.com/services/core/whisparr/',
@@ -935,7 +936,7 @@ const activePostgresMigrationMessage = computed(() =>
   activePostgresMigrationJob.value?.progress?.message || 'Migration is running in the background.'
 )
 const databaseHealthFallbackServiceKeys = [
-  'infinidysk', 'nzbdav', 'sonarr', 'radarr', 'lidarr', 'prowlarr', 'whisparr', 'bazarr', 'plex',
+  'infinidysk', 'nzbdav', 'sonarr', 'radarr', 'lidarr', 'sportarr', 'prowlarr', 'whisparr', 'bazarr', 'plex',
 ]
 const databaseHealthServiceKeys = computed(() => new Set(
   (backendCapabilities.value?.database_health_service_keys || databaseHealthFallbackServiceKeys)

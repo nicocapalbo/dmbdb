@@ -33,7 +33,7 @@ export function setupChecklistFilteredActions(actions = [], status = 'attention'
 const familyNames = {
   infinidysk: 'InfiniDysk', cli_debrid: 'Clyde', clyde: 'Clyde', riven: 'Riven', decypharr: 'Decypharr',
   plex: 'Plex', jellyfin: 'Jellyfin', emby: 'Emby', silo: 'Silo Server', audiobookshelf: 'Audiobookshelf', sabnzbd: 'SABnzbd',
-  sonarr: 'Sonarr', radarr: 'Radarr', lidarr: 'Lidarr', chaptarr: 'Chaptarr', whisparr: 'Whisparr',
+  sonarr: 'Sonarr', radarr: 'Radarr', lidarr: 'Lidarr', sportarr: 'Sportarr', chaptarr: 'Chaptarr', whisparr: 'Whisparr',
   prowlarr: 'Prowlarr', profilarr: 'Profilarr', bazarr: 'Bazarr', seerr: 'Seerr',
   neutarr: 'NeutArr', cleanuparr: 'Cleanuparr', postgres: 'PostgreSQL', pgadmin: 'pgAdmin', setup: 'Shared connections',
 }

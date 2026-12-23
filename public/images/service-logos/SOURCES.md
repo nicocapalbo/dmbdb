@@ -6,6 +6,7 @@ Current inclusions are listed above the historical baseline. All artwork is serv
 
 These are service identifiers, not DUMB branding. Inclusion does not imply sponsorship, endorsement or affiliation. The original SVGs are served directly, without any conversion. The historical rows below refer to the removed gray variants, not these replacements.
 
+- `sportarr-upstream.png` — Sportarr contributors, unmodified `wwwroot/logo-64.png` from the [Sportarr Linux ARM64 release](https://github.com/Sportarr/Sportarr/releases/tag/v4.1.17.1127). [GPL-3.0](../../licenses/GPL-3.0.txt).
 - `plex-app.png` — [Plex app icon](https://watch.plex.tv/icons/icon-192x192.png), downloaded 2026-12-22. [Compatibility use and attribution](https://www.plex.tv/about/privacy-legal/plex-trademarks-and-guidelines/). Plex, the Plex Play logo and Plex Media Server are trademarks of Plex and used under a license.
 - `jellyfin-official.svg` — [Jellyfin Project, color icon](https://github.com/jellyfin/jellyfin-ux/blob/69a2b7b1237732a134dd501ff55b9404cf2d1601/logos/SVG/jellyfin-icon--color-on-dark.svg). [CC BY-SA 4.0](../../licenses/jellyfin-artwork.txt). [Interoperability policy](https://jellyfin.org/docs/general/contributing/branding/).
 - `authelia-official.svg` — [Authelia official cropped mark](https://github.com/authelia/authelia/blob/3c8039c39b7f30889301cddf27edf07a0967bf9b/docs/static/svgs/branding/logo-cropped.svg), [© 2026 Authelia](../../licenses/authelia-notice.txt). [Apache-2.0](../../licenses/authelia-artwork.txt), [branding guide](https://www.authelia.com/reference/guides/branding/).
@@ -254,6 +255,7 @@ The service names and behavior remain available. These images are not distribute
 SVG hashes below use Git-canonical LF line endings so the values remain stable on Windows and Linux; PNGs are hashed as raw bytes.
 
 ~~~text
+24f041da357066ab0c13c9c693536739dcd177b8f3224dea91167fd235cdaee3  public/images/service-logos/sportarr-upstream.png
 31f8399d9d0cb55c3896ecf72e3344e81d23c22cd9faf74081f65a201915bab3  public/images/service-logos/aiostreams-upstream.png
 8650c67c21d9c737e0366339110f2e3b849abe476c03e1e932870b3915cb4d3c  public/images/service-logos/altmount-upstream.png
 2463e4f96353d42e030b895231bd0ad18980313e4bbe648e78ed1047391cecb9  public/images/service-logos/audiobookshelf-upstream.png

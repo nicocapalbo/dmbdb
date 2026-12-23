@@ -15,6 +15,7 @@ export const SERVICE_KEY = {
   EMBY: "emby",
   NEUTARR: "neutarr",
   JELLYFIN: "jellyfin",
+  SPORTARR: "sportarr",
   LIDARR: "lidarr",
   MAINTAINERR: "maintainerr",
   MEDIASTORM: "mediastorm",

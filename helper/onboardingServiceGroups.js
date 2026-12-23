@@ -21,7 +21,7 @@ const categories = [
     key: 'library-automation',
     title: 'Library automation',
     description: 'Organize libraries, subtitles, profiles, and upgrades.',
-    serviceKeys: ['bazarr', 'chaptarr', 'cleanuparr', 'lidarr', 'maintainerr', 'kometa', 'neutarr', 'profilarr', 'radarr', 'sonarr', 'whisparr']
+    serviceKeys: ['bazarr', 'chaptarr', 'cleanuparr', 'lidarr', 'sportarr', 'maintainerr', 'kometa', 'neutarr', 'profilarr', 'radarr', 'sonarr', 'whisparr']
   },
   {
     key: 'media-playback',

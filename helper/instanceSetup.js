@@ -2,7 +2,7 @@ import { filterOnboardingAutomation } from "./cleanuparr.js"
 
 // Provider-owned Zurg and rclone must be created through their parent setup.
 export const independentInstances = new Set([
-  'radarr', 'sonarr', 'lidarr', 'whisparr', 'prowlarr',
+  'radarr', 'sonarr', 'lidarr', 'sportarr', 'whisparr', 'prowlarr',
   'seerr', 'neutarr', 'cleanuparr', 'profilarr', 'kometa',
 ])
 

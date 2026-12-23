@@ -37,6 +37,7 @@ const guided = reactive({
   useNeutarr: false,
   useProfilarr: true,
   splitNeutarr: false,
+  includeSports: false,
   includeMusic: false,
   includeAdult: false,
   multiQuality: false,
@@ -145,6 +146,7 @@ const onboardingCoreKeys = new Set([
   'radarr',
   'sonarr',
   'lidarr',
+  'sportarr',
   'prowlarr',
   'whisparr',
   'seerr',
@@ -167,9 +169,10 @@ async function applyGuidedSelection() {
   const altmountKey = findKey(['altmount'])
   const profilarrKey = findKey(['profilarr'])
 
-  const arrKeys = ['sonarr', 'radarr', 'lidarr', 'whisparr', 'prowlarr']
+  const arrKeys = ['sonarr', 'radarr', 'lidarr', 'sportarr', 'whisparr', 'prowlarr']
   const arrsForSelection = ['sonarr', 'radarr']
   const qualityArrs = new Set(['sonarr', 'radarr'])
+  if (guided.includeSports && available.has('sportarr')) arrsForSelection.push('sportarr')
   if (guided.includeMusic) arrsForSelection.push('lidarr')
   if (guided.includeAdult) arrsForSelection.push('whisparr')
   const qualityNames = guided.multiQuality
@@ -179,6 +182,7 @@ async function applyGuidedSelection() {
     if ((svc === 'sonarr' || svc === 'radarr') && guided.stack === 'both' && guided.combineArrs) return 'Combined'
     if ((svc === 'sonarr' || svc === 'radarr') && guided.stack === 'debrid') return 'Debrid'
     if ((svc === 'sonarr' || svc === 'radarr') && guided.stack === 'usenet') return 'Usenet'
+    if (svc === 'sportarr') return 'Sports'
     if (svc === 'lidarr') return 'Music'
     if (svc === 'whisparr') return 'Adult'
     return ''
@@ -243,7 +247,7 @@ async function applyGuidedSelection() {
   if (guided.useArrs) {
     const targetArrs = [...arrsForSelection]
     const enableNeutarrForArrs = (svc, instName = '') => {
-      if (!guided.useNeutarr) return
+      if (svc === 'sportarr' || !guided.useNeutarr) return
       const key = instName ? `${svc}::${instName}` : svc
       store._userServiceOptions[key] = {
         ...(store._userServiceOptions[key] || {}),
@@ -251,7 +255,7 @@ async function applyGuidedSelection() {
       }
     }
     const enableProfilarrForArrs = (svc, instName = '') => {
-      if (!guided.useProfilarr) return
+      if (svc === 'sportarr' || !guided.useProfilarr) return
       const key = instName ? `${svc}::${instName}` : svc
       store._userServiceOptions[key] = {
         ...(store._userServiceOptions[key] || {}),
@@ -272,6 +276,7 @@ async function applyGuidedSelection() {
         if (k === 'prowlarr') return { name: k, instance_name: 'Indexers' }
         if (k === automationKey.value) return { name: k, instance_name: 'Automation' }
         if (k === 'profilarr') return { name: k, instance_name: 'Profiles' }
+        if (k === 'sportarr') return { name: k, instance_name: 'Sports' }
         if (k === 'lidarr') return { name: k, instance_name: 'Music' }
         if (k === 'whisparr') return { name: k, instance_name: 'Adult' }
         return { name: k, instance_name: '' }
@@ -374,6 +379,7 @@ async function applyGuidedSelection() {
         if (k === 'prowlarr') return { name: k, instance_name: 'Indexers' }
         if (k === automationKey.value) return { name: k, instance_name: 'Automation' }
         if (k === 'profilarr') return { name: k, instance_name: 'Profiles' }
+        if (k === 'sportarr') return { name: k, instance_name: 'Sports' }
         if (k === 'lidarr') return { name: k, instance_name: 'Music' }
         if (k === 'whisparr') return { name: k, instance_name: 'Adult' }
         return { name: k, instance_name: '' }
@@ -548,7 +554,7 @@ watch(instanceNameBlocked, (v) => { store._instanceNameBlocked = v }, { immediat
                 <div>
                   <p class="font-semibold text-[var(--app-text)]">Use Arrs for automation?</p>
                   <div class="mt-2 flex gap-4">
-                    <label class="flex items-center gap-2" title="Enable Sonarr/Radarr (and optional Lidarr/Whisparr) automation.">
+                    <label class="flex items-center gap-2" title="Enable Sonarr/Radarr (and optional Lidarr/Sportarr/Whisparr) automation.">
                       <input type="radio" :value="true" v-model="guided.useArrs" class="accent-[var(--app-accent)]" />
                       <span>Yes</span>
                     </label>
@@ -654,6 +660,10 @@ watch(instanceNameBlocked, (v) => { store._instanceNameBlocked = v }, { immediat
                   <label class="flex items-center gap-2 bg-[var(--app-bg-soft)] rounded-md px-3 py-2" :class="guided.useArrs ? '' : 'opacity-60'" title="Enable Lidarr for music automation.">
                     <input type="checkbox" v-model="guided.includeMusic" :disabled="!guided.useArrs" class="accent-[var(--app-accent)]" />
                     <span>Include music automation (Lidarr)</span>
+                  </label>
+                  <label v-if="coreKeySet.has('sportarr')" class="flex items-center gap-2 bg-[var(--app-bg-soft)] rounded-md px-3 py-2" :class="guided.useArrs ? '' : 'opacity-60'" title="Enable Sportarr for sports replay automation.">
+                    <input type="checkbox" v-model="guided.includeSports" :disabled="!guided.useArrs" class="accent-[var(--app-accent)]" />
+                    <span>Include sports replay automation (Sportarr)</span>
                   </label>
                   <label class="flex items-center gap-2 bg-[var(--app-bg-soft)] rounded-md px-3 py-2" :class="guided.useArrs ? '' : 'opacity-60'" title="Enable Whisparr for adult content automation.">
                     <input type="checkbox" v-model="guided.includeAdult" :disabled="!guided.useArrs" class="accent-[var(--app-accent)]" />

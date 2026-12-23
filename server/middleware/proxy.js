@@ -43,12 +43,13 @@ const infiniDyskUiRouting = new Map();
 // NOTE: WebSocket proxies (wsProxy, uiServiceWsProxy) have been moved to server/plugins/websocket.ts
 
 const UI_SERVICE_COOKIE = 'dumb_ui_service';
-const ARR_API_SERVICES = new Set(['radarr', 'sonarr', 'lidarr', 'whisparr', 'prowlarr', 'chaptarr']);
+const ARR_API_SERVICES = new Set(['radarr', 'sonarr', 'lidarr', 'sportarr', 'whisparr', 'prowlarr', 'chaptarr']);
 const ARR_CLIENT_HEADERS = new Set([
   'x-prowlarr-client',
   'x-sonarr-client',
   'x-radarr-client',
   'x-lidarr-client',
+  'x-sportarr-client',
   'x-whisparr-client',
   'x-chaptarr-client',
 ]);
@@ -683,14 +684,14 @@ export default defineEventHandler(async (event) => {
       on: {
         proxyReq: (proxyReq, req) => {
           const service = getServiceFromRequestUrl(req.url);
-          const isChaptarr = getServiceType(service) === 'chaptarr';
+          const usesArrAuthCookies = ['chaptarr', 'sportarr'].includes(getServiceType(service));
           const isCleanuparr = getServiceType(service) === 'cleanuparr';
           const originalHeaderNames = Object.keys(req.headers);
-          prepareChaptarrRequest(req, isChaptarr ? service : null);
+          prepareChaptarrRequest(req, usesArrAuthCookies ? service : null);
           prepareCleanuparrRequest(req, isCleanuparr ? service : null);
           proxyReq.removeHeader('cookie');
           if (req.headers.cookie) proxyReq.setHeader('cookie', req.headers.cookie);
-          if (isChaptarr || isCleanuparr) {
+          if (usesArrAuthCookies || isCleanuparr) {
             for (const name of originalHeaderNames) {
               if (!Object.hasOwn(req.headers, name)) proxyReq.removeHeader(name);
             }
@@ -720,7 +721,7 @@ export default defineEventHandler(async (event) => {
           proxyRes.headers = headers;
           const chaptarrService = getServiceFromRequestUrl(req.url);
           if (getServiceType(chaptarrService) === 'cleanuparr') delete headers['set-cookie'];
-          if (getServiceType(chaptarrService) === 'chaptarr') {
+          if (['chaptarr', 'sportarr'].includes(getServiceType(chaptarrService))) {
             const cookies = chaptarrResponseCookies(headers['set-cookie'], chaptarrService);
             delete headers['set-cookie'];
             if (cookies.length) headers['set-cookie'] = cookies;
@@ -1630,7 +1631,7 @@ export default defineEventHandler(async (event) => {
       try { await loadUnknownEmbeddedServiceType(apiUrl, serviceFromUrl); }
       catch { rejectUnknownEmbeddedService(event.node.res); return; }
 
-      prepareChaptarrRequest(event.node.req, getServiceType(serviceFromUrl) === 'chaptarr' ? serviceFromUrl : null);
+      prepareChaptarrRequest(event.node.req, ['chaptarr', 'sportarr'].includes(getServiceType(serviceFromUrl)) ? serviceFromUrl : null);
       prepareCleanuparrRequest(event.node.req, getServiceType(serviceFromUrl) === 'cleanuparr' ? serviceFromUrl : null);
       if (getServiceType(serviceFromUrl) === 'cleanuparr') {
         return new Promise((resolve, reject) => {
@@ -1830,7 +1831,7 @@ export default defineEventHandler(async (event) => {
                     event.node.res.setHeader(key, rewriteNextAssetReferences(value, serviceFromUrl));
                   }
                 });
-                if (serviceType === 'chaptarr') {
+                if (['chaptarr', 'sportarr'].includes(serviceType)) {
                   const cookies = chaptarrResponseCookies(response.headers.getSetCookie(), serviceFromUrl);
                   event.node.res.removeHeader('set-cookie');
                   if (cookies.length) event.node.res.setHeader('Set-Cookie', cookies);
@@ -1875,7 +1876,7 @@ export default defineEventHandler(async (event) => {
                   event.node.res.setHeader(key, value);
                 }
               });
-              const responseCookies = serviceType === 'chaptarr'
+              const responseCookies = ['chaptarr', 'sportarr'].includes(serviceType)
                 ? chaptarrResponseCookies(response.headers.getSetCookie(), serviceFromUrl)
                 : response.headers.getSetCookie();
               event.node.res.removeHeader('set-cookie');

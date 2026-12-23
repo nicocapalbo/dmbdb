@@ -1142,7 +1142,7 @@ onMounted(() => {
         <p>Unmodified icons identify supported services. No affiliation or endorsement is implied.</p>
         <p>Plex, the Plex Play logo and Plex Media Server are trademarks of Plex and used under a license.</p>
         <p>Silo and the Silo logo are trademarks of Silo Media L.L.C. Icon © 2026 Silo Media L.L.C.</p>
-        <p>Sonarr, Radarr, Lidarr, Readarr, Whisparr and Bazarr contributors · <a href="/licenses/GPL-3.0.txt">GPL v3</a> · <a href="/licenses/sonarr-copyright.md">Sonarr credits</a></p>
+        <p>Sonarr, Radarr, Lidarr, Readarr, Sportarr, Whisparr and Bazarr contributors · <a href="/licenses/GPL-3.0.txt">GPL v3</a> · <a href="/licenses/sonarr-copyright.md">Sonarr credits</a></p>
         <p>Cleanuparr, Chaptarr, Navidrome, Kavita, NeutArr, Audiobookshelf, Riven and Tautulli · GPL v3. AIOStreams, Profilarr and Pulsarr · <a href="/licenses/AGPL-3.0.txt">AGPL v3</a>.</p>
         <p>Prowlarr · <a href="https://www.freepik.com/vectors/box" target="_blank" rel="noopener noreferrer">Box vector created by Freepik</a>.</p>
         <p>Traefik Proxy Admin · <a href="/licenses/tpa-notice.txt">Contributor notice</a> · <a href="/licenses/AGPL-3.0.txt">AGPL 3.0 or later</a>.</p>

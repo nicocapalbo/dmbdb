@@ -47,7 +47,7 @@ for (const [name, browserType] of [['chromium', chromium], ['firefox', firefox]]
     const upstream = http.createServer(async (req, res) => {
       if (req.url === '/config/service-ui-map') {
         res.setHeader('content-type', 'application/json')
-        res.end(JSON.stringify({ radarr: 'radarr', radarr_second: 'radarr', decypharr: 'decypharr', chaptarr: 'chaptarr', book_manager: 'chaptarr' }))
+        res.end(JSON.stringify({ radarr: 'radarr', radarr_second: 'radarr', decypharr: 'decypharr', chaptarr: 'chaptarr', book_manager: 'chaptarr', sportarr_sports: 'sportarr' }))
         return
       }
       const match = req.url.match(/^\/service\/ui\/([^/]+)(\/.*)$/)
@@ -81,7 +81,7 @@ for (const [name, browserType] of [['chromium', chromium], ['firefox', firefox]]
         res.end()
       } else {
         res.setHeader('content-type', 'text/html')
-        res.setHeader('set-cookie', ['chaptarr', 'book_manager'].includes(service)
+        res.setHeader('set-cookie', service === 'sportarr_sports' ? ['SportarrAuth=token; Path=/; HttpOnly'] : ['chaptarr', 'book_manager'].includes(service)
           ? ['CustomBooksAuth=example; Path=/chaptarr; HttpOnly', 'CustomBooksOidcAuth=oidc; Path=/chaptarr; HttpOnly']
           : [`${service}_session=example; Path=/; HttpOnly`, `${service}_csrf=example; Path=/`])
         res.end(html)
@@ -139,7 +139,7 @@ for (const [name, browserType] of [['chromium', chromium], ['firefox', firefox]]
       const failures = []
       const browserErrors = []
       const pages = []
-      for (const service of ['radarr', 'decypharr', 'radarr_second', 'chaptarr', 'book_manager']) {
+      for (const service of ['radarr', 'decypharr', 'radarr_second', 'chaptarr', 'book_manager', 'sportarr_sports']) {
         const page = await context.newPage()
         page.on('pageerror', (error) => failures.push(error.message))
         page.on('console', (message) => { if (message.type() === 'error') browserErrors.push(message.text()) })
@@ -223,7 +223,11 @@ for (const [name, browserType] of [['chromium', chromium], ['firefox', firefox]]
       }
       const sessionCookies = await context.cookies()
       for (const { service } of pages) {
-        if (['chaptarr', 'book_manager'].includes(service)) {
+        if (service === 'sportarr_sports') {
+          assert.ok(sessionCookies.some(cookie => cookie.name === 'dumb_chaptarr_sportarr_sports_SportarrAuth' && cookie.httpOnly))
+          assert.ok(seen.some(request => request.service === service && request.cookie === 'SportarrAuth=token'))
+          assert.ok(seen.filter(request => request.service === service).every(request => !request.cookie || request.cookie === 'SportarrAuth=token'))
+        } else if (['chaptarr', 'book_manager'].includes(service)) {
           assert.ok(sessionCookies.some(cookie => cookie.name === 'dumb_chaptarr_' + service + '_CustomBooksAuth' && cookie.httpOnly))
           assert.ok(seen.some(request => request.service === service && request.cookie.includes('CustomBooksAuth=example')))
           assert.ok(seen.filter(request => request.service === service).every(request => !/dumb_|radarr_|decypharr_/.test(request.cookie)))

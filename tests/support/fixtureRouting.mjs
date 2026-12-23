@@ -14,6 +14,7 @@ export const embeddedParentHtml = target => {
     : service === 'decypharr' ? '<html><body><iframe src="/ui/decypharr/" referrerpolicy="same-origin"></iframe></body></html>'
       : service === 'radarr_second' ? '<html><body><iframe src="/ui/radarr_second/" referrerpolicy="same-origin"></iframe></body></html>'
         : service === 'chaptarr' ? '<html><body><iframe src="/ui/chaptarr/" referrerpolicy="same-origin"></iframe></body></html>'
+          : service === 'sportarr_sports' ? '<html><body><iframe src="/ui/sportarr_sports/" referrerpolicy="same-origin"></iframe></body></html>'
           : service === 'book_manager' ? '<html><body><iframe src="/ui/book_manager/" referrerpolicy="same-origin"></iframe></body></html>' : null
 }
 

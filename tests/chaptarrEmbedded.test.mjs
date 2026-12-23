@@ -46,7 +46,7 @@ test('real WebSocket handler isolates Chaptarr sessions and preserves native Sig
   const forwarded = []
   const { plugin, logs } = await loadProxyHarness({
     apiUrl: 'http://backend.invalid',
-    fetchImpl: async () => new Response(JSON.stringify({ chaptarr: 'chaptarr', book_manager: 'chaptarr', radarr: 'radarr' }), { headers: { 'content-type': 'application/json' } }),
+    fetchImpl: async () => new Response(JSON.stringify({ chaptarr: 'chaptarr', book_manager: 'chaptarr', sports: 'sportarr', radarr: 'radarr' }), { headers: { 'content-type': 'application/json' } }),
     proxy: () => Object.assign(() => {}, { upgrade: req => forwarded.push({ url: req.url, headers: { ...req.headers } }) }),
   })
   let requestHook, upgrade
@@ -67,7 +67,12 @@ test('real WebSocket handler isolates Chaptarr sessions and preserves native Sig
   assert.equal(forwarded.at(-1).headers.cookie, 'CustomBooksAuth=session')
   assert.ok(logs.some(row => JSON.stringify(row).includes('apikey=[REDACTED]')))
   assert.ok(logs.every(row => !JSON.stringify(row).includes('native-key')))
-  for (const url of ['/ws/logs', '/ui/radarr/signalr']) {
+  await upgrade({ url: '/ui/sports/hubs/notifications', headers: {
+    host: 'example.test', cookie: cookie + '; dumb_chaptarr_sports_SportarrAuth=private', authorization: 'Bearer dashboard',
+  } }, { destroy() { throw new Error('Sportarr socket rejected') } }, Buffer.alloc(0))
+  assert.equal(forwarded.at(-1).headers.cookie, 'SportarrAuth=private')
+  assert.equal(forwarded.at(-1).headers.authorization, undefined)
+  for (const url of ['/ws/logs' , '/ui/radarr/signalr']) {
     await upgrade({ url, headers: { host: 'example.test', cookie, authorization: 'Bearer dashboard' } }, { destroy() { throw new Error('Unexpected rejected WebSocket') } }, Buffer.alloc(0))
     assert.doesNotMatch(forwarded.at(-1).headers.cookie, /dumb_chaptarr_/)
     assert.equal(forwarded.at(-1).headers.authorization, 'Bearer dashboard')

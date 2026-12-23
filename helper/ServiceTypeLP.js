@@ -137,6 +137,13 @@ export function serviceTypeLP({ logsRaw, serviceKey, processName, projectName })
   if (normalizedProcess.includes('postgres') || serviceKey === SERVICE_KEY.POSTGRES || serviceKey === SERVICE_KEY.POSTGRESS) {
     return parsePostgresLogs(logsRaw, processName)
   }
+  if (normalizedServiceKey === 'sportarr') {
+    // Serilog includes the UTC offset; preserve it when reading across time zones.
+    const levels = { VRB: 'TRACE', DBG: 'DEBUG', INF: 'INFO', WRN: 'WARN', ERR: 'ERROR', FTL: 'FATAL' }
+    const native = logsRaw.replace(/^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}) ([+-]\d\d:\d\d)\] \[([A-Z]{3})\] /gm,
+      (_, stamp, offset, level) => stamp + offset + '|' + (levels[level] || level) + '|Sportarr|')
+    return parseArrLogs(native, processName)
+  }
   if (['sonarr', 'radarr', 'prowlarr', 'lidarr', 'whisparr', 'chaptarr'].includes(String(serviceKey).toLowerCase())) {
     return parseArrLogs(logsRaw, processName)
   }
@@ -836,7 +843,7 @@ const parseZurg = (logsRaw, processName) => {
 }
 
 const parseArrLogs = (logsRaw, processName) => {
-  const logLineRegex = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?)\|([^|]+)\|([^|]+)\|([\s\S]*)$/;
+  const logLineRegex = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[+-]\d\d:\d\d)?)\|([^|]+)\|([^|]+)\|([\s\S]*)$/;
   const fallbackProcess = processName
     ? processName.trim().replace(' subprocess', '')
     : '';

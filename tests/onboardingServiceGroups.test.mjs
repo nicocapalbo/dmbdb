@@ -4,7 +4,7 @@ import { groupOnboardingServices } from '../helper/onboardingServiceGroups.js'
 
 const currentCoreKeys = [
   'plex', 'jellyfin', 'emby', 'silo', 'cli_debrid', 'decypharr', 'infinidysk',
-  'altmount', 'riven_backend', 'radarr', 'sonarr', 'lidarr', 'prowlarr',
+  'altmount', 'riven_backend', 'radarr', 'sonarr', 'lidarr', 'sportarr', 'prowlarr',
   'whisparr', 'seerr', 'neutarr', 'cleanuparr', 'profilarr',
 ]
 const currentOptionalKeys = [

@@ -79,7 +79,7 @@ const serviceMotionAccents = Object.freeze({
   jellyfin: '#00a4dc', plex: '#e5a00d', emby: '#52b54b', silo: '#48d597',
   audiobookshelf: '#f19b38', kavita: '#6650e8', navidrome: '#c945f3', kometa: '#e04a70',
   pulsarr: '#ff4d8d', tautulli: '#ff6c5c', mediastorm: '#66d5f3',
-  sonarr: '#35c759', radarr: '#f18a32', lidarr: '#00b4f0', readarr: '#5eae53',
+  sonarr: '#35c759', radarr: '#f18a32', sportarr: '#f43f5e', lidarr: '#00b4f0', readarr: '#5eae53',
   whisparr: '#f45e9a', prowlarr: '#e2b50e', bazarr: '#44a5f5', chaptarr: '#d975e8',
   cleanuparr: '#84cc16', neutarr: '#38bdf8', seerr: '#9b7bf7', overseerr: '#9b7bf7',
   zilean: '#e34d59', jackett: '#efb348', flaresolverr: '#f26836',
@@ -97,7 +97,7 @@ const serviceMotionFamily = computed(() => {
   const key = serviceMotionKey.value
   if (/^(dumb|dmb)(api|frontend)?(service)?$/.test(key)) return 'bridge'
   if (/^(jellyfin|plex|emby|silo|audiobookshelf|kavita|navidrome|kometa|pulsarr|tautulli|mediastorm)/.test(key)) return 'library'
-  if (/^(sonarr|radarr|lidarr|readarr|whisparr|bazarr|chaptarr|cleanuparr|neutarr|seerr|overseerr|jellyseerr|maintainerr|profilarr)/.test(key)) return 'catalog'
+  if (/^(sonarr|radarr|lidarr|sportarr|readarr|whisparr|bazarr|chaptarr|cleanuparr|neutarr|seerr|overseerr|jellyseerr|maintainerr|profilarr)/.test(key)) return 'catalog'
   if (/^(prowlarr|zilean|flaresolverr|jackett)/.test(key)) return 'discovery'
   if (/^(sabnzbd|qbittorrent|transmission|deluge|aria2|slskd|rclone)/.test(key)) return 'transfer'
   if (/^(riven|decypharr|altmount|infinidysk|clidebrid|clyde|aiostreams|zurg)/.test(key)) return 'bridge'

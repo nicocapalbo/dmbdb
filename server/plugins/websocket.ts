@@ -42,7 +42,7 @@ export default defineNitroPlugin(async (nitroApp) => {
 
   const UI_SERVICE_COOKIE = 'dumb_ui_service';
   const WEB_UI_SERVICES = new Set(['emby', 'jellyfin']);
-  const ARR_API_SERVICES = new Set(['radarr', 'sonarr', 'lidarr', 'whisparr', 'prowlarr', 'chaptarr']);
+  const ARR_API_SERVICES = new Set(['radarr', 'sonarr', 'lidarr', 'sportarr', 'whisparr', 'prowlarr', 'chaptarr']);
 
   // Load service name to config_key mapping
   // Note: This runs at server startup before any auth context is available
@@ -158,7 +158,7 @@ export default defineNitroPlugin(async (nitroApp) => {
               else if (await lookupCleanuparrServiceType(apiUrl, serviceFromUrl, fetch) === 'cleanuparr') serviceTypeMap[serviceFromUrl] = 'cleanuparr';
             } catch { socket.destroy(); return; }
           }
-          prepareChaptarrRequest(req, getServiceType(serviceFromUrl) === 'chaptarr' ? serviceFromUrl : null);
+          prepareChaptarrRequest(req, ['chaptarr', 'sportarr'].includes(getServiceType(serviceFromUrl)) ? serviceFromUrl : null);
           prepareCleanuparrRequest(req, getServiceType(serviceFromUrl) === 'cleanuparr' ? serviceFromUrl : null);
           stripUiProxyCookies(req, serviceFromUrl, getServiceType(serviceFromUrl));
           prepareSiloRequest(req, isSiloService(serviceFromUrl, getServiceType(serviceFromUrl)) ? serviceFromUrl : null);
@@ -204,7 +204,7 @@ export default defineNitroPlugin(async (nitroApp) => {
             // Rewrite the URL to include /ui/{service} prefix
             req.url = `/ui/${cookieService}${url}`;
             console.log('[Service WebSocket] Rewriting:', logUrl, '->', redactWebSocketUrl(req.url), 'Service:', cookieService, 'Type:', cookieServiceType);
-            prepareChaptarrRequest(req, cookieServiceType === 'chaptarr' ? cookieService : null);
+            prepareChaptarrRequest(req, ['chaptarr', 'sportarr'].includes(cookieServiceType) ? cookieService : null);
             stripUiProxyCookies(req, cookieService, cookieServiceType);
             (uiWsProxy as any).upgrade(req, socket, head);
             return;

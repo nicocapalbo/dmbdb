@@ -1,5 +1,7 @@
 import { normalizeEmbeddedService } from './embeddedRequestContext.js'
 
+// Sportarr also uses ASP.NET authentication. Keep its cookies separate
+// even when an instance is named like a different application.
 const COOKIE_PREFIX = 'dumb_chaptarr_'
 const prepared = Symbol('chaptarr request cookies')
 const nativeCookie = name => /^[A-Za-z0-9]+(?:Auth|OidcAuth|PlexAuth)(?:C[0-9]+)?$/.test(name)

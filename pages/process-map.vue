@@ -47,7 +47,7 @@ const orbitalFamilies = [
   {
     id: 'violet',
     label: 'Discovery & automation',
-    keys: ['sonarr', 'radarr', 'lidarr', 'whisparr', 'prowlarr', 'bazarr', 'profilarr', 'seerr', 'overseerr', 'neutarr', 'maintainerr', 'pulsarr', 'jackett', 'flaresolverr', 'chaptarr', 'readarr', 'aiostreams', 'kometa'],
+    keys: ['sonarr', 'radarr', 'lidarr', 'sportarr', 'whisparr', 'prowlarr', 'bazarr', 'profilarr', 'seerr', 'overseerr', 'neutarr', 'maintainerr', 'pulsarr', 'jackett', 'flaresolverr', 'chaptarr', 'readarr', 'aiostreams', 'kometa'],
   },
   {
     id: 'amber',

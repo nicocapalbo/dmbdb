@@ -6,6 +6,7 @@ export const SERVICE_BRAND_ICONS = Object.freeze({
   cli_debrid: 'cli-debrid.svg', clyde: 'cli-debrid.svg', cli_battery: 'cli-battery.svg',
   sonarr: 'sonarr-upstream.svg',
   radarr: 'radarr-upstream.svg',
+  sportarr: 'sportarr-upstream.png',
   lidarr: 'lidarr-upstream.svg',
   readarr: 'readarr-upstream.svg',
   whisparr: 'whisparr-upstream.svg',
@@ -91,7 +92,7 @@ export const serviceSymbolColor = service => {
 // Use locally bundled Material Symbols, not third-party logo substitutes.
 const serviceSymbols = {
   plex: 'play_circle', jellyfin: 'video_library', emby: 'live_tv', silo: 'play_circle',
-  radarr: 'movie', sonarr: 'tv', lidarr: 'music_note', bazarr: 'subtitles',
+  radarr: 'movie', sonarr: 'tv', lidarr: 'music_note', sportarr: 'sports_soccer', bazarr: 'subtitles',
   readarr: 'book', chaptarr: 'auto_stories', whisparr: 'theaters', prowlarr: 'travel_explore',
   navidrome: 'headphones', kavita: 'menu_book', audiobookshelf: 'headphones',
   kometa: 'collections', seerr: 'playlist_add', overseerr: 'playlist_add', jellyseerr: 'playlist_add',

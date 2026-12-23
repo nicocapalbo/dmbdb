@@ -239,7 +239,7 @@ const altmountMountType = ref()
 const isRclone = computed(() => serviceKey.value === 'rclone')
 const isRcloneDependency = computed(() => isRclone.value && parentKey.value && parentKey.value !== serviceKey.value)
 
-const supportsCombinedCoreService = computed(() => ['sonarr', 'radarr', 'whisparr', 'lidarr', 'neutarr', 'cleanuparr', 'profilarr'].includes(serviceKey.value))
+const supportsCombinedCoreService = computed(() => ['sonarr', 'radarr', 'whisparr', 'lidarr', 'sportarr', 'neutarr', 'cleanuparr', 'profilarr'].includes(serviceKey.value))
 const coreServiceOptions = computed(() => {
   const options = [
     { label: 'decypharr', value: 'decypharr' },
