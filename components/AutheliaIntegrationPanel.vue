@@ -778,6 +778,7 @@
 <script setup>
 import axios from 'axios'
 import { autheliaIntegrationRepository } from '~/services/autheliaIntegration.js'
+import { createUniqueRequestKey } from '~/helper/uniqueRequestKey.js'
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 
 const props = defineProps({
@@ -1066,7 +1067,7 @@ const loadTpaDomains = async ({ fresh = false, bypassPending = false, bypassKey 
 
 const load = async ({ fresh = false, bypassPending = false, bypassKey = null } = {}) => {
   const generation = ++loadGeneration
-  const effectiveBypassKey = bypassKey ?? `integration-${generation}`
+  const effectiveBypassKey = bypassKey ?? createUniqueRequestKey('integration')
   loading.value = true
   try {
     const loadedStatus = await autheliaIntegrationRepository.getStatus({ fresh, bypassPending, bypassKey: effectiveBypassKey })

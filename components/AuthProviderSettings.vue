@@ -281,6 +281,7 @@
 <script setup>
 import axios from 'axios'
 import { autheliaIntegrationRepository } from '~/services/autheliaIntegration.js'
+import { createUniqueRequestKey } from '~/helper/uniqueRequestKey.js'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { authRepository } from '@/services/auth'
 import { useAuthStore } from '@/stores/auth'
@@ -466,23 +467,21 @@ const loadManagedAuthelia = async ({ fresh = false, bypassPending = false, bypas
 }
 
 const ensureManagedAutheliaRoute = async () => {
-  let integrationStatus = managedAutheliaStatus.value
-  const saveBypassKey = `auth-provider-save-${loadGeneration}`
-  if (managedAutheliaStatusError.value || !integrationStatus) {
-    try {
-      integrationStatus = await autheliaIntegrationRepository.getStatus({
-        fresh: true,
-        bypassPending: true,
-        bypassKey: saveBypassKey,
-      })
-      managedAutheliaStatus.value = integrationStatus
-      managedAutheliaStatusError.value = ''
-    } catch (error) {
-      throw new Error(
-        error.response?.data?.detail
-          || 'Managed Authelia status could not be verified before linking.',
-      )
-    }
+  const saveBypassKey = createUniqueRequestKey('auth-provider-save')
+  let integrationStatus
+  try {
+    integrationStatus = await autheliaIntegrationRepository.getStatus({
+      fresh: true,
+      bypassPending: true,
+      bypassKey: saveBypassKey,
+    })
+    managedAutheliaStatus.value = integrationStatus
+    managedAutheliaStatusError.value = ''
+  } catch (error) {
+    throw new Error(
+      error.response?.data?.detail
+        || 'Managed Authelia status could not be verified before linking.',
+    )
   }
   if (integrationStatus?.tpa?.enabled !== true) return null
 
@@ -521,7 +520,7 @@ const ensureManagedAutheliaRoute = async () => {
 
 const load = async ({ fresh = false, bypassPending = false, bypassKey = null } = {}) => {
   const generation = ++loadGeneration
-  const effectiveBypassKey = bypassKey ?? `auth-provider-${generation}`
+  const effectiveBypassKey = bypassKey ?? createUniqueRequestKey('auth-provider')
   loading.value = true
   try {
     await loadManagedAuthelia({
