@@ -106,6 +106,12 @@ TOML
   }
 }
 
+if [[ ${GITHUB_EVENT_NAME:-} == pull_request ]]; then
+  # GitHub can rebuild the merge ref against a newer base than the event.
+  # Compare like-for-like, and never scan another head on a superseded run.
+  [[ $(git rev-parse HEAD^2) == "${HEAD_SHA:-}" ]] || exit 2
+  BASE_SHA=$(git rev-parse HEAD^1)
+fi
 if [[ ${GITHUB_EVENT_NAME:-} == pull_request || -n ${BASE_SHA:-}${HEAD_SHA:-} ]]; then
   [[ ${BASE_SHA:-} =~ ^[0-9a-f]{40}$ && ${HEAD_SHA:-} =~ ^[0-9a-f]{40}$ ]] || exit 2
   git cat-file -e "$BASE_SHA^{commit}"
