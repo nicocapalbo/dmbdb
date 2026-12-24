@@ -78,6 +78,19 @@ test('does not share capability requests with different timeouts', async () => {
   ])
 })
 
+test('preserves the original no-timeout capability request shape', async () => {
+  const calls = []
+  const repository = createCapabilitiesRepository({
+    get: (...args) => {
+      calls.push(args)
+      return Promise.resolve({ data: { supported: true } })
+    },
+  })
+
+  assert.deepEqual(await repository.getCapabilities(), { supported: true })
+  assert.deepEqual(calls, [['/api/process/capabilities']])
+})
+
 test('processService coalesces concurrent capability requests and retries after failure', async () => {
   const response = deferred()
   let calls = 0
