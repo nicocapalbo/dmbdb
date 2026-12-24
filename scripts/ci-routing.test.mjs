@@ -41,8 +41,15 @@ test('release, push, missing, stale, empty and truncated comparisons stay full',
 
 test('the aggregate gate always checks success for every validation job', () => {
   const workflow = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
-  const gate = workflow.split('\n  ci-gate:\n')[1];
-  assert.match(gate, /if: always\(\)/);
+  const job = name => workflow.split('\n  ' + name + ':\n')[1].split(/\n  [^ \n]/, 1)[0];
+  const gate = job('ci-gate');
+  assert.match(gate, /^    if: always\(\)$/m);
+  assert.match(job('development-issues'), /^    needs: \[test-and-build, dev-version, ci-gate\]$/m);
+  const version = job('dev-version');
+  const reporting = version.indexOf('      - name: Test change routing');
+  const audit = version.indexOf('      - name: Audit release calculator dependencies');
+  assert.ok(audit >= 0 && reporting > audit);
+  assert.match(version.slice(reporting), /^        continue-on-error: true$/m);
   const jobs = ['test-and-build', 'dev-version'];
   assert.ok(gate.includes('needs: [' + jobs.join(', ') + ']'));
   const checks = jobs.map(job => {
