@@ -1,0 +1,89 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+
+import { createAutheliaIntegrationRepository } from '../services/autheliaIntegration.js'
+
+const deferred = () => {
+  let resolve
+  let reject
+  const promise = new Promise((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise
+    reject = rejectPromise
+  })
+  return { promise, resolve, reject }
+}
+
+test('coalesces overlapping status calls and refreshes after settle', async () => {
+  const first = deferred()
+  let calls = 0
+  const repository = createAutheliaIntegrationRepository({
+    get: (url) => {
+      assert.equal(url, '/api/integrations/authelia/status')
+      calls += 1
+      return calls === 1 ? first.promise : Promise.resolve({ data: { calls } })
+    },
+  })
+
+  const firstCall = repository.getStatus()
+  const secondCall = repository.getStatus()
+  await Promise.resolve()
+  assert.equal(calls, 1)
+
+  first.resolve({ data: { calls } })
+  assert.deepEqual(await Promise.all([firstCall, secondCall]), [
+    { calls: 1 },
+    { calls: 1 },
+  ])
+  assert.deepEqual(await repository.getStatus(), { calls: 2 })
+  assert.equal(calls, 2)
+})
+
+test('clears a rejected status request so the next call retries', async () => {
+  let calls = 0
+  const repository = createAutheliaIntegrationRepository({
+    get: () => {
+      calls += 1
+      return calls === 1
+        ? Promise.reject(new Error('temporary failure'))
+        : Promise.resolve({ data: { recovered: true } })
+    },
+  })
+
+  await assert.rejects(repository.getStatus(), /temporary failure/)
+  assert.deepEqual(await repository.getStatus(), { recovered: true })
+  assert.equal(calls, 2)
+})
+
+test('coalesces TPA domain calls independently from status calls', async () => {
+  const status = deferred()
+  const domains = deferred()
+  const calls = []
+  const repository = createAutheliaIntegrationRepository({
+    get: (url) => {
+      calls.push(url)
+      if (url.endsWith('/status')) return status.promise
+      return domains.promise
+    },
+  })
+
+  const statusCall = repository.getStatus()
+  const statusAgain = repository.getStatus()
+  const domainsCall = repository.getTpaDomains()
+  const domainsAgain = repository.getTpaDomains()
+  await Promise.resolve()
+
+  assert.deepEqual(calls, [
+    '/api/integrations/authelia/status',
+    '/api/integrations/authelia/tpa-domains',
+  ])
+  status.resolve({ data: { enabled: true } })
+  domains.resolve({ data: { domains: [] } })
+  assert.deepEqual(await Promise.all([statusCall, statusAgain]), [
+    { enabled: true },
+    { enabled: true },
+  ])
+  assert.deepEqual(await Promise.all([domainsCall, domainsAgain]), [
+    { domains: [] },
+    { domains: [] },
+  ])
+})

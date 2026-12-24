@@ -777,6 +777,7 @@
 
 <script setup>
 import axios from 'axios'
+import { autheliaIntegrationRepository } from '~/services/autheliaIntegration.js'
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 
 const props = defineProps({
@@ -1029,7 +1030,7 @@ const loadTpaDomains = async () => {
   tpaDomainsLoading.value = true
   tpaDomainsError.value = ''
   try {
-    const result = (await axios.get('/api/integrations/authelia/tpa-domains')).data
+    const result = await autheliaIntegrationRepository.getTpaDomains()
     tpaDomains.value = Array.isArray(result?.domains) ? result.domains : []
     tpaRouteApplications.value = Array.isArray(result?.route_applications)
       ? result.route_applications
@@ -1061,7 +1062,7 @@ const loadTpaDomains = async () => {
 const load = async () => {
   loading.value = true
   try {
-    status.value = (await axios.get('/api/integrations/authelia/status')).data
+    status.value = await autheliaIntegrationRepository.getStatus()
     if (!status.value?.managed?.verification_code_helper) {
       clearVerificationCode()
     }
