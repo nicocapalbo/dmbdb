@@ -11,8 +11,8 @@
 </div>
 
 <div align="center">
-  <a href="https://github.com/nicocapalbo/dmbdb/releases">
-    <img alt="Latest release" src="https://img.shields.io/github/v/release/nicocapalbo/dmbdb?style=for-the-badge" />
+  <a href="https://github.com/I-am-PUID-0/dmbdb/releases">
+    <img alt="Latest release" src="https://img.shields.io/github/v/release/I-am-PUID-0/dmbdb?style=for-the-badge" />
   </a>
   <a href="https://discord.gg/8dqKUBtbp5">
     <img alt="Join the DUMB Discord" src="https://img.shields.io/badge/Discord-Join%20the%20community-5865F2?style=for-the-badge&logo=discord&logoColor=white" />
@@ -23,8 +23,8 @@
   <a href="LICENSE">
     <img alt="License: GPL v3" src="https://img.shields.io/badge/License-GPLv3-blue?style=for-the-badge" />
   </a>
-  <a href="https://github.com/nicocapalbo/dmbdb/actions/workflows/codeql.yml">
-    <img alt="CodeQL" src="https://img.shields.io/github/actions/workflow/status/nicocapalbo/dmbdb/codeql.yml?branch=main&amp;label=CodeQL&amp;style=for-the-badge" />
+  <a href="https://github.com/I-am-PUID-0/dmbdb/actions/workflows/codeql.yml">
+    <img alt="CodeQL" src="https://img.shields.io/github/actions/workflow/status/I-am-PUID-0/dmbdb/codeql.yml?branch=dev&amp;label=CodeQL&amp;style=for-the-badge" />
   </a>
 </div>
 
@@ -140,12 +140,14 @@ in `package.json`. This minimum covers the locked Nuxt install/build requirement
 dmbdb is licensed under the
 [GNU General Public License version 3](LICENSE).
 
+Originally created by [nicocapalbo](https://github.com/nicocapalbo).
+
 ## Project links
 
 - [DUMB repository](https://github.com/I-am-PUID-0/DUMB)
 - [DUMB documentation](https://dumbarr.com)
 - [Frontend guides](https://dumbarr.com/frontend/)
-- [dmbdb releases](https://github.com/nicocapalbo/dmbdb/releases)
+- [dmbdb releases](https://github.com/I-am-PUID-0/dmbdb/releases)
 - [Security policy](SECURITY.md)
 - [Contributor guide](CONTRIBUTING.md)
 - [Changelog](CHANGELOG.md)

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { frontendBuildDisplay, frontendInstalledSource } from '../helper/frontendSource.js'
 
-const source = { schema_version: 1, repository: 'nicocapalbo/dmbdb', source_kind: 'branch', requested_ref: 'dev', commit_sha: 'a'.repeat(40), package_version: '1.91.0' }
+const source = { schema_version: 1, repository: 'I-am-PUID-0/dmbdb', source_kind: 'branch', requested_ref: 'dev', commit_sha: 'a'.repeat(40), package_version: '1.91.0' }
 const frontend = installed_source => [{ config_key: 'dumb_frontend', installed_source }]
 const release = { label: 'v1.91.0', title: '' }
 
@@ -51,4 +51,10 @@ test('About identifies branch and commit provenance while release and API rows r
   assert.equal(frontendInstalledSource('1.91.0', frontend({ ...source, package_version: '1.92.0' })), null)
   assert.equal(frontendInstalledSource('1.91.0', [{ config_key: 'dumb_api_service', installed_source: source }]), null)
   assert.deepEqual(frontendBuildDisplay('v2.24.0-dev.3', [{ config_key: 'dumb_api_service', installed_source: source }]), { label: 'v2.24.0-dev.3', title: '' })
+})
+
+test('pre-transfer builds keep their original provenance without accepting unrelated forks', () => {
+  const legacy = { ...source, repository: 'nicocapalbo/dmbdb' }
+  assert.equal(frontendInstalledSource('1.91.0', frontend(legacy)), legacy)
+  assert.equal(frontendInstalledSource('1.91.0', frontend({ ...source, repository: 'other/dmbdb' })), null)
 })

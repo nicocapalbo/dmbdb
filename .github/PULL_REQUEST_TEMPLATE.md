@@ -47,3 +47,8 @@ work.
 
 Add rollout notes, compatibility concerns, screenshots, or anything reviewers
 should know.
+
+## Related issues
+
+Use non-closing references (for example, `Refs #123`). For completed dashboard
+issues, end the squash message with one `Issue-ready: #123` line per issue.

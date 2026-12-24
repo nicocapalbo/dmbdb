@@ -88,3 +88,23 @@ jobs:
 
       - name: Audit release calculator dependencies
         run: npm audit --prefix scripts/dev-version --audit-level=moderate
+
+  development-issues:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    needs: [test-and-build, dev-version]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    concurrency:
+      group: dashboard-issue-publication
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Notify issues included in the tested dev revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/issue-lifecycle.mjs publish

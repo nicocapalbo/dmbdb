@@ -58,6 +58,8 @@ class DevVersionWorkflowTests(unittest.TestCase):
                 self.assertNotIn("secrets.", step)
         self.assertEqual(self.workflow.count("secrets.RELEASE_PLEASE_TOKEN"), 1)
         self.assertIn("token: ${{ secrets.RELEASE_PLEASE_TOKEN }}", self.release)
+        self.assertIn("target-branch: main", self.release)
+        self.assertIn("github.ref == 'refs/heads/main'", self.release)
         self.assertNotRegex(self.workflow, r"(?m)^env:")
 
     def test_publication_runs_after_the_actual_calculator_and_publisher_tests(self):

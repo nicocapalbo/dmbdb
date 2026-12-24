@@ -21,7 +21,7 @@ async function open(browser, fixture, actor = 'a', { serviceName = 'NeutArr Infi
   await context.route('**/*', route => {
     const address = route.request().url()
     if (new URL(address).origin === fixture.origin) return route.continue()
-    if (['https://api.github.com/repos/I-am-PUID-0/DUMB/contributors', 'https://api.github.com/repos/nicocapalbo/dmbdb/contributors'].includes(address)) return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
+    if (['https://api.github.com/repos/I-am-PUID-0/DUMB/contributors', 'https://api.github.com/repos/I-am-PUID-0/dmbdb/contributors'].includes(address)) return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
     return route.abort()
   })
   const page = await context.newPage()

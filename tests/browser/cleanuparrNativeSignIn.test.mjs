@@ -24,7 +24,7 @@ async function open(browser, fixture, actor = 'a', { instance = 'InfiniDysk', tr
   await context.route('**/*', request => {
     const address = request.request().url()
     if (new URL(address).origin === fixture.origin) return request.continue()
-    if (['https://api.github.com/repos/I-am-PUID-0/DUMB/contributors', 'https://api.github.com/repos/nicocapalbo/dmbdb/contributors'].includes(address)) return request.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
+    if (['https://api.github.com/repos/I-am-PUID-0/DUMB/contributors', 'https://api.github.com/repos/I-am-PUID-0/dmbdb/contributors'].includes(address)) return request.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
     return request.abort()
   })
   const page = await context.newPage(), errors = []
