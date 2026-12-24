@@ -192,3 +192,18 @@ test('retry after Done cleans up the label without another notification', t => {
   assert.deepEqual(comments, []);
   assert.deepEqual(writes, [['repos/{owner}/{repo}/issues/12/labels/Pushed%20to%20Dev%20Branch', 'DELETE']]);
 });
+
+test('a new feature gets one voting hint; no issue body edits, replay spam or manual backfill', t => {
+  const current = issue('Todo', ['enhancement']);
+  const { comments, writes, request } = publication(t, current);
+  process.env.GITHUB_EVENT_NAME = 'workflow_dispatch';
+  update('intake', 12, undefined, request);
+  assert.equal(comments.length, 0);
+  process.env.GITHUB_EVENT_NAME = 'issues';
+  comments.push({ user: { login: 'someone' }, body: '<!-- dumb:community-voting -->' });
+  update('intake', 12, undefined, request);
+  update('intake', 12, undefined, request);
+  assert.equal(comments.length, 2);
+  assert.match(comments[1].body, /thumbs-up reaction/);
+  assert.ok(writes.every(([endpoint]) => endpoint.endsWith('/assignees')));
+});

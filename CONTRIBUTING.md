@@ -2,6 +2,12 @@
 
 Thanks for contributing to the DUMB frontend.
 
+## Voting on feature requests
+
+Add a **thumbs-up reaction to the opening post** of an existing feature
+request. Reactions on comments and separate +1 replies do not count.
+Votes help maintainers prioritise work but do not guarantee a delivery date.
+
 ## Branch model
 
 - `dev` is the collaboration and integration branch.
