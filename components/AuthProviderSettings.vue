@@ -448,12 +448,12 @@ const applySelectedPreset = () => {
 
 let loadGeneration = 0
 
-const loadManagedAuthelia = async ({ fresh = false, generation = loadGeneration } = {}) => {
+const loadManagedAuthelia = async ({ fresh = false, bypassPending = false, generation = loadGeneration } = {}) => {
   if (generation !== loadGeneration) return
   managedAutheliaStatus.value = null
   if (!props.managedAutheliaSupported) return
   try {
-    const loadedStatus = await autheliaIntegrationRepository.getStatus({ fresh })
+    const loadedStatus = await autheliaIntegrationRepository.getStatus({ fresh, bypassPending })
     if (generation === loadGeneration) managedAutheliaStatus.value = loadedStatus
   } catch (error) {
     if (generation === loadGeneration) {
@@ -487,11 +487,11 @@ const ensureManagedAutheliaRoute = async () => {
   ).data
 }
 
-const load = async ({ fresh = false } = {}) => {
+const load = async ({ fresh = false, bypassPending = false } = {}) => {
   const generation = ++loadGeneration
   loading.value = true
   try {
-    await loadManagedAuthelia({ fresh, generation })
+    await loadManagedAuthelia({ fresh, bypassPending, generation })
     if (generation !== loadGeneration) return
     const result = await auth.getAuthProvider()
     if (generation !== loadGeneration) return
@@ -597,7 +597,7 @@ const save = async () => {
     await authStore.checkAuthStatus()
     messageKind.value = 'success'
     form.client_secret = ''
-    await load({ fresh: true })
+    await load({ fresh: true, bypassPending: true })
   } catch (error) {
     messageKind.value = 'error'
     message.value = error.response?.data?.detail || error.message || 'Unable to save provider.'

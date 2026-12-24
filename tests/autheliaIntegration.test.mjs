@@ -85,6 +85,38 @@ test('fresh status reads bypass an older pending request and coalesce fresh call
   assert.deepEqual(await oldRequest, { version: 'old' })
 })
 
+test('post-mutation fresh reads bypass older work and coalesce their own callers', async () => {
+  const oldRead = deferred()
+  const mutationRead = deferred()
+  let calls = 0
+  const repository = createAutheliaIntegrationRepository({
+    get: (url) => {
+      assert.equal(url, '/api/integrations/authelia/status')
+      calls += 1
+      return calls === 1 ? oldRead.promise : mutationRead.promise
+    },
+  })
+
+  const oldRequest = repository.getStatus()
+  await Promise.resolve()
+  const mutationRequest = repository.getStatus({ fresh: true, bypassPending: true })
+  const mutationAgain = repository.getStatus({ fresh: true, bypassPending: true })
+  const ordinaryFresh = repository.getStatus({ fresh: true })
+  await Promise.resolve()
+  assert.equal(calls, 2)
+  assert.strictEqual(mutationRequest, mutationAgain)
+  assert.strictEqual(mutationRequest, ordinaryFresh)
+
+  mutationRead.resolve({ data: { version: 'post-mutation' } })
+  assert.deepEqual(await Promise.all([mutationRequest, mutationAgain, ordinaryFresh]), [
+    { version: 'post-mutation' },
+    { version: 'post-mutation' },
+    { version: 'post-mutation' },
+  ])
+  oldRead.resolve({ data: { version: 'pre-mutation' } })
+  assert.deepEqual(await oldRequest, { version: 'pre-mutation' })
+})
+
 test('fresh TPA-domain reads can retry after a rejected refresh', async () => {
   let calls = 0
   const repository = createAutheliaIntegrationRepository({

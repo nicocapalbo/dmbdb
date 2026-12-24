@@ -1022,7 +1022,7 @@ const applyTpaRouteSuggestion = (force = false) => {
 
 let loadGeneration = 0
 
-const loadTpaDomains = async ({ fresh = false, generation = loadGeneration } = {}) => {
+const loadTpaDomains = async ({ fresh = false, bypassPending = false, generation = loadGeneration } = {}) => {
   if (generation !== loadGeneration) return
   if (!status.value?.tpa?.enabled) {
     tpaDomains.value = []
@@ -1033,7 +1033,7 @@ const loadTpaDomains = async ({ fresh = false, generation = loadGeneration } = {
   tpaDomainsLoading.value = true
   tpaDomainsError.value = ''
   try {
-    const result = await autheliaIntegrationRepository.getTpaDomains({ fresh })
+    const result = await autheliaIntegrationRepository.getTpaDomains({ fresh, bypassPending })
     if (generation !== loadGeneration) return
     tpaDomains.value = Array.isArray(result?.domains) ? result.domains : []
     tpaRouteApplications.value = Array.isArray(result?.route_applications)
@@ -1064,11 +1064,11 @@ const loadTpaDomains = async ({ fresh = false, generation = loadGeneration } = {
   }
 }
 
-const load = async ({ fresh = false } = {}) => {
+const load = async ({ fresh = false, bypassPending = false } = {}) => {
   const generation = ++loadGeneration
   loading.value = true
   try {
-    const loadedStatus = await autheliaIntegrationRepository.getStatus({ fresh })
+    const loadedStatus = await autheliaIntegrationRepository.getStatus({ fresh, bypassPending })
     if (generation !== loadGeneration) return
     status.value = loadedStatus
     if (!status.value?.managed?.verification_code_helper) {
@@ -1096,7 +1096,7 @@ const load = async ({ fresh = false } = {}) => {
         dumbForm.dumb_public_url = currentUrl.origin
       }
     }
-    await loadTpaDomains({ fresh, generation })
+    await loadTpaDomains({ fresh, bypassPending, generation })
   } catch (error) {
     if (generation !== loadGeneration) return
     messageKind.value = 'error'
@@ -1115,7 +1115,7 @@ const run = async (action, successMessage) => {
     message.value = typeof successMessage === 'function'
       ? successMessage(result)
       : successMessage
-    await load({ fresh: true })
+    await load({ fresh: true, bypassPending: true })
   } catch (error) {
     messageKind.value = 'error'
     message.value = error.response?.data?.detail || error.message || 'The integration action failed.'
@@ -1143,7 +1143,7 @@ const bootstrap = () => run(async () => {
       ).data
     } catch (error) {
       const detail = error.response?.data?.detail || 'TPA route configuration failed.'
-      await load({ fresh: true })
+      await load({ fresh: true, bypassPending: true })
       setupExpanded.value = false
       throw new Error(`Authelia is configured and started, but TPA route setup failed: ${detail}`)
     }
