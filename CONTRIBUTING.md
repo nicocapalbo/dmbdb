@@ -11,7 +11,8 @@ Thanks for contributing to the DUMB frontend.
 Use non-closing issue references on dev. Maintainers squash ordinary PRs and
 keep one `Issue-ready: #123` trailer per completed local issue at the end of
 the squash message. Successful dev CI moves active work to In review; the
-matching stable dashboard release closes it. Promote dev to main preserving
+matching stable dashboard release closes it, even if dev CI is delayed. A newer
+unreleased ready trailer defers closure. Promote dev to main preserving
 commit history. A dashboard build does not publish a DUMB container.
 
 ## Basic workflow

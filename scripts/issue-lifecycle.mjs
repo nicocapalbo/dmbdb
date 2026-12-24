@@ -27,6 +27,9 @@ export function transition(mode, issue, readyAt) {
   const reopened = issue.timelineItems.nodes[0]?.createdAt;
   if (!readyAt || Date.parse(issue.createdAt) > readyAt || Date.parse(reopened) >= readyAt) return;
   if (mode === 'dev' && status === 'In progress') return 'In review';
+  // Stable publication can win the race with dev CI. Only a verified
+  // release containing the latest explicit ready trailer may finish active work.
+  if (mode === 'main' && status === 'In progress') return 'Done';
   if (mode === 'main' && status === 'In review' &&
       issue.labels.nodes.some(label => label.name === available)) return 'Done';
 }
@@ -44,8 +47,20 @@ function publishedIssues(branch, version) {
   if (branch === 'main') git('merge-base', '--is-ancestor', head, 'refs/remotes/origin/main');
   const base = git('describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*.[0-9]*.[0-9]*', head + '^');
   if (!/^v\d+\.\d+\.\d+$/.test(base)) throw Error('Unexpected release baseline');
-  return readyIssues(git('log', '--no-merges',
-    '--format=%ct %(trailers:key=Issue-ready,valueonly,separator=%x2C)', base + '..' + head));
+  const log = range => git('log', '--no-merges',
+    '--format=%ct %(trailers:key=Issue-ready,valueonly,separator=%x2C)', range);
+  const ready = readyIssues(log(base + '..' + head));
+  if (branch === 'main') {
+    // Compare reachability, not timestamps: a later fix can share a second
+    // with the released one or be committed with a skewed clock.
+    return releasedIssues(ready, log(head + '..refs/remotes/origin/dev'));
+  }
+  return ready;
+}
+
+export function releasedIssues(ready, unreleasedLog) {
+  const pending = readyIssues(unreleasedLog);
+  return new Map([...ready].filter(([number]) => !pending.has(number)));
 }
 
 function notifyPublication(endpoint, mode, readyAt, request) {
@@ -103,6 +118,13 @@ export function update(mode, number, readyAt, request = api) {
     }
     return;
   }
+  const hasLabel = issue.labels.nodes.some(label => label.name === available);
+  const removeLabel = () => request(endpoint + '/labels/' + encodeURIComponent(available), '-X', 'DELETE');
+  if (mode === 'main' && issue.state === 'CLOSED' && issue.status?.name === 'Done' && hasLabel &&
+      Date.parse(issue.createdAt) <= readyAt && !(Date.parse(issue.timelineItems.nodes[0]?.createdAt) >= readyAt)) {
+    removeLabel();
+    return;
+  }
   const target = transition(mode, issue, readyAt);
   if (!target) return;
   const status = planningStatuses.nodes.find(item => item.name === target);
@@ -113,7 +135,7 @@ export function update(mode, number, readyAt, request = api) {
   if (target === 'In review') request(endpoint + '/labels', '-f', 'labels[]=' + available);
   request('graphql', '-f', 'query=mutation($i:ID!,$s:ID!){setIssueStatus(input:{issueId:$i,statusId:$s}){clientMutationId}}',
     '-f', 'i=' + issue.id, '-f', 's=' + status.id);
-  if (target === 'Done') request(endpoint + '/labels/' + encodeURIComponent(available), '-X', 'DELETE');
+  if (target === 'Done' && hasLabel) removeLabel();
   console.log('#' + number + ' → ' + target);
 }
 

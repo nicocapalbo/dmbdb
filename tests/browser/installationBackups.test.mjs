@@ -125,7 +125,7 @@ const acknowledge = async (page, mode) => {
 const offline = async (page, origin) => page.route('**/*', route => {
   const url = route.request().url()
   if (new URL(url).origin === origin) return route.continue()
-  if (['https://api.github.com/repos/I-am-PUID-0/DUMB/contributors', 'https://api.github.com/repos/I-am-PUID-0/dmbdb/contributors'].includes(url)) return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
+  if (['https://api.github.com/repos/I-am-PUID-0/DUMB/contributors', 'https://api.github.com/repos/nicocapalbo/dmbdb/contributors'].includes(url)) return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
   return route.abort()
 })
 

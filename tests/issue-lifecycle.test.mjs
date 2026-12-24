@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readyIssues, transition, update } from '../scripts/issue-lifecycle.mjs';
+import { releasedIssues, readyIssues, transition, update } from '../scripts/issue-lifecycle.mjs';
 
 const issue = (name, labels = []) => ({
   state: 'OPEN', status: name && { name }, createdAt: '2026-01-01T00:00:00Z',
@@ -64,12 +64,12 @@ test('intake skips a closed issue', () => {
   assert.deepEqual(calls, ['graphql']);
 });
 
-test('only active work moves to review and only tested-channel work can close', () => {
+test('only active work moves to review and stable can finish active work before delayed dev CI', () => {
   assert.equal(transition('dev', issue('In progress'), ready), 'In review');
   assert.equal(transition('dev', issue('Todo'), ready), undefined);
   assert.equal(transition('dev', issue('In review'), ready), undefined);
   assert.equal(transition('main', issue('In review'), ready), undefined);
-  assert.equal(transition('main', issue('In progress'), ready), undefined);
+  assert.equal(transition('main', issue('In progress'), ready), 'Done');
   assert.equal(transition('main', issue('In review', ['Pushed to Dev Branch']), ready), 'Done');
 });
 
@@ -149,7 +149,7 @@ test('stable links the exact tag once even if the status write fails and retries
 test('no notification for ineligible issues and no transition after a failed comment', t => {
   const current = issue('In progress');
   const { comments, writes, request } = publication(t, current);
-  update('main', 12, ready, request);
+  update('main', 12, 1, request);
   update('dev', 12, 1, request);
   assert.throws(() => update('dev', 12, ready, (endpoint, ...args) => {
     if (endpoint.endsWith('/comments')) throw Error('post failed');
@@ -168,4 +168,27 @@ test('a maintainer move during notification is not reset', t => {
   });
   assert.equal(comments.length, 1);
   assert.deepEqual(writes, []);
+});
+
+test('a dev-only follow-up blocks closure even with an earlier clock', () => {
+  assert.deepEqual([...releasedIssues(readyIssues('30 #12,#13'), '20 #12')], [[13, 30000]]);
+});
+
+test('stable wins a delayed dev run without deleting an absent label', t => {
+  const current = issue('In progress');
+  const { comments, writes, request } = publication(t, current);
+  update('main', 12, ready, request);
+  current.state = 'CLOSED';
+  current.status.name = 'Done';
+  update('dev', 12, ready, request);
+  assert.equal(comments.length, 1);
+  assert.deepEqual(writes, [['graphql', 's=Done']]);
+});
+
+test('retry after Done cleans up the label without another notification', t => {
+  const current = { ...issue('Done', ['Pushed to Dev Branch']), state: 'CLOSED' };
+  const { comments, writes, request } = publication(t, current);
+  update('main', 12, ready, request);
+  assert.deepEqual(comments, []);
+  assert.deepEqual(writes, [['repos/{owner}/{repo}/issues/12/labels/Pushed%20to%20Dev%20Branch', 'DELETE']]);
 });

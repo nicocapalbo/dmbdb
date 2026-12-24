@@ -98,6 +98,7 @@ jobs:
       issues: write
     concurrency:
       group: dashboard-issue-publication
+      queue: max
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

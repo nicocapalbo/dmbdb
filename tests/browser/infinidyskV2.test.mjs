@@ -117,7 +117,7 @@ const fixture = async (scenario = 'major') => {
     const base = '/api/process/infinidysk-v2'
     if (req.url === base + '/status' && state.majorStatusOffline) { res.statusCode = 503; return send({ detail: 'Fixture migration status unavailable' }) }
     if (req.url === '/api/auth/status') return send({ enabled: false, has_users: true })
-    if (req.url === '/api/process/processes') return send({ processes: [{ process_name: 'DUMB API', config_key: 'dumb', version: 'v2.24.0-dev.3', repo_url: 'https://github.com/I-am-PUID-0/DUMB', config: { enabled: true, onboarding_completed: state.onboardingCompleted !== false } }, ...(state.installedSource ? [{ process_name: 'DUMB Frontend', config_key: 'dumb_frontend', version: `v${frontendPackageVersion}`, repo_url: 'https://github.com/I-am-PUID-0/dmbdb', config: { enabled: true }, installed_source: state.installedSource }] : []), ...(state.services || [])] })
+    if (req.url === '/api/process/processes') return send({ processes: [{ process_name: 'DUMB API', config_key: 'dumb', version: 'v2.24.0-dev.3', repo_url: 'https://github.com/I-am-PUID-0/DUMB', config: { enabled: true, onboarding_completed: state.onboardingCompleted !== false } }, ...(state.installedSource ? [{ process_name: 'DUMB Frontend', config_key: 'dumb_frontend', version: `v${frontendPackageVersion}`, repo_url: 'https://github.com/nicocapalbo/dmbdb', config: { enabled: true }, installed_source: state.installedSource }] : []), ...(state.services || [])] })
     if (req.url.startsWith('/api/process/?')) {
       const processName = new URL(req.url, 'http://fixture.invalid').searchParams.get('process_name')
       return send((state.services || []).find(service => service.process_name === processName) || {})
@@ -2384,7 +2384,7 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
   test(`${name}: production dashboard keeps migration review and recovery readable in light appearances`, { skip: process.env.DUMB_TEST_BUILT !== '1', timeout: 90000 }, async () => {
     const app = await fixture('fresh'); app.state.bootstrap = true
     app.state.services = [{ process_name: 'InfiniDysk', config_key: 'infinidysk', config: { enabled: true } }, { process_name: 'Example Sonarr', config_key: 'sonarr', config: { enabled: true } }, { process_name: 'Example PostgreSQL', config_key: 'postgres', config: { enabled: true } }]
-    app.state.installedSource = { schema_version: 1, repository: 'I-am-PUID-0/dmbdb', source_kind: 'branch', requested_ref: 'dev', commit_sha: 'a'.repeat(40), package_version: frontendPackageVersion }
+    app.state.installedSource = { schema_version: 1, repository: 'nicocapalbo/dmbdb', source_kind: 'branch', requested_ref: 'dev', commit_sha: 'a'.repeat(40), package_version: frontendPackageVersion }
     const portServer = http.createServer(); portServer.listen(0, '127.0.0.1'); await once(portServer, 'listening')
     const port = portServer.address().port; await new Promise(resolve => portServer.close(resolve))
     let browser; let child; let output = ''; let releaseTestRequest; let releasePreviewRequest
@@ -2404,7 +2404,7 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       browser = await type.launch({ headless: true })
       const page = await browser.newPage()
       const uiOrigin = `http://127.0.0.1:${port}`
-      const contributorFixtures = new Set(['https://api.github.com/repos/I-am-PUID-0/DUMB/contributors', 'https://api.github.com/repos/I-am-PUID-0/dmbdb/contributors'])
+      const contributorFixtures = new Set(['https://api.github.com/repos/I-am-PUID-0/DUMB/contributors', 'https://api.github.com/repos/nicocapalbo/dmbdb/contributors'])
       await page.route('**/*', route => {
         const url = route.request().url()
         if (new URL(url).origin === uiOrigin) return route.continue()
@@ -2422,7 +2422,7 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       await frontendVersion.waitFor()
       assert.equal(await frontendVersion.getAttribute('title'), `dev · ${'a'.repeat(40)}`)
       await frontendRow.getByTestId('about-dev-build').waitFor()
-      assert.equal(await frontendVersion.getAttribute('href'), 'https://github.com/I-am-PUID-0/dmbdb')
+      assert.equal(await frontendVersion.getAttribute('href'), 'https://github.com/nicocapalbo/dmbdb')
       const apiRow = about.locator('div').filter({ has: page.getByText('DUMB API', { exact: true }) }).last()
       await apiRow.getByTestId('about-service-version').filter({ hasText: 'v2.24.0-dev.3' }).waitFor()
       await apiRow.getByTestId('about-dev-build').waitFor()
