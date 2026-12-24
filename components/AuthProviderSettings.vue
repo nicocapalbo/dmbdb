@@ -280,6 +280,7 @@
 
 <script setup>
 import axios from 'axios'
+import { autheliaIntegrationRepository } from '~/services/autheliaIntegration.js'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { authRepository } from '@/services/auth'
 import { useAuthStore } from '@/stores/auth'
@@ -449,9 +450,7 @@ const loadManagedAuthelia = async () => {
   managedAutheliaStatus.value = null
   if (!props.managedAutheliaSupported) return
   try {
-    managedAutheliaStatus.value = (
-      await axios.get('/api/integrations/authelia/status')
-    ).data
+    managedAutheliaStatus.value = await autheliaIntegrationRepository.getStatus()
   } catch (error) {
     console.warn('Managed Authelia status is unavailable:', error)
   }
@@ -461,7 +460,7 @@ const ensureManagedAutheliaRoute = async () => {
   if (managedAutheliaStatus.value?.tpa?.enabled !== true) return null
 
   const issuerHost = new URL(managedAutheliaIssuer.value).hostname.toLowerCase()
-  const discovery = (await axios.get('/api/integrations/authelia/tpa-domains')).data
+  const discovery = await autheliaIntegrationRepository.getTpaDomains()
   const applications = Array.isArray(discovery?.route_applications)
     ? discovery.route_applications
     : []

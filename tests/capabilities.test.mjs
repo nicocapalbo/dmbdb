@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { createCapabilitiesRepository } from '../services/capabilities.js'
+import { processRepository } from '../services/process.js'
 
 const deferred = () => {
   let resolve
@@ -75,4 +76,32 @@ test('does not share capability requests with different timeouts', async () => {
     { timeout: 1000 },
     { timeout: 5000 },
   ])
+})
+
+test('processService coalesces concurrent capability requests and retries after failure', async () => {
+  const response = deferred()
+  let calls = 0
+  const capabilityRepository = createCapabilitiesRepository({
+    get: (url, options) => {
+      calls += 1
+      assert.equal(url, '/api/process/capabilities')
+      assert.deepEqual(options, { timeout: 15000 })
+      return calls === 1
+        ? response.promise
+        : Promise.resolve({ data: { recovered: true } })
+    },
+  })
+  const processService = processRepository({ capabilities: capabilityRepository })
+
+  const firstCall = processService.getCapabilities()
+  const secondCall = processService.getCapabilities()
+  await Promise.resolve()
+  assert.equal(calls, 1)
+  response.resolve({ data: { shared: true } })
+  assert.deepEqual(await Promise.all([firstCall, secondCall]), [
+    { shared: true },
+    { shared: true },
+  ])
+  assert.deepEqual(await processService.getCapabilities(), { recovered: true })
+  assert.equal(calls, 2)
 })
