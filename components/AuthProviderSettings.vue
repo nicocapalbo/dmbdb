@@ -315,6 +315,7 @@ const secretConfigured = ref(false)
 const currentProviderSource = ref('')
 const selectedPresetId = ref('external-authelia')
 const managedAutheliaStatus = ref(null)
+const managedAutheliaStatusError = ref('')
 const scopesText = ref('openid profile email groups')
 const allowedGroupsText = ref('')
 const form = reactive({
@@ -448,25 +449,56 @@ const applySelectedPreset = () => {
 
 let loadGeneration = 0
 
-const loadManagedAuthelia = async ({ fresh = false, bypassPending = false, generation = loadGeneration } = {}) => {
+const loadManagedAuthelia = async ({ fresh = false, bypassPending = false, bypassKey = null, generation = loadGeneration } = {}) => {
   if (generation !== loadGeneration) return
   managedAutheliaStatus.value = null
+  managedAutheliaStatusError.value = ''
   if (!props.managedAutheliaSupported) return
   try {
-    const loadedStatus = await autheliaIntegrationRepository.getStatus({ fresh, bypassPending })
+    const loadedStatus = await autheliaIntegrationRepository.getStatus({ fresh, bypassPending, bypassKey })
     if (generation === loadGeneration) managedAutheliaStatus.value = loadedStatus
   } catch (error) {
     if (generation === loadGeneration) {
+      managedAutheliaStatusError.value = error.response?.data?.detail || error.message || 'Managed Authelia status is unavailable.'
       console.warn('Managed Authelia status is unavailable:', error)
     }
   }
 }
 
 const ensureManagedAutheliaRoute = async () => {
-  if (managedAutheliaStatus.value?.tpa?.enabled !== true) return null
+  let integrationStatus = managedAutheliaStatus.value
+  const saveBypassKey = `auth-provider-save-${loadGeneration}`
+  if (managedAutheliaStatusError.value || !integrationStatus) {
+    try {
+      integrationStatus = await autheliaIntegrationRepository.getStatus({
+        fresh: true,
+        bypassPending: true,
+        bypassKey: saveBypassKey,
+      })
+      managedAutheliaStatus.value = integrationStatus
+      managedAutheliaStatusError.value = ''
+    } catch (error) {
+      throw new Error(
+        error.response?.data?.detail
+          || 'Managed Authelia status could not be verified before linking.',
+      )
+    }
+  }
+  if (integrationStatus?.tpa?.enabled !== true) return null
 
-  const issuerHost = new URL(managedAutheliaIssuer.value).hostname.toLowerCase()
-  const discovery = await autheliaIntegrationRepository.getTpaDomains()
+  const issuerUrl = String(integrationStatus?.managed?.public_url || '').trim()
+  if (!issuerUrl) return null
+  let issuerHost
+  try {
+    issuerHost = new URL(issuerUrl).hostname.toLowerCase()
+  } catch {
+    return null
+  }
+  const discovery = await autheliaIntegrationRepository.getTpaDomains({
+    fresh: true,
+    bypassPending: true,
+    bypassKey: saveBypassKey,
+  })
   const applications = Array.isArray(discovery?.route_applications)
     ? discovery.route_applications
     : []
@@ -487,11 +519,17 @@ const ensureManagedAutheliaRoute = async () => {
   ).data
 }
 
-const load = async ({ fresh = false, bypassPending = false } = {}) => {
+const load = async ({ fresh = false, bypassPending = false, bypassKey = null } = {}) => {
   const generation = ++loadGeneration
+  const effectiveBypassKey = bypassKey ?? `auth-provider-${generation}`
   loading.value = true
   try {
-    await loadManagedAuthelia({ fresh, bypassPending, generation })
+    await loadManagedAuthelia({
+      fresh,
+      bypassPending,
+      bypassKey: effectiveBypassKey,
+      generation,
+    })
     if (generation !== loadGeneration) return
     const result = await auth.getAuthProvider()
     if (generation !== loadGeneration) return

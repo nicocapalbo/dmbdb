@@ -8,10 +8,20 @@ export const createAutheliaIntegrationRepository = (client = axios) => {
     ).data)
     let freshPending = null
     let freshPendingBypassesOlderReads = false
+    let freshPendingBypassKey = null
 
-    return ({ fresh = false, bypassPending = false } = {}) => {
+    return ({ fresh = false, bypassPending = false, bypassKey = null } = {}) => {
       if (!fresh) return request()
-      if (freshPending && (!bypassPending || freshPendingBypassesOlderReads)) {
+      if (
+        freshPending
+        && (
+          !bypassPending
+          || (
+            freshPendingBypassesOlderReads
+            && freshPendingBypassKey === bypassKey
+          )
+        )
+      ) {
         return freshPending
       }
 
@@ -19,17 +29,20 @@ export const createAutheliaIntegrationRepository = (client = axios) => {
       const pending = request()
       freshPending = pending
       freshPendingBypassesOlderReads = bypassPending
+      freshPendingBypassKey = bypassPending ? bypassKey : null
       pending.then(
         () => {
           if (freshPending === pending) {
             freshPending = null
             freshPendingBypassesOlderReads = false
+            freshPendingBypassKey = null
           }
         },
         () => {
           if (freshPending === pending) {
             freshPending = null
             freshPendingBypassesOlderReads = false
+            freshPendingBypassKey = null
           }
         },
       )

@@ -88,19 +88,32 @@ test('fresh status reads bypass an older pending request and coalesce fresh call
 test('post-mutation fresh reads bypass older work and coalesce their own callers', async () => {
   const oldRead = deferred()
   const mutationRead = deferred()
+  const laterMutationRead = deferred()
   let calls = 0
   const repository = createAutheliaIntegrationRepository({
     get: (url) => {
       assert.equal(url, '/api/integrations/authelia/status')
       calls += 1
-      return calls === 1 ? oldRead.promise : mutationRead.promise
+      return calls === 1
+        ? oldRead.promise
+        : calls === 2
+          ? mutationRead.promise
+          : laterMutationRead.promise
     },
   })
 
   const oldRequest = repository.getStatus()
   await Promise.resolve()
-  const mutationRequest = repository.getStatus({ fresh: true, bypassPending: true })
-  const mutationAgain = repository.getStatus({ fresh: true, bypassPending: true })
+  const mutationRequest = repository.getStatus({
+    fresh: true,
+    bypassPending: true,
+    bypassKey: 'mutation-1',
+  })
+  const mutationAgain = repository.getStatus({
+    fresh: true,
+    bypassPending: true,
+    bypassKey: 'mutation-1',
+  })
   const ordinaryFresh = repository.getStatus({ fresh: true })
   await Promise.resolve()
   assert.equal(calls, 2)
@@ -115,6 +128,25 @@ test('post-mutation fresh reads bypass older work and coalesce their own callers
   ])
   oldRead.resolve({ data: { version: 'pre-mutation' } })
   assert.deepEqual(await oldRequest, { version: 'pre-mutation' })
+
+  const laterMutation = repository.getStatus({
+    fresh: true,
+    bypassPending: true,
+    bypassKey: 'mutation-2',
+  })
+  const laterMutationAgain = repository.getStatus({
+    fresh: true,
+    bypassPending: true,
+    bypassKey: 'mutation-2',
+  })
+  await Promise.resolve()
+  assert.equal(calls, 3)
+  assert.strictEqual(laterMutation, laterMutationAgain)
+  laterMutationRead.resolve({ data: { version: 'later-mutation' } })
+  assert.deepEqual(await Promise.all([laterMutation, laterMutationAgain]), [
+    { version: 'later-mutation' },
+    { version: 'later-mutation' },
+  ])
 })
 
 test('fresh TPA-domain reads can retry after a rejected refresh', async () => {

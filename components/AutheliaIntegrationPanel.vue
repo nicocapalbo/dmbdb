@@ -1022,7 +1022,7 @@ const applyTpaRouteSuggestion = (force = false) => {
 
 let loadGeneration = 0
 
-const loadTpaDomains = async ({ fresh = false, bypassPending = false, generation = loadGeneration } = {}) => {
+const loadTpaDomains = async ({ fresh = false, bypassPending = false, bypassKey = null, generation = loadGeneration } = {}) => {
   if (generation !== loadGeneration) return
   if (!status.value?.tpa?.enabled) {
     tpaDomains.value = []
@@ -1033,7 +1033,7 @@ const loadTpaDomains = async ({ fresh = false, bypassPending = false, generation
   tpaDomainsLoading.value = true
   tpaDomainsError.value = ''
   try {
-    const result = await autheliaIntegrationRepository.getTpaDomains({ fresh, bypassPending })
+    const result = await autheliaIntegrationRepository.getTpaDomains({ fresh, bypassPending, bypassKey })
     if (generation !== loadGeneration) return
     tpaDomains.value = Array.isArray(result?.domains) ? result.domains : []
     tpaRouteApplications.value = Array.isArray(result?.route_applications)
@@ -1064,11 +1064,12 @@ const loadTpaDomains = async ({ fresh = false, bypassPending = false, generation
   }
 }
 
-const load = async ({ fresh = false, bypassPending = false } = {}) => {
+const load = async ({ fresh = false, bypassPending = false, bypassKey = null } = {}) => {
   const generation = ++loadGeneration
+  const effectiveBypassKey = bypassKey ?? `integration-${generation}`
   loading.value = true
   try {
-    const loadedStatus = await autheliaIntegrationRepository.getStatus({ fresh, bypassPending })
+    const loadedStatus = await autheliaIntegrationRepository.getStatus({ fresh, bypassPending, bypassKey: effectiveBypassKey })
     if (generation !== loadGeneration) return
     status.value = loadedStatus
     if (!status.value?.managed?.verification_code_helper) {
@@ -1096,9 +1097,11 @@ const load = async ({ fresh = false, bypassPending = false } = {}) => {
         dumbForm.dumb_public_url = currentUrl.origin
       }
     }
-    await loadTpaDomains({ fresh, bypassPending, generation })
+    await loadTpaDomains({ fresh, bypassPending, bypassKey: effectiveBypassKey, generation })
   } catch (error) {
     if (generation !== loadGeneration) return
+    tpaDomainsLoading.value = false
+    tpaDomainsError.value = 'Unable to refresh Authelia status; retry discovery after status recovers.'
     messageKind.value = 'error'
     message.value = error.response?.data?.detail || 'Unable to load Authelia integration status.'
   } finally {
