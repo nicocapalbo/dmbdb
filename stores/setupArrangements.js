@@ -8,11 +8,13 @@ const remember = runId => {
   try { if (runId) storage()?.setItem(SETUP_RUN_STORAGE_KEY, runId); else storage()?.removeItem(SETUP_RUN_STORAGE_KEY) } catch { /* Backend state remains authoritative when browser storage is unavailable. */ }
 }
 const discoveries = new WeakMap()
+const historicalRechecks = new WeakMap()
 export const useSetupArrangementsStore = defineStore('setupArrangements', {
   state: () => ({
     supported: null, capabilities: null, plan: null, run: null, error: '', loading: false,
     lookupState: 'unknown', refreshFailures: 0, runRevision: 0, installationHold: '',
     actionBusy: '', planSignature: '', requestSequence: 0, idempotencyKey: '',
+    autoRecheckResults: {},
   }),
   getters: { running: state => setupIsRunning(state.run) },
   actions: {
@@ -127,17 +129,48 @@ export const useSetupArrangementsStore = defineStore('setupArrangements', {
     },
     async operate(operation, actionId = '', values = {}) {
       if (this.installationHold || this.actionBusy || !this.run?.run_id) return null
+      const runId = this.run.run_id
+      const runLevelRecheck = operation === 'recheck' && !actionId
+      if (runLevelRecheck) this.autoRecheckResults = { ...this.autoRecheckResults, [runId]: 'checking' }
       this.actionBusy = actionId || operation; this.error = ''
       try {
         const api = useService().processService
-        const run = actionId ? await api.applySetupAction(this.run.run_id, actionId, { operation, values })
-          : operation === 'retry' ? await api.retrySetupRun(this.run.run_id) : await api.recheckSetupRun(this.run.run_id)
+        const run = actionId ? await api.applySetupAction(runId, actionId, { operation, values })
+          : operation === 'retry' ? await api.retrySetupRun(runId) : await api.recheckSetupRun(runId)
+        if (runLevelRecheck && run?.run_id !== runId) throw { response: { status: 502 } }
         this.rememberRun(run)
+        if (runLevelRecheck) this.autoRecheckResults = { ...this.autoRecheckResults, [runId]: 'complete' }
         return run
       } catch (error) {
+        if (runLevelRecheck) this.autoRecheckResults = { ...this.autoRecheckResults, [runId]: 'failed' }
         this.error = setupErrorText(error, 'Setup request failed. Try again.', '/api/process/setup/runs/{run_id}' + (actionId ? '/actions/{action_id}' : '/' + operation))
         return null
       } finally { this.actionBusy = '' }
+    },
+    async recheckHistoricalOnce(runId) {
+      if (!runId || this.run?.run_id !== runId || this.running || this.installationHold || this.actionBusy) return null
+      const pendingByRun = historicalRechecks.get(this)
+      if (pendingByRun?.has(runId)) return pendingByRun.get(runId)
+      const previous = this.autoRecheckResults[runId]
+      if (previous) return previous === 'complete' ? this.run : null
+      const requests = pendingByRun || new Map()
+      this.autoRecheckResults = { ...this.autoRecheckResults, [runId]: 'checking' }
+      const pending = this.operate('recheck').then(run => {
+        this.autoRecheckResults = { ...this.autoRecheckResults, [runId]: run ? 'complete' : 'failed' }
+        return run
+      }).finally(() => requests.delete(runId))
+      requests.set(runId, pending)
+      historicalRechecks.set(this, requests)
+      return pending
+    },
+    async retryHistoricalRecheck(runId) {
+      if (this.run?.run_id !== runId || this.running || this.installationHold || this.actionBusy
+        || this.autoRecheckResults[runId] !== 'failed') return null
+      const previousRequest = historicalRechecks.get(this)?.get(runId)
+      if (previousRequest) await previousRequest
+      if (this.run?.run_id !== runId || this.running || this.installationHold || this.actionBusy
+        || this.autoRecheckResults[runId] !== 'failed') return null
+      return this.operate('recheck')
     },
   },
 })

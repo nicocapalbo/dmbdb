@@ -36,7 +36,7 @@ const listen = async server => {
   return `http://127.0.0.1:${server.address().port}`
 }
 const fixture = async ({ supported = true, startupControls = false, serviceCount = 1, disabledServiceIndices = [], longServiceName = false } = {}) => {
-  const state = { supported, startupControls, startup: null, recheckStatus: 200, historyRecords: [], historyRevision: 0, run: setupRun(), calls: [], failure: '', unexpectedMutations: [] }
+  const state = { supported, startupControls, startup: null, recheckStatus: 200, historyRecords: [], historyRevision: 0, run: setupRun(), calls: [], failure: '', setupRechecks: 0, unexpectedMutations: [] }
   const services = Array.from({ length: serviceCount }, (_, index) => {
     const processName = index === 0 ? 'Plex'
       : longServiceName && index === 1 ? 'FixtureServiceNameWithAnExtremelyLongUnbrokenIdentifierToExerciseOverflow'
@@ -73,7 +73,8 @@ const fixture = async ({ supported = true, startupControls = false, serviceCount
           && ['DUMB API', ...services.map(service => service.process_name)].includes(payload[metadataField])
         call.readOnlyMetadata = metadataRead
       }
-      const permittedNonGet = (request.method === 'POST' && ['/api/auth/verify', '/api/config/', '/api/process/startup-status/recheck'].includes(path))
+      const setupRecheckPath = `/api/process/setup/runs/${state.run.run_id}/recheck`
+      const permittedNonGet = (request.method === 'POST' && (['/api/auth/verify', '/api/config/', '/api/process/startup-status/recheck'].includes(path) || path === setupRecheckPath))
         || (request.method === 'PATCH' && path === '/api/preferences/startup-history') || metadataRead
       if (request.method !== 'GET' && !permittedNonGet) {
         state.unexpectedMutations.push(path)
@@ -128,6 +129,10 @@ const fixture = async ({ supported = true, startupControls = false, serviceCount
       if (path === '/api/process/service-status') return send({ process_name: url.searchParams.get('process_name'), status: 'running', healthy: true, health_status: 'healthy' })
       if (path === '/api/process/core-services') return send({ core_services: [] })
       if (path === '/api/process/optional-services') return send({ optional_services: [] })
+      if (request.method === 'POST' && path === `/api/process/setup/runs/${state.run.run_id}/recheck`) {
+        state.setupRechecks += 1
+        return send(state.run)
+      }
       if (path.startsWith('/api/process/setup/')) {
         if (request.method !== 'GET') {
           state.unexpectedMutations.push(path)
@@ -304,7 +309,7 @@ const capture = async (page, browserName, scene) => {
   await page.emulateMedia({ colorScheme: null })
 }
 const assertNoMutations = state => {
-  assert.deepEqual(state.unexpectedMutations, [], 'Viewing, dismissing and restoring must not start, abandon or reset setup')
+  assert.deepEqual(state.unexpectedMutations, [], 'Viewing, dismissing and restoring must not start, abandon or reset setup; only read-only checklist rechecks are allowed')
   assert.equal(state.run.actions[0].execution, 'waiting_input', 'Visibility never completes an unfinished action')
 }
 
@@ -1139,6 +1144,7 @@ for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
       assert.equal(await panel.locator('[data-setup-toggle]').getAttribute('aria-expanded'), 'false')
       await capture(page, name, 'restored-collapsed')
       assertNoMutations(app.state)
+      assert.equal(app.state.setupRechecks, 1, 'Only the deliberate full-checklist entry may send a read-only task recheck')
       assert.deepEqual(errors, [])
     } finally { await browser?.close(); await app.close() }
   })
