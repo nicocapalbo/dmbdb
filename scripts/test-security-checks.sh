@@ -4,11 +4,28 @@
 set -euo pipefail
 scanner=$(realpath "$(dirname "$0")/security-checks.sh")
 tmp=$(mktemp -d)
+tmp=$(realpath "$tmp")
 trap 'rm -rf -- "$tmp"' EXIT
-GIT_AUTHOR_NAME=$(git config user.name)
-GIT_AUTHOR_EMAIL=$(git config user.email)
-export GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL
-export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+# Retain only the configured identity. Git exports checkout-specific state
+# from hooks (including GIT_DIR, GIT_PREFIX and indexed config overrides).
+author_name=$(git config --get user.name)
+author_email=$(git config --get user.email)
+[[ -n "$author_name" && -n "$author_email" ]]
+unset "${!GIT_@}"
+export GIT_AUTHOR_NAME="$author_name" GIT_AUTHOR_EMAIL="$author_email"
+export GIT_COMMITTER_NAME="$author_name" GIT_COMMITTER_EMAIL="$author_email"
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CEILING_DIRECTORIES="$tmp"
+
+init_scratch() {
+  local path="$tmp/$1"
+  mkdir "$path"
+  cd "$path"
+  git -c core.hooksPath=/dev/null init -q --template=
+  [[ -d "$path/.git" && ! -L "$path/.git" &&
+     "$(git rev-parse --absolute-git-dir)" == "$path/.git" &&
+     "$(git rev-parse --show-toplevel)" == "$path" ]] || exit 2
+  git config --local core.hooksPath /dev/null
+}
 export GH_TOKEN='' GITHUB_ACTIONS=true SECURITY_DETAILS=1
 unset GITHUB_EVENT_NAME BASE_SHA HEAD_SHA
 assert_detected() {
@@ -19,9 +36,7 @@ assert_detected() {
   if grep -qF "$dummy" result; then exit 1; fi
 }
 # A checkout-supplied ignore cannot suppress a finding in either scan mode.
-mkdir "$tmp/suppress"
-cd "$tmp/suppress"
-git init -q
+init_scratch suppress
 git commit --allow-empty -qm 'initial'
 first=$(git rev-parse HEAD)
 # Gitleaks 8.30.1 can return 0 after git log fails. Exercise both
@@ -61,9 +76,7 @@ git commit -qm 'attempted suppression'
 assert_detected
 BASE_SHA=$first HEAD_SHA=$(git rev-parse HEAD) assert_detected
 
-mkdir "$tmp/delta"
-cd "$tmp/delta"
-git init -q
+init_scratch delta
 git commit --allow-empty -qm 'no workflows'
 empty=$(git rev-parse HEAD)
 mkdir -p .github/workflows

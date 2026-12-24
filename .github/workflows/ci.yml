@@ -138,5 +138,5 @@ jobs:
             echo '### Actual CI outcomes'
             echo "- Node 24: $TEST_AND_BUILD_RESULT"
             echo "- Dev version automation: $DEV_VERSION_RESULT"
-          } >> "$GITHUB_STEP_SUMMARY"
+          } >> "${GITHUB_STEP_SUMMARY:-/dev/null}" || echo "::warning::Could not write the CI summary."
           [[ "$TEST_AND_BUILD_RESULT" == success && "$DEV_VERSION_RESULT" == success ]]

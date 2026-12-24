@@ -50,6 +50,8 @@ test('the aggregate gate always checks success for every validation job', () => 
   const audit = version.indexOf('      - name: Audit release calculator dependencies');
   assert.ok(audit >= 0 && reporting > audit);
   assert.match(version.slice(reporting), /^        continue-on-error: true$/m);
+  assert.ok(gate.includes('} >> "${GITHUB_STEP_SUMMARY:-/dev/null}" || echo "::warning::'));
+  assert.doesNotMatch(gate, /continue-on-error:/);
   const jobs = ['test-and-build', 'dev-version'];
   assert.ok(gate.includes('needs: [' + jobs.join(', ') + ']'));
   const checks = jobs.map(job => {
