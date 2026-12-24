@@ -54,6 +54,56 @@ test('clears a rejected status request so the next call retries', async () => {
   assert.equal(calls, 2)
 })
 
+test('fresh status reads bypass an older pending request and coalesce fresh callers', async () => {
+  const oldRead = deferred()
+  const freshRead = deferred()
+  let calls = 0
+  const repository = createAutheliaIntegrationRepository({
+    get: (url) => {
+      assert.equal(url, '/api/integrations/authelia/status')
+      calls += 1
+      return calls === 1 ? oldRead.promise : freshRead.promise
+    },
+  })
+
+  const oldRequest = repository.getStatus()
+  await Promise.resolve()
+  assert.equal(calls, 1)
+
+  const freshRequest = repository.getStatus({ fresh: true })
+  const freshAgain = repository.getStatus({ fresh: true })
+  await Promise.resolve()
+  assert.equal(calls, 2)
+  assert.strictEqual(freshRequest, freshAgain)
+
+  freshRead.resolve({ data: { version: 'new' } })
+  assert.deepEqual(await Promise.all([freshRequest, freshAgain]), [
+    { version: 'new' },
+    { version: 'new' },
+  ])
+  oldRead.resolve({ data: { version: 'old' } })
+  assert.deepEqual(await oldRequest, { version: 'old' })
+})
+
+test('fresh TPA-domain reads can retry after a rejected refresh', async () => {
+  let calls = 0
+  const repository = createAutheliaIntegrationRepository({
+    get: (url) => {
+      assert.equal(url, '/api/integrations/authelia/tpa-domains')
+      calls += 1
+      return calls === 1
+        ? Promise.reject(new Error('stale discovery'))
+        : Promise.resolve({ data: { domains: [{ id: 'fresh' }] } })
+    },
+  })
+
+  await assert.rejects(repository.getTpaDomains({ fresh: true }), /stale discovery/)
+  assert.deepEqual(await repository.getTpaDomains({ fresh: true }), {
+    domains: [{ id: 'fresh' }],
+  })
+  assert.equal(calls, 2)
+})
+
 test('coalesces TPA domain calls independently from status calls', async () => {
   const status = deferred()
   const domains = deferred()

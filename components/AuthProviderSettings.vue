@@ -446,13 +446,19 @@ const applySelectedPreset = () => {
   applyPreset(selectedPresetId.value)
 }
 
-const loadManagedAuthelia = async () => {
+let loadGeneration = 0
+
+const loadManagedAuthelia = async ({ fresh = false, generation = loadGeneration } = {}) => {
+  if (generation !== loadGeneration) return
   managedAutheliaStatus.value = null
   if (!props.managedAutheliaSupported) return
   try {
-    managedAutheliaStatus.value = await autheliaIntegrationRepository.getStatus()
+    const loadedStatus = await autheliaIntegrationRepository.getStatus({ fresh })
+    if (generation === loadGeneration) managedAutheliaStatus.value = loadedStatus
   } catch (error) {
-    console.warn('Managed Authelia status is unavailable:', error)
+    if (generation === loadGeneration) {
+      console.warn('Managed Authelia status is unavailable:', error)
+    }
   }
 }
 
@@ -481,11 +487,14 @@ const ensureManagedAutheliaRoute = async () => {
   ).data
 }
 
-const load = async () => {
+const load = async ({ fresh = false } = {}) => {
+  const generation = ++loadGeneration
   loading.value = true
   try {
-    await loadManagedAuthelia()
+    await loadManagedAuthelia({ fresh, generation })
+    if (generation !== loadGeneration) return
     const result = await auth.getAuthProvider()
+    if (generation !== loadGeneration) return
     const oidc = result?.oidc || {}
     Object.assign(form, {
       ...form,
@@ -521,10 +530,11 @@ const load = async () => {
       }
     }
   } catch (error) {
+    if (generation !== loadGeneration) return
     messageKind.value = 'error'
     message.value = error.response?.data?.detail || 'Unable to load provider settings.'
   } finally {
-    loading.value = false
+    if (generation === loadGeneration) loading.value = false
   }
 }
 
@@ -587,7 +597,7 @@ const save = async () => {
     await authStore.checkAuthStatus()
     messageKind.value = 'success'
     form.client_secret = ''
-    await load()
+    await load({ fresh: true })
   } catch (error) {
     messageKind.value = 'error'
     message.value = error.response?.data?.detail || error.message || 'Unable to save provider.'

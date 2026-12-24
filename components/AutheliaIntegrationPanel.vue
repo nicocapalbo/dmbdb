@@ -1020,7 +1020,10 @@ const applyTpaRouteSuggestion = (force = false) => {
   }
 }
 
-const loadTpaDomains = async () => {
+let loadGeneration = 0
+
+const loadTpaDomains = async ({ fresh = false, generation = loadGeneration } = {}) => {
+  if (generation !== loadGeneration) return
   if (!status.value?.tpa?.enabled) {
     tpaDomains.value = []
     tpaRouteApplications.value = []
@@ -1030,7 +1033,8 @@ const loadTpaDomains = async () => {
   tpaDomainsLoading.value = true
   tpaDomainsError.value = ''
   try {
-    const result = await autheliaIntegrationRepository.getTpaDomains()
+    const result = await autheliaIntegrationRepository.getTpaDomains({ fresh })
+    if (generation !== loadGeneration) return
     tpaDomains.value = Array.isArray(result?.domains) ? result.domains : []
     tpaRouteApplications.value = Array.isArray(result?.route_applications)
       ? result.route_applications
@@ -1050,19 +1054,23 @@ const loadTpaDomains = async () => {
     applyDumbRouteSuggestion(false)
     applyTpaRouteSuggestion(false)
   } catch (error) {
+    if (generation !== loadGeneration) return
     tpaDomains.value = []
     tpaRouteApplications.value = []
     selectedTpaDomainId.value = ''
     tpaDomainsError.value = error.response?.data?.detail || 'Unable to discover TPA domains.'
   } finally {
-    tpaDomainsLoading.value = false
+    if (generation === loadGeneration) tpaDomainsLoading.value = false
   }
 }
 
-const load = async () => {
+const load = async ({ fresh = false } = {}) => {
+  const generation = ++loadGeneration
   loading.value = true
   try {
-    status.value = await autheliaIntegrationRepository.getStatus()
+    const loadedStatus = await autheliaIntegrationRepository.getStatus({ fresh })
+    if (generation !== loadGeneration) return
+    status.value = loadedStatus
     if (!status.value?.managed?.verification_code_helper) {
       clearVerificationCode()
     }
@@ -1088,12 +1096,13 @@ const load = async () => {
         dumbForm.dumb_public_url = currentUrl.origin
       }
     }
-    await loadTpaDomains()
+    await loadTpaDomains({ fresh, generation })
   } catch (error) {
+    if (generation !== loadGeneration) return
     messageKind.value = 'error'
     message.value = error.response?.data?.detail || 'Unable to load Authelia integration status.'
   } finally {
-    loading.value = false
+    if (generation === loadGeneration) loading.value = false
   }
 }
 
@@ -1106,7 +1115,7 @@ const run = async (action, successMessage) => {
     message.value = typeof successMessage === 'function'
       ? successMessage(result)
       : successMessage
-    await load()
+    await load({ fresh: true })
   } catch (error) {
     messageKind.value = 'error'
     message.value = error.response?.data?.detail || error.message || 'The integration action failed.'
@@ -1134,7 +1143,7 @@ const bootstrap = () => run(async () => {
       ).data
     } catch (error) {
       const detail = error.response?.data?.detail || 'TPA route configuration failed.'
-      await load()
+      await load({ fresh: true })
       setupExpanded.value = false
       throw new Error(`Authelia is configured and started, but TPA route setup failed: ${detail}`)
     }

@@ -4,7 +4,7 @@ export const createSingleFlightRequest = (
 ) => {
   const pending = new Map()
 
-  return (...args) => {
+  const request = (...args) => {
     const key = keyFor(...args)
     if (pending.has(key)) return pending.get(key)
 
@@ -20,4 +20,10 @@ export const createSingleFlightRequest = (
     )
     return request
   }
+
+  request.clear = (...args) => {
+    pending.delete(keyFor(...args))
+  }
+
+  return request
 }
