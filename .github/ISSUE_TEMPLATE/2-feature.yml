@@ -9,6 +9,9 @@ body:
       value: |
         Use this form for dmbdb improvements. Use the DUMB repository for
         backend service, API, lifecycle, or configuration requests.
+
+        If this request already exists, add a thumbs-up reaction to the original issue
+        instead of posting a duplicate or a +1 comment.
   - type: checkboxes
     id: preflight
     attributes:
