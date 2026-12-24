@@ -105,3 +105,21 @@ test('processService coalesces concurrent capability requests and retries after 
   assert.deepEqual(await processService.getCapabilities(), { recovered: true })
   assert.equal(calls, 2)
 })
+
+test('coalesces thirteen concurrent processService consumers to one request', async () => {
+  const response = deferred()
+  let calls = 0
+  const capabilityRepository = createCapabilitiesRepository({
+    get: () => {
+      calls += 1
+      return response.promise
+    },
+  })
+  const processService = processRepository({ capabilities: capabilityRepository })
+
+  const requests = Array.from({ length: 13 }, () => processService.getCapabilities())
+  await Promise.resolve()
+  assert.equal(calls, 1)
+  response.resolve({ data: { shared: true } })
+  assert.equal((await Promise.all(requests)).length, 13)
+})
