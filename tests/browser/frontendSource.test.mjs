@@ -8,7 +8,7 @@ import { buildVueComponentHarness } from '../support/vueComponentHarness.mjs'
 const entry = `
 import { createApp, h, ref } from 'vue';
 import AboutServiceVersion from '~/components/AboutServiceVersion.vue';
-const service = ref({ process_name: 'DUMB Frontend', config_key: 'dumb_frontend', version: 'v1.91.0', repo_url: 'https://github.com/nicocapalbo/dmbdb/releases/tag/v1.91.0' });
+const service = ref({ process_name: 'DUMB Frontend', config_key: 'dumb_frontend', version: 'v1.91.0', repo_url: 'https://github.com/I-am-PUID-0/dmbdb/releases/tag/v1.91.0' });
 window.versionFixture = { setService: row => { service.value = row; } };
 createApp({ setup() { return () => h(AboutServiceVersion, { service: service.value }); } }).mount('#app');
 `
@@ -35,9 +35,9 @@ for (const [name, browserType] of [['chromium', chromium], ['firefox', firefox]]
       const versionText = label.locator('span').last()
       const badge = page.getByTestId('about-dev-build')
       await versionText.filter({ hasText: /^v1[.]91[.]0$/ }).waitFor()
-      const source = { schema_version: 1, repository: 'nicocapalbo/dmbdb', source_kind: 'branch', requested_ref: 'dev', commit_sha: 'a'.repeat(40), package_version: '1.91.0' }
-      const repoUrl = 'https://github.com/nicocapalbo/dmbdb/releases/tag/v1.91.0'
-      const setSource = async value => page.evaluate(installed_source => window.versionFixture.setService({ process_name: 'DUMB Frontend', config_key: 'dumb_frontend', version: 'v1.91.0', repo_url: 'https://github.com/nicocapalbo/dmbdb/releases/tag/v1.91.0', config: { branch_enabled: false, branch: 'main', commit_sha: '' }, installed_source }), value)
+      const source = { schema_version: 1, repository: 'I-am-PUID-0/dmbdb', source_kind: 'branch', requested_ref: 'dev', commit_sha: 'a'.repeat(40), package_version: '1.91.0' }
+      const repoUrl = 'https://github.com/I-am-PUID-0/dmbdb/releases/tag/v1.91.0'
+      const setSource = async value => page.evaluate(installed_source => window.versionFixture.setService({ process_name: 'DUMB Frontend', config_key: 'dumb_frontend', version: 'v1.91.0', repo_url: 'https://github.com/I-am-PUID-0/dmbdb/releases/tag/v1.91.0', config: { branch_enabled: false, branch: 'main', commit_sha: '' }, installed_source }), value)
       assert.equal(await badge.count(), 0)
       await setSource(source)
       await versionText.filter({ hasText: 'v1.91.0 · dev aaaaaaaa' }).waitFor()

@@ -6,7 +6,7 @@ export const frontendInstalledSource = (packageVersion, processes) => {
   const version = String(packageVersion || '').trim().replace(/^v/i, '')
   if (!Array.isArray(processes)) return null
   const source = processes.find(process => process?.config_key === 'dumb_frontend')?.installed_source
-  if (!source || source.schema_version !== 1 || source.repository !== 'nicocapalbo/dmbdb'
+  if (!source || source.schema_version !== 1 || !['I-am-PUID-0/dmbdb', 'nicocapalbo/dmbdb'].includes(source.repository)
     || !['release', 'branch', 'commit'].includes(source.source_kind)
     || typeof source.commit_sha !== 'string' || source.commit_sha.length !== 40 || !/^[0-9a-f]{40}$/.test(source.commit_sha)
     || typeof source.package_version !== 'string' || !packageVersionPattern.test(source.package_version)

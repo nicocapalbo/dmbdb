@@ -2,6 +2,7 @@ name: Bug report
 description: Report a reproducible dmbdb frontend bug.
 title: "[BUG] "
 labels: ["bug"]
+type: Bug
 body:
   - type: markdown
     attributes:

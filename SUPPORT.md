@@ -13,7 +13,7 @@
 ## Where to ask
 
 - Use a
-  [dmbdb help request](https://github.com/nicocapalbo/dmbdb/issues/new/choose)
+  [dmbdb help request](https://github.com/I-am-PUID-0/dmbdb/issues/new/choose)
   for frontend setup, behavior, or troubleshooting.
 - Use the [DUMB Discord](https://discord.gg/8dqKUBtbp5) for community
   discussion and real-time troubleshooting.
