@@ -1,6 +1,7 @@
 <script setup>
 import axios from 'axios'
 import createNotificationService from '~/services/notifications.js'
+import { capabilitiesRepository } from '~/services/capabilities.js'
 import InAppNoticePreferences from '~/components/InAppNoticePreferences.vue'
 
 const notificationService = createNotificationService()
@@ -297,7 +298,7 @@ const load = async () => {
   supportError.value = ''
   error.value = ''
   try {
-    const { data: capabilities } = await axios.get('/api/process/capabilities')
+    const capabilities = await capabilitiesRepository.getCapabilities()
     if (capabilities?.notifications !== true) {
       supportState.value = 'unsupported'
       return

@@ -1,7 +1,9 @@
 import axios from 'axios'
 import { backupPreviewIdentity } from '../helper/installationBackupProgress.js'
+import { capabilitiesRepository, createCapabilitiesRepository } from './capabilities.js'
 
 export const installationBackupsRepository = (client = axios) => {
+  const capabilities = client === axios ? capabilitiesRepository : createCapabilitiesRepository(client)
   const base = '/api/process/installation-backups'
   const get = async (path, params) => (await client.get(base + path, { params, timeout: 30000 })).data
   const post = async (path, payload, timeout = 60000) => (await client.post(base + path, payload, { timeout })).data
@@ -10,7 +12,7 @@ export const installationBackupsRepository = (client = axios) => {
     return '/jobs/' + encodeURIComponent(id)
   }
   return {
-    capabilities: async () => (await client.get('/api/process/capabilities', { timeout: 15000 })).data,
+    capabilities: () => capabilities.getCapabilities(15000),
     status: () => get('/status'),
     services: () => get('/services'),
     catalog: destination_id => get('/catalog', { destination_id }),
