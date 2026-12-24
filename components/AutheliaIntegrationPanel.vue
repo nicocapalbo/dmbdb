@@ -50,11 +50,11 @@
     <div v-if="loading" class="mt-4 text-sm text-[var(--app-text-muted)]">Loading integration status…</div>
     <div v-else-if="statusMode === 'unknown'" class="dumb-panel dumb-panel--quiet mt-4 grid gap-3 p-3">
       <div>
-        <p class="font-semibold text-amber-100">Unable to verify Authelia status</p>
+        <p class="authelia-status-heading font-semibold">Unable to verify Authelia status</p>
         <p class="mt-1 text-sm text-[var(--app-text-muted)]">
           Bootstrap and integration actions remain unavailable until DUMB returns a valid status.
         </p>
-        <p v-if="message" class="mt-2 text-sm text-rose-200">{{ message }}</p>
+        <p v-if="message" class="authelia-status-error mt-2 text-sm">{{ message }}</p>
       </div>
       <button type="button" class="dumb-button dumb-button--primary w-full sm:w-auto" :disabled="busy" @click="retryStatus">
         Retry status
@@ -1311,6 +1311,14 @@ onBeforeUnmount(clearVerificationCode)
 </script>
 
 <style scoped>
+.authelia-status-heading {
+  color: color-mix(in srgb, var(--app-text) 85%, var(--app-warning));
+}
+
+.authelia-status-error {
+  color: color-mix(in srgb, var(--app-text) 82%, var(--app-danger));
+}
+
 .wizard-step {
   min-width: 0;
   border: 1px solid var(--app-border);
