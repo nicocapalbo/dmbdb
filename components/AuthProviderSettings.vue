@@ -280,7 +280,10 @@
 
 <script setup>
 import axios from 'axios'
-import { autheliaIntegrationRepository } from '~/services/autheliaIntegration.js'
+import {
+  autheliaIntegrationRepository,
+  getVerifiedManagedAutheliaIssuerUrl,
+} from '~/services/autheliaIntegration.js'
 import { createUniqueRequestKey } from '~/helper/uniqueRequestKey.js'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { authRepository } from '@/services/auth'
@@ -483,15 +486,10 @@ const ensureManagedAutheliaRoute = async () => {
         || 'Managed Authelia status could not be verified before linking.',
     )
   }
-  if (integrationStatus?.tpa?.enabled !== true) return null
-
-  const issuerUrl = String(integrationStatus?.managed?.public_url || '').trim()
-  if (!issuerUrl) return null
-  let issuerHost
-  try {
-    issuerHost = new URL(issuerUrl).hostname.toLowerCase()
-  } catch {
-    return null
+  const issuerUrl = getVerifiedManagedAutheliaIssuerUrl(integrationStatus)
+  const issuerHost = new URL(issuerUrl).hostname.toLowerCase()
+  if (integrationStatus?.tpa?.enabled !== true) {
+    return { issuerUrl, routeResult: null }
   }
   const discovery = await autheliaIntegrationRepository.getTpaDomains({
     fresh: true,
@@ -501,21 +499,22 @@ const ensureManagedAutheliaRoute = async () => {
   const applications = Array.isArray(discovery?.route_applications)
     ? discovery.route_applications
     : []
-  if (!applications.includes('authelia')) return null
+  if (!applications.includes('authelia')) return { issuerUrl, routeResult: null }
 
   const domains = Array.isArray(discovery?.domains) ? discovery.domains : []
   const domain = domains.find((candidate) => {
     const root = String(candidate?.domain || '').toLowerCase()
     return root && (issuerHost === root || issuerHost.endsWith(`.${root}`))
   })
-  if (!domain?.id) return null
+  if (!domain?.id) return { issuerUrl, routeResult: null }
 
-  return (
+  const routeResult = (
     await axios.post('/api/integrations/authelia/tpa-route', {
       domain_id: domain.id,
       application: 'authelia',
     })
   ).data
+  return { issuerUrl, routeResult }
 }
 
 const load = async ({ fresh = false, bypassPending = false, bypassKey = null } = {}) => {
@@ -600,13 +599,13 @@ const save = async () => {
   try {
     const redirect = form.mode !== 'local' ? callbackUrl() : null
     if (form.mode !== 'local' && managedAutheliaSelected.value) {
-      const routeResult = await ensureManagedAutheliaRoute()
+      const { issuerUrl, routeResult } = await ensureManagedAutheliaRoute()
       await axios.post('/api/integrations/authelia/link-dumb', {
         source: 'managed',
         mode: form.mode,
         provider_name: form.provider_name,
         dumb_public_url: redirect.origin,
-        issuer_url: form.issuer_url,
+        issuer_url: issuerUrl,
         discovery_url: form.discovery_url,
         client_id: 'dumb',
         client_secret: '',

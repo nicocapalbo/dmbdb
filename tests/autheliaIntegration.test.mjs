@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { createAutheliaIntegrationRepository } from '../services/autheliaIntegration.js'
+import {
+  createAutheliaIntegrationRepository,
+  getVerifiedManagedAutheliaIssuerUrl,
+  managedAutheliaStatusMode,
+} from '../services/autheliaIntegration.js'
 
 const deferred = () => {
   let resolve
@@ -12,6 +16,34 @@ const deferred = () => {
   })
   return { promise, resolve, reject }
 }
+
+test('keeps unknown Authelia status distinct from a confirmed unconfigured service', () => {
+  assert.equal(managedAutheliaStatusMode(null), 'unknown')
+  assert.equal(managedAutheliaStatusMode({}), 'unknown')
+  assert.equal(managedAutheliaStatusMode({ managed: { configured: false } }), 'unconfigured')
+  assert.equal(managedAutheliaStatusMode({ managed: { configured: true } }), 'configured')
+})
+
+test('requires a valid issuer from the freshly verified Authelia status', () => {
+  const staleStatus = { managed: { public_url: 'https://old-auth.example.com/' } }
+  const freshStatus = { managed: { public_url: ' https://auth.example.com/ ' } }
+  assert.equal(
+    getVerifiedManagedAutheliaIssuerUrl(freshStatus),
+    'https://auth.example.com/',
+  )
+  assert.notEqual(
+    getVerifiedManagedAutheliaIssuerUrl(freshStatus),
+    getVerifiedManagedAutheliaIssuerUrl(staleStatus),
+  )
+  assert.throws(
+    () => getVerifiedManagedAutheliaIssuerUrl({ managed: { public_url: '' } }),
+    /could not be verified/,
+  )
+  assert.throws(
+    () => getVerifiedManagedAutheliaIssuerUrl({ managed: { public_url: 'not a URL' } }),
+    /could not be verified/,
+  )
+})
 
 test('coalesces overlapping status calls and refreshes after settle', async () => {
   const first = deferred()
@@ -120,15 +152,6 @@ test('post-mutation fresh reads bypass older work and coalesce their own callers
   assert.strictEqual(mutationRequest, mutationAgain)
   assert.strictEqual(mutationRequest, ordinaryFresh)
 
-  mutationRead.resolve({ data: { version: 'post-mutation' } })
-  assert.deepEqual(await Promise.all([mutationRequest, mutationAgain, ordinaryFresh]), [
-    { version: 'post-mutation' },
-    { version: 'post-mutation' },
-    { version: 'post-mutation' },
-  ])
-  oldRead.resolve({ data: { version: 'pre-mutation' } })
-  assert.deepEqual(await oldRequest, { version: 'pre-mutation' })
-
   const laterMutation = repository.getStatus({
     fresh: true,
     bypassPending: true,
@@ -141,9 +164,31 @@ test('post-mutation fresh reads bypass older work and coalesce their own callers
   })
   await Promise.resolve()
   assert.equal(calls, 3)
+  assert.notStrictEqual(laterMutation, mutationRequest)
   assert.strictEqual(laterMutation, laterMutationAgain)
+  const ordinaryLaterRead = repository.getStatus({ fresh: true })
+  assert.strictEqual(ordinaryLaterRead, laterMutation)
+
+  mutationRead.resolve({ data: { version: 'post-mutation' } })
+  assert.deepEqual(await Promise.all([mutationRequest, mutationAgain, ordinaryFresh]), [
+    { version: 'post-mutation' },
+    { version: 'post-mutation' },
+    { version: 'post-mutation' },
+  ])
+  const ordinaryAfterEarlierSettle = repository.getStatus({ fresh: true })
+  assert.strictEqual(ordinaryAfterEarlierSettle, laterMutation)
+  oldRead.resolve({ data: { version: 'pre-mutation' } })
+  assert.deepEqual(await oldRequest, { version: 'pre-mutation' })
+
   laterMutationRead.resolve({ data: { version: 'later-mutation' } })
-  assert.deepEqual(await Promise.all([laterMutation, laterMutationAgain]), [
+  assert.deepEqual(await Promise.all([
+    laterMutation,
+    laterMutationAgain,
+    ordinaryLaterRead,
+    ordinaryAfterEarlierSettle,
+  ]), [
+    { version: 'later-mutation' },
+    { version: 'later-mutation' },
     { version: 'later-mutation' },
     { version: 'later-mutation' },
   ])
