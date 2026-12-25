@@ -13,7 +13,8 @@ on:
       - main
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # Only supersede initial runs of the same PR, never trusted runs or re-runs.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.run_attempt == 1 && github.ref || github.run_id }}
   cancel-in-progress: true
 
 permissions:
@@ -42,10 +43,11 @@ jobs:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
           PR_DRAFT: ${{ github.event.pull_request.draft }}
           PR_ACTION: ${{ github.event.action }}
-          FORCE_FULL: ${{ contains(github.event.pull_request.labels.*.name, 'full-ci') }}
+          FORCE_FULL: ${{ github.run_attempt > 1 || contains(github.event.pull_request.labels.*.name, 'full-ci') }}
         run: |
-          # A PR cannot select its own policy. Changes to the router itself
-          # (including this rollout) always schedule the full suite.
+          # Read policy from the base; workflow edits still require independent
+          # review. Reruns reuse possibly stale labels, so always request full.
+          # Manual dispatch validates its selected ref, not a PR merge ref.
           if [[ "$GITHUB_EVENT_NAME" == pull_request && "$GITHUB_BASE_REF" == dev ]] &&
              git diff --quiet HEAD^1 HEAD -- scripts/ci-routing.mjs &&
              git show HEAD^1:scripts/ci-routing.mjs >"$RUNNER_TEMP/ci-routing.mjs"; then
@@ -161,10 +163,14 @@ jobs:
           BUILT_RESULT: ${{ needs.build.outputs.browser }}
           SOURCE_RESULT: ${{ needs.source-browser.result }}
           DRAFT: ${{ github.event.pull_request.draft }}
-          FORCE_FULL: ${{ contains(github.event.pull_request.labels.*.name, 'full-ci') }}
+          FORCE_FULL: ${{ github.run_attempt > 1 || contains(github.event.pull_request.labels.*.name, 'full-ci') }}
           PR_ACTION: ${{ github.event.action }}
         run: |
           set -euo pipefail
+          if [[ "$PROFILE" != full && "$FORCE_FULL" == true ]]; then
+            echo "::error::A reduced run cannot be reused. Re-run all jobs for full coverage."
+            exit 1
+          fi
           [[ "$PLAN_RESULT" == success && "$BUILD_RESULT" == success ]]
           if [[ "$PROFILE" != full ]]; then
             [[ "$GITHUB_EVENT_NAME" == pull_request && "$GITHUB_BASE_REF" == dev && "$FORCE_FULL" == false ]]
@@ -240,17 +246,20 @@ jobs:
   ci-gate:
     name: CI gate
     if: always()
-    needs: [node-required, dev-version]
+    needs: [route, node-required, dev-version]
     runs-on: ubuntu-latest
     steps:
       - name: Require every validation job to succeed
         env:
+          PROFILE: ${{ needs.route.outputs.profile }}
+          PLAN_RESULT: ${{ needs.route.result }}
           NODE_REQUIRED_RESULT: ${{ needs.node-required.result }}
           DEV_VERSION_RESULT: ${{ needs.dev-version.result }}
         run: |
           {
             echo '### Actual CI outcomes'
+            echo "- Coverage profile: $PROFILE ($PLAN_RESULT)"
             echo "- Node 24: $NODE_REQUIRED_RESULT"
             echo "- Dev version automation: $DEV_VERSION_RESULT"
           } >> "${GITHUB_STEP_SUMMARY:-/dev/null}" || echo "::warning::Could not write the CI summary."
-          [[ "$NODE_REQUIRED_RESULT" == success && "$DEV_VERSION_RESULT" == success ]]
+          [[ "$PLAN_RESULT" == success && "$NODE_REQUIRED_RESULT" == success && "$DEV_VERSION_RESULT" == success ]]

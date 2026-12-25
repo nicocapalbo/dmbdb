@@ -43,6 +43,10 @@ test('CI uses the actual base policy, keeps non-PR validation and reruns at read
   assert.match(workflow, /^  workflow_dispatch:$/m);
   assert.match(job('route'), /git show HEAD\^1:scripts\/ci-routing.mjs/);
   assert.match(job('route'), /git diff --quiet HEAD\^1 HEAD -- scripts\/ci-routing.mjs/);
+  for (const name of ['route', 'node-required']) {
+    assert.ok(job(name).includes("github.run_attempt > 1 || contains(github.event.pull_request.labels.*.name, 'full-ci')"));
+  }
+  assert.ok(workflow.includes("github.event_name == 'pull_request' && github.run_attempt == 1 && github.ref || github.run_id"));
   assert.match(job('route'), /contains\(github.event.pull_request.labels\.\*\.name, 'full-ci'\)/);
   assert.match(job('route'), /persist-credentials: false/);
   assert.match(job('route'), /fetch-depth: 2/);
@@ -106,12 +110,12 @@ test('required Node 24 checks both browser jobs and rejects unplanned skips', ()
 test('CI gate and issue delivery depend on the verified Node result and version checks', () => {
   const gate = job('ci-gate');
   assert.match(gate, /^    if: always\(\)$/m);
-  assert.match(gate, /^    needs: \[node-required, dev-version\]$/m);
+  assert.match(gate, /^    needs: \[route, node-required, dev-version\]$/m);
   assert.match(job('development-issues'), /^    needs: \[node-required, dev-version, ci-gate\]$/m);
   assert.match(job('development-issues'), /github.event_name == 'push'/);
-  const ok = { NODE_REQUIRED_RESULT: 'success', DEV_VERSION_RESULT: 'success', GITHUB_STEP_SUMMARY: '/' };
+  const ok = { PROFILE: 'full', PLAN_RESULT: 'success', NODE_REQUIRED_RESULT: 'success', DEV_VERSION_RESULT: 'success', GITHUB_STEP_SUMMARY: '/' };
   assert.equal(runStep(gate, ok), 0);
-  for (const key of ['NODE_REQUIRED_RESULT', 'DEV_VERSION_RESULT']) {
+  for (const key of ['PLAN_RESULT', 'NODE_REQUIRED_RESULT', 'DEV_VERSION_RESULT']) {
     for (const result of ['failure', 'cancelled', 'skipped']) assert.notEqual(runStep(gate, { ...ok, [key]: result }), 0);
   }
 });
