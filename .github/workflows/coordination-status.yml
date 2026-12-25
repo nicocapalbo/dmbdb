@@ -1,0 +1,48 @@
+name: Coordination status
+
+on:
+  schedule:
+    - cron: '21,51 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  status:
+    name: status
+    if: >-
+      github.repository == 'I-am-PUID-0/dmbdb' &&
+      github.ref == 'refs/heads/dev' &&
+      github.event.repository.default_branch == 'dev' &&
+      github.run_attempt == 1 &&
+      github.actor == github.repository_owner && github.triggering_actor == github.repository_owner &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: dashboard-issue-publication
+      queue: max
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      issues: write
+      pull-requests: read
+    steps:
+      - name: Checkout trusted default-branch revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check coordination rules
+        run: node --test scripts/coordination-status.test.mjs
+      - name: Reconcile local issue status
+        env:
+          ISSUES_TOKEN: ${{ github.token }}
+        run: node scripts/coordination-status.mjs
