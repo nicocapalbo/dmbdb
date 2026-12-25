@@ -67,7 +67,7 @@ test('intake skips a closed issue', () => {
 test('only active work moves to review and stable can finish active work before delayed dev CI', () => {
   assert.equal(transition('dev', issue('In progress'), ready), 'In review');
   assert.equal(transition('dev', issue('Todo'), ready), undefined);
-  assert.equal(transition('dev', issue('In review'), ready), undefined);
+  assert.equal(transition('dev', issue('In review'), ready), 'In review');
   assert.equal(transition('main', issue('In review'), ready), undefined);
   assert.equal(transition('main', issue('In progress'), ready), 'Done');
   assert.equal(transition('main', issue('In review', ['Pushed to Dev Branch']), ready), 'Done');
@@ -206,4 +206,65 @@ test('a new feature gets one voting hint; no issue body edits, replay spam or ma
   assert.equal(comments.length, 2);
   assert.match(comments[1].body, /thumbs-up reaction/);
   assert.ok(writes.every(([endpoint]) => endpoint.endsWith('/assignees')));
+});
+
+test('fresh untyped issues use only known title prefixes, with additive metadata and no status change', t => {
+  t.mock.property(process, 'env', { ...process.env, GITHUB_EVENT_NAME: 'issues', GITHUB_RUN_ATTEMPT: '1' });
+  for (const [title, type, label] of [
+    ['[BUG] A problem', 'Bug', 'bug'], ['fix(api): handle restarts', 'Bug', 'bug'],
+    ['[FEATURE] Better reports', 'Feature', 'enhancement'], ['feat(ui)!: new screen', 'Feature', 'enhancement'],
+    ['[help] Setup question', null, 'question'],
+  ]) {
+    const current = { ...issue('Backlog'), title };
+    const calls = [];
+    update('intake', 12, undefined, (endpoint, ...args) => {
+      if (endpoint === 'graphql') {
+        assert.ok(args[1].startsWith('query=query('));
+        return JSON.stringify({ data: { repository: { issue: current } } });
+      }
+      if (endpoint.endsWith('/assignees')) current.status.name = 'Todo';
+      else if (endpoint.endsWith('/comments?per_page=100')) return '';
+      else if (endpoint.endsWith('/comments')) calls.push('voting hint');
+      else {
+        calls.push(args.at(-1));
+        if (endpoint.endsWith('/labels')) current.labels.nodes.push({ name: label });
+        else { assert.equal(args[1], 'PATCH'); current.issueType = { name: type }; }
+      }
+    });
+    assert.deepEqual(calls, [...(type ? ['type=' + type] : []), 'labels[]=' + label,
+      ...(label === 'enhancement' ? ['voting hint'] : [])]);
+  }
+});
+
+test('intake preserves manual decisions, ignores ambiguous titles, and does not classify replays', t => {
+  t.mock.property(process, 'env', { ...process.env, GITHUB_EVENT_NAME: 'issues', GITHUB_RUN_ATTEMPT: '1' });
+  for (const data of [
+    { title: 'fix the dashboard' }, { title: '[BUG] [FEATURE] UI' }, { title: 'perf: requests' },
+    { issueType: { name: 'Task' } }, issue('In progress'), issue('Todo', ['documentation']),
+    { timelineItems: { nodes: [{ createdAt: '2026-01-05' }] } }, { duringAssignment: true },
+    { event: 'workflow_dispatch' }, { attempt: '2' },
+  ]) {
+    process.env.GITHUB_EVENT_NAME = data.event || 'issues';
+    process.env.GITHUB_RUN_ATTEMPT = data.attempt || '1';
+    const current = { ...issue('Todo'), title: '[BUG] Startup', ...data };
+    update('intake', 12, undefined, endpoint => {
+      if (endpoint === 'graphql') return JSON.stringify({ data: { repository: { issue: current } } });
+      assert.ok(endpoint.endsWith('/assignees'));
+      if (data.duringAssignment) current.issueType = { name: 'Feature' };
+    });
+  }
+});
+
+test('a reviewed PR is not a dev publication until a ready change passes dashboard CI', t => {
+  const current = issue('In review');
+  const { comments, writes, request } = publication(t, current);
+  update('main', 12, ready, request);
+  update('dev', 12, undefined, request);
+  assert.deepEqual([comments, writes], [[], []]);
+  update('dev', 12, ready, request);
+  current.labels.nodes.push({ name: 'Pushed to Dev Branch' });
+  update('dev', 12, ready, request);
+  assert.equal(comments.length, 1);
+  assert.deepEqual(writes, [['repos/{owner}/{repo}/issues/12/labels', 'labels[]=Pushed to Dev Branch']]);
+  assert.equal(transition('main', current, ready), 'Done');
 });

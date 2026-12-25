@@ -26,7 +26,7 @@ export function transition(mode, issue, readyAt) {
   const status = issue.status?.name;
   const reopened = issue.timelineItems.nodes[0]?.createdAt;
   if (!readyAt || Date.parse(issue.createdAt) > readyAt || Date.parse(reopened) >= readyAt) return;
-  if (mode === 'dev' && status === 'In progress') return 'In review';
+  if (mode === 'dev' && ['In progress', 'In review'].includes(status)) return 'In review';
   // Stable publication can win the race with dev CI. Only a verified
   // release containing the latest explicit ready trailer may finish active work.
   if (mode === 'main' && status === 'In progress') return 'Done';
@@ -95,13 +95,52 @@ function notifyPublication(endpoint, mode, readyAt, request) {
   }
 }
 
+// Only supplement a fresh, unambiguous issue. Labels and types are not
+// inferred from free-form descriptions, comments or general keywords.
+function classification(issue) {
+  if (issue?.state !== 'OPEN' || ![undefined, 'Backlog', 'Todo'].includes(issue.status?.name) ||
+      issue.timelineItems.nodes.length) return;
+  const title = issue.title?.trim() || '';
+  const prefix = /^(?:\[(bug|feature|help)\]|(feat|fix)(?:\([a-z0-9_.-]+\))?!?:)\s+(.+)$/i;
+  const match = prefix.exec(title);
+  if (!match || prefix.test(match[3])) return;
+  const kind = (match[1] || match[2]).toLowerCase();
+  const [label, type] = kind === 'help' ? ['question', null]
+    : ['bug', 'fix'].includes(kind) ? ['bug', 'Bug'] : ['enhancement', 'Feature'];
+  if (issue.issueType && issue.issueType.name !== type) return;
+  if (issue.labels.nodes.some(item => item.name !== label)) return;
+  return { label: issue.labels.nodes.length ? null : label, type: issue.issueType ? null : type };
+}
+
+function completeClassification(issue, read, endpoint, request) {
+  if (process.env.GITHUB_EVENT_NAME !== 'issues' || process.env.GITHUB_RUN_ATTEMPT !== '1') return issue;
+  const expected = classification(issue);
+  if (!expected || (!expected.label && !expected.type)) return issue;
+  // Assignment can race triage. Recheck before each write and send only
+  // the missing type or an additive label, never a full set of labels.
+  let current = read().issue;
+  if (current?.title !== issue.title) return current;
+  const type = classification(current)?.type;
+  if (type && expected.type === type) {
+    request(endpoint, '-X', 'PATCH', '-f', 'type=' + type);
+    current = read().issue;
+  }
+  if (current?.title !== issue.title) return current;
+  const label = classification(current)?.label;
+  if (label && expected.label === label) {
+    request(endpoint + '/labels', '-f', 'labels[]=' + label);
+    current = read().issue;
+  }
+  return current;
+}
+
 export function update(mode, number, readyAt, request = api) {
   const endpoint = 'repos/{owner}/{repo}/issues/' + number;
   const query = `query($owner:String!,$repo:String!,$number:Int!){
     repository(owner:$owner,name:$repo){
       planningStatuses(first:50){nodes{id name}}
       issue(number:$number){
-        id state createdAt status{name} labels(first:100){nodes{name}}
+        id state title issueType{name} createdAt status{name} labels(first:100){nodes{name}}
         timelineItems(last:1,itemTypes:[REOPENED_EVENT]){nodes{... on ReopenedEvent{createdAt}}}
       }
     }
@@ -115,9 +154,10 @@ export function update(mode, number, readyAt, request = api) {
     // conditional status write, so never reset a newer triage decision.
     if (issue.state === 'OPEN') {
       request(endpoint + '/assignees', '-f', 'assignees[]=' + process.env.GITHUB_REPOSITORY_OWNER);
+      const latest = completeClassification(issue, read, endpoint, request);
       // Keep the author's report intact. Don't notify old issues on manual intake.
       if (process.env.GITHUB_EVENT_NAME === 'issues' &&
-          issue.labels.nodes.some(label => label.name === 'enhancement')) {
+          latest?.state === 'OPEN' && latest.labels.nodes.some(label => label.name === 'enhancement')) {
         const marker = '<!-- dumb:community-voting -->';
         const comments = endpoint + '/comments';
         const existing = request(comments + '?per_page=100', '--paginate', '--jq',
@@ -144,10 +184,17 @@ export function update(mode, number, readyAt, request = api) {
   if (!status) throw Error('Missing issue status: ' + target);
   // Notify before advancing, so a failed post stays eligible for a retry.
   notifyPublication(endpoint, mode, readyAt, request);
-  if (transition(mode, read().issue, readyAt) !== target) return;
-  if (target === 'In review') request(endpoint + '/labels', '-f', 'labels[]=' + available);
-  request('graphql', '-f', 'query=mutation($i:ID!,$s:ID!){setIssueStatus(input:{issueId:$i,statusId:$s}){clientMutationId}}',
-    '-f', 'i=' + issue.id, '-f', 's=' + status.id);
+  const fresh = read().issue;
+  if (fresh.status?.name !== issue.status?.name || transition(mode, fresh, readyAt) !== target) return;
+  // The coordination register can move work into review before dev CI.
+  // Keep that status, but still record and notify a tested dashboard change.
+  if (target === 'In review' && !fresh.labels.nodes.some(label => label.name === available)) {
+    request(endpoint + '/labels', '-f', 'labels[]=' + available);
+  }
+  if (fresh.status?.name !== target) {
+    request('graphql', '-f', 'query=mutation($i:ID!,$s:ID!){setIssueStatus(input:{issueId:$i,statusId:$s}){clientMutationId}}',
+      '-f', 'i=' + issue.id, '-f', 's=' + status.id);
+  }
   if (target === 'Done' && hasLabel) removeLabel();
   console.log('#' + number + ' → ' + target);
 }

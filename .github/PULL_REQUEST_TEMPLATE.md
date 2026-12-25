@@ -28,10 +28,22 @@ Describe what you tested and how.
 - [ ] Manual browser testing completed
 - [ ] Mobile or responsive behavior checked when relevant
 
-## Related issues
+## Contribution handoff
 
-Link related issues, discussions, backend changes, docs changes, or follow-up
-work.
+<!-- Replace the hints on each line. Keep evidence current after a push or rebase. -->
+Refs <!-- #123 or I-am-PUID-0/DUMB#123; no closing keywords or completion trailers on fork PRs -->
+
+Scope: <!-- Behavior and boundaries; name any sensitive or release paths. -->
+
+Companions: <!-- Related backend, dashboard or docs PRs and order, or explain why none. -->
+
+Tested SHA: <!-- Full commit tested, from git rev-parse HEAD. -->
+
+Checks: <!-- Replace with commands and results, including pnpm verify. -->
+
+Blockers: <!-- Failures, skips, environment limits and help needed; otherwise None. -->
+
+<!-- Use a draft until ready. Hosted CI is separate from reported local tests. -->
 
 ## Checklist
 
@@ -47,8 +59,3 @@ work.
 
 Add rollout notes, compatibility concerns, screenshots, or anything reviewers
 should know.
-
-## Related issues
-
-Use non-closing references (for example, `Refs #123`). For completed dashboard
-issues, end the squash message with one `Issue-ready: #123` line per issue.

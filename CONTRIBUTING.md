@@ -2,6 +2,68 @@
 
 Thanks for contributing to the DUMB frontend.
 
+## Coordinate before coding
+
+For people and coding agents: search the [shared DUMB project](https://github.com/users/I-am-PUID-0/projects/7)
+and open PRs across DUMB, dmbdb and DUMB_docs. Reuse the issue that describes
+the work, or open one in the repository that owns the problem. Post **one
+comment** there, starting with `Claim:`, before editing. For example:
+
+```text
+Claim: distinguish intentionally skipped setup choices from unresolved inputs
+Component: setup review, optional service selection
+Repositories: DUMB, dmbdb, DUMB_docs
+Acceptance: turning off an optional service no longer blocks a saved run
+Dependencies: confirm the backend status contract before changing the UI
+```
+
+Name the specific area, not an entire repository. Coordinate any overlaps on
+the issue. Link companion PRs as they open, and post `Release claim` on its
+own to withdraw your claim. Anyone can declare scope; only invited accounts'
+claims are recognised automatically. Otherwise wait for the maintainer to
+confirm the claim. Check the **Coordination** and **Review queue** views in
+the shared project. Assignment tracks maintainer responsibility, not who is
+coding. Contributors need no project write access.
+
+The maintainer controls risk, acceptance, approvals and merges. A claim is
+not permission to change a sensitive design.
+
+Discuss service lifecycle, startup, updates and configuration before coding.
+Get explicit maintainer agreement before changing authentication, credentials,
+backups, migrations, destructive operations or privileged workflows. Use private
+reporting for suspected vulnerabilities. Keep credentials and personal data
+out of issues, logs and examples.
+
+## Handoff to the maintainer
+
+Open a draft for early coordination. Focused tests are useful while iterating;
+do not bypass installed hooks. Before requesting review, run the full gate on
+the clean revision you intend to submit. If blocked, keep the PR in draft and
+explain the environment, checks that passed, failure and help needed. Refresh
+the evidence after each push or rebase. A pending approval is not a test result.
+
+Use the PR template even from a CLI. Include a non-closing `Refs #123` line
+(or `Refs I-am-PUID-0/DUMB#123` for a backend issue), then one line per field:
+`Scope:`, `Companions:` (PR links or why none), `Tested SHA:` (full output of
+`git rev-parse HEAD`), `Checks:` (commands and results), and `Blockers:`
+(what failed, was skipped or remains to verify; otherwise `None`). Separate
+local evidence from hosted checks. Do not copy a green result from another
+revision. Leave completion trailers to maintainers.
+
+The **Contribution evidence (advisory)** Actions summary flags missing details
+and highlights sensitive changes for manual review. It reads the base branch's
+policy, not the proposed code. It cannot prove a local test ran or authorize
+execution, merging or publication. Maintainers independently check the issue,
+changed files and CI. Fork checks may require approval before they start.
+
+## Opening issues
+
+Prefer the repository issue forms. If you open an issue from a CLI, start the
+title with `[BUG]`, `[FEATURE]` or `[HELP]`. Unambiguous `fix:` and `feat:`
+titles also work. On first intake, missing bug or feature metadata and the
+question label for help requests can be added without replacing existing triage.
+Use a separate issue for each distinct problem.
+
 ## Voting on feature requests
 
 Add a **thumbs-up reaction to the opening post** of an existing feature
@@ -16,7 +78,7 @@ Votes help maintainers prioritise work but do not guarantee a delivery date.
 
 Use non-closing issue references on dev. Maintainers squash ordinary PRs and
 keep one `Issue-ready: #123` trailer per completed local issue at the end of
-the squash message. Successful dev CI moves active work to In review; the
+the squash message. Successful dev CI records tested work even if the PR is already In review; the
 matching stable dashboard release closes it, even if dev CI is delayed. A newer
 unreleased ready trailer defers closure. Promote dev to main preserving
 commit history. A dashboard build does not publish a DUMB container.
@@ -74,7 +136,7 @@ tests; the push hook runs `pnpm verify` (unit, browser, build, artwork and
 built browser checks). Both check the working tree. Custom hooks are preserved;
 wire the same commands into them manually. Hosted CI runs independently.
 
-Run the same core checks used by CI:
+After installing the browser runtimes, run `pnpm verify`. Its checks can also be run individually for troubleshooting:
 
 ```bash
 pnpm install --frozen-lockfile
