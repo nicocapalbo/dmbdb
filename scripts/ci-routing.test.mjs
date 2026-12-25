@@ -113,8 +113,17 @@ test('CI gate and issue delivery depend on the verified Node result and version 
   assert.match(gate, /^    needs: \[route, node-required, dev-version\]$/m);
   assert.match(job('development-issues'), /^    needs: \[node-required, dev-version, ci-gate\]$/m);
   assert.match(job('development-issues'), /github.event_name == 'push'/);
-  const ok = { PROFILE: 'full', PLAN_RESULT: 'success', NODE_REQUIRED_RESULT: 'success', DEV_VERSION_RESULT: 'success', GITHUB_STEP_SUMMARY: '/' };
+  assert.ok(gate.includes('ATTEMPT: ${{ github.run_attempt }}'));
+  const ok = { ATTEMPT: '1', PROFILE: 'full', PLAN_RESULT: 'success', NODE_REQUIRED_RESULT: 'success', DEV_VERSION_RESULT: 'success', GITHUB_STEP_SUMMARY: '/' };
   assert.equal(runStep(gate, ok), 0);
+  assert.equal(runStep(gate, { ...ok, ATTEMPT: '2' }), 0);
+  assert.notEqual(runStep(gate, { ...ok, PROFILE: 'unknown' }), 0);
+  for (const PROFILE of ['quick', 'presentation']) {
+    assert.equal(runStep(gate, { ...ok, PROFILE }), 0);
+    for (const ATTEMPT of ['2', '15', '']) {
+      assert.notEqual(runStep(gate, { ...ok, PROFILE, ATTEMPT }), 0);
+    }
+  }
   for (const key of ['PLAN_RESULT', 'NODE_REQUIRED_RESULT', 'DEV_VERSION_RESULT']) {
     for (const result of ['failure', 'cancelled', 'skipped']) assert.notEqual(runStep(gate, { ...ok, [key]: result }), 0);
   }
