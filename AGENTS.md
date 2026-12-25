@@ -8,6 +8,10 @@ tools, notifications, AI diagnostics, and embedded service UIs. Nuxt server
 middleware proxies DUMB APIs, service HTTP traffic, and WebSockets so browser
 traffic stays on one origin.
 
+## Coordination and review
+
+Follow the [contributor contract](CONTRIBUTING.md#coordinate-before-coding). Check the shared register and open PRs across all three repositories. Claim a specific scope on its tracking issue before coding. Keep blocked work in draft and report the exact revision, commands, skipped checks, risks and companion PRs. Leave acceptance, fork workflow approval, completion trailers, merges and releases to maintainers.
+
 ## Companion repositories
 
 - Backend: <https://github.com/I-am-PUID-0/DUMB>
@@ -23,11 +27,11 @@ Run repository commands inside the `dmbdb_dev` devcontainer.
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm test:log-parsers
-pnpm build
+pnpm hooks:check
+pnpm verify
 ```
 
-The supported baseline is Node 24 and pnpm 10. Add focused tests under `tests/`
+For a fresh checkout, see [browser and hook setup](CONTRIBUTING.md#required-checks). The supported baseline is Node 24 and pnpm 10. Add focused tests under `tests/`
 for reusable behavior.
 
 ## Important areas

@@ -1,3 +1,17 @@
+Refs #NUMBER
+Scope: TODO
+Companions: TODO
+Tested SHA: TODO
+Checks: pnpm verify: pending
+Blockers: TODO
+
+<!-- Keep those six lines first. Replace NUMBER or use Refs I-am-PUID-0/DUMB#123.
+Use plain text and bare URLs only. No Markdown, HTML, square brackets or hidden characters.
+Use underscores inside words only. Supply the full commit from git rev-parse HEAD.
+For each key choose pass, fail, blocked, skipped or pending. Drafts may use focused.
+Explain companion work or why none. State blockers or None. Put details below.
+Never use closing keywords. Leave completion trailers to maintainers. -->
+
 ## Summary
 
 Describe the change clearly and concisely.
@@ -28,11 +42,6 @@ Describe what you tested and how.
 - [ ] Manual browser testing completed
 - [ ] Mobile or responsive behavior checked when relevant
 
-## Related issues
-
-Link related issues, discussions, backend changes, docs changes, or follow-up
-work.
-
 ## Checklist
 
 - [ ] PR targets `dev` unless it is release automation or an exceptional
@@ -47,8 +56,3 @@ work.
 
 Add rollout notes, compatibility concerns, screenshots, or anything reviewers
 should know.
-
-## Related issues
-
-Use non-closing references (for example, `Refs #123`). For completed dashboard
-issues, end the squash message with one `Issue-ready: #123` line per issue.
