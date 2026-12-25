@@ -2,7 +2,7 @@ name: Dashboard issue lifecycle
 
 on:
   issues:
-    types: [opened]
+    types: [opened, labeled, typed]
   release:
     types: [published]
 
@@ -12,7 +12,14 @@ permissions:
 
 jobs:
   intake:
-    if: github.event_name == 'issues'
+    if: >-
+      (github.event_name == 'issues' && (github.event.action == 'opened' ||
+        github.event.action == 'typed' ||
+        (github.event.action == 'labeled' && github.event.label.name == 'enhancement')))
+    concurrency:
+      group: issue-intake-${{ github.event.issue.number }}
+      queue: max
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -22,7 +29,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
-        run: node scripts/issue-lifecycle.mjs intake
+          ISSUE_ACTION: ${{ github.event.action }}
+        run: |
+          case "$ISSUE_ACTION" in
+            labeled) node scripts/issue-lifecycle.mjs remind ;;
+            typed) node scripts/issue-lifecycle.mjs typed ;;
+            *) node scripts/issue-lifecycle.mjs intake ;;
+          esac
 
   released:
     if: github.event_name == 'release' && !github.event.release.draft && !github.event.release.prerelease
