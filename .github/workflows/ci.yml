@@ -3,6 +3,7 @@ name: CI
 on:
   workflow_dispatch:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
     branches:
       - dev
       - main
@@ -12,20 +13,61 @@ on:
       - main
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # Only supersede initial runs of the same PR, never trusted runs or re-runs.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.run_attempt == 1 && github.ref || github.run_id }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  test-and-build:
-    name: Node 24
+  route:
+    name: Select CI coverage
     runs-on: ubuntu-latest
+    outputs:
+      profile: ${{ steps.select.outputs.profile }}
+    steps:
+      - name: Checkout merge and both parents
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Classify the checked-out changes
+        id: select
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_DRAFT: ${{ github.event.pull_request.draft }}
+          PR_ACTION: ${{ github.event.action }}
+          FORCE_FULL: ${{ github.run_attempt > 1 || contains(github.event.pull_request.labels.*.name, 'full-ci') }}
+        run: |
+          # Read policy from the base; workflow edits still require independent
+          # review. Reruns reuse possibly stale labels, so always request full.
+          # Manual dispatch validates its selected ref, not a PR merge ref.
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$GITHUB_BASE_REF" == dev ]] &&
+             git diff --quiet HEAD^1 HEAD -- scripts/ci-routing.mjs &&
+             git show HEAD^1:scripts/ci-routing.mjs >"$RUNNER_TEMP/ci-routing.mjs"; then
+            node "$RUNNER_TEMP/ci-routing.mjs"
+          else
+            echo 'profile=full' >> "$GITHUB_OUTPUT"
+            echo 'Using full CI for non-dev PRs, trusted runs or changed/missing routing policy.'
+          fi
 
+  build:
+    name: Unit tests, build and packaged browser
+    needs: route
+    runs-on: ubuntu-latest
+    outputs:
+      browser: ${{ steps.built.outcome }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -44,12 +86,6 @@ jobs:
       - name: Unit tests
         run: pnpm test:log-parsers
 
-      - name: Install browser test runtimes
-        run: pnpm exec playwright install --with-deps chromium firefox
-
-      - name: Embedded UI browser regressions
-        run: pnpm test:embedded-browser
-
       - name: Production build
         run: pnpm build
 
@@ -58,8 +94,100 @@ jobs:
           DUMB_TEST_REQUIRE_BUILT_ASSETS: "1"
         run: pnpm exec node --test tests/serviceBrands.test.mjs
 
+      - name: Install browser test runtimes
+        if: needs.route.outputs.profile != 'quick'
+        run: pnpm exec playwright install --with-deps chromium firefox
+
       - name: Built embedded UI browser regressions
-        run: pnpm test:embedded-built
+        id: built
+        if: needs.route.outputs.profile != 'quick'
+        env:
+          PROFILE: ${{ needs.route.outputs.profile }}
+        run: |
+          if [[ "$PROFILE" == presentation ]]; then
+            DUMB_TEST_BUILT=1 node --test tests/browser/setupWizard.test.mjs tests/browser/setupChecklistPresentation.test.mjs
+          else
+            pnpm test:embedded-built
+          fi
+
+  source-browser:
+    name: Source browser regressions
+    needs: route
+    if: needs.route.outputs.profile != 'quick'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          run_install: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install browser test runtimes
+        run: pnpm exec playwright install --with-deps chromium firefox
+
+      - name: Embedded UI browser regressions
+        env:
+          PROFILE: ${{ needs.route.outputs.profile }}
+        run: |
+          if [[ "$PROFILE" == presentation ]]; then
+            node --test tests/browser/setupWizard.test.mjs tests/browser/setupChecklistPresentation.test.mjs
+          else
+            pnpm test:embedded-browser
+          fi
+
+  # Keep this required check stable; a skipped dependency must not skip the gate.
+  node-required:
+    name: Node 24
+    if: always()
+    needs: [route, build, source-browser]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify planned Node coverage
+        env:
+          PLAN_RESULT: ${{ needs.route.result }}
+          PROFILE: ${{ needs.route.outputs.profile }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          BUILT_RESULT: ${{ needs.build.outputs.browser }}
+          SOURCE_RESULT: ${{ needs.source-browser.result }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          FORCE_FULL: ${{ github.run_attempt > 1 || contains(github.event.pull_request.labels.*.name, 'full-ci') }}
+          PR_ACTION: ${{ github.event.action }}
+        run: |
+          set -euo pipefail
+          if [[ "$PROFILE" != full && "$FORCE_FULL" == true ]]; then
+            echo "::error::A reduced run cannot be reused. Re-run all jobs for full coverage."
+            exit 1
+          fi
+          [[ "$PLAN_RESULT" == success && "$BUILD_RESULT" == success ]]
+          if [[ "$PROFILE" != full ]]; then
+            [[ "$GITHUB_EVENT_NAME" == pull_request && "$GITHUB_BASE_REF" == dev && "$FORCE_FULL" == false ]]
+          fi
+          case "$PROFILE" in
+            quick)
+              [[ "$SOURCE_RESULT" == skipped && "$BUILT_RESULT" == skipped ]]
+              ;;
+            full|presentation)
+              if [[ "$PROFILE" == presentation ]]; then
+                [[ "$DRAFT" == true && "$PR_ACTION" != ready_for_review ]]
+              fi
+              [[ "$SOURCE_RESULT" == success && "$BUILT_RESULT" == success ]]
+              ;;
+            *) exit 1 ;;
+          esac
+          echo "Verified Node 24 coverage: $PROFILE (source=$SOURCE_RESULT, built=$BUILT_RESULT)."
 
   dev-version:
     name: Dev version automation
@@ -68,7 +196,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
           persist-credentials: false
 
       - name: Set up Node
@@ -92,19 +219,12 @@ jobs:
       - name: Audit release calculator dependencies
         run: npm audit --prefix scripts/dev-version --audit-level=moderate
 
-      - name: Test change routing and report proposed coverage
-        # Measurement must not block existing validation or dev publication.
-        continue-on-error: true
-        env:
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          node --test scripts/ci-routing.test.mjs
-          node scripts/ci-routing.mjs
+      - name: Test the workflow and routing contract
+        run: node --test scripts/ci-routing.test.mjs
 
   development-issues:
     if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
-    needs: [test-and-build, dev-version, ci-gate]
+    needs: [node-required, dev-version, ci-gate]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -126,17 +246,33 @@ jobs:
   ci-gate:
     name: CI gate
     if: always()
-    needs: [test-and-build, dev-version]
+    needs: [route, node-required, dev-version]
     runs-on: ubuntu-latest
     steps:
       - name: Require every validation job to succeed
         env:
-          TEST_AND_BUILD_RESULT: ${{ needs.test-and-build.result }}
+          ATTEMPT: ${{ github.run_attempt }}
+          PROFILE: ${{ needs.route.outputs.profile }}
+          PLAN_RESULT: ${{ needs.route.result }}
+          NODE_REQUIRED_RESULT: ${{ needs.node-required.result }}
           DEV_VERSION_RESULT: ${{ needs.dev-version.result }}
         run: |
           {
             echo '### Actual CI outcomes'
-            echo "- Node 24: $TEST_AND_BUILD_RESULT"
+            echo "- Coverage profile: $PROFILE ($PLAN_RESULT)"
+            echo "- Node 24: $NODE_REQUIRED_RESULT"
             echo "- Dev version automation: $DEV_VERSION_RESULT"
           } >> "${GITHUB_STEP_SUMMARY:-/dev/null}" || echo "::warning::Could not write the CI summary."
-          [[ "$TEST_AND_BUILD_RESULT" == success && "$DEV_VERSION_RESULT" == success ]]
+          # A failed-job retry can retain successful prerequisites (including
+          # a reduced plan). Recheck the attempt independently in this gate.
+          case "$PROFILE" in
+            full) ;;
+            quick|presentation)
+              if [[ "$ATTEMPT" != 1 ]]; then
+                echo "::error::Re-run all jobs; the previous coverage plan was reduced."
+                exit 1
+              fi
+              ;;
+            *) exit 1 ;;
+          esac
+          [[ "$PLAN_RESULT" == success && "$NODE_REQUIRED_RESULT" == success && "$DEV_VERSION_RESULT" == success ]]
