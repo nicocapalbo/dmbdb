@@ -25,6 +25,8 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: read
+      actions: read
+      checks: read
       issues: write
       pull-requests: read
     steps:
