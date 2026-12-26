@@ -24,11 +24,13 @@ const limits = [
 const saved = computed(() => props.overview.settings)
 const draft = ref({})
 const initial = ref('')
+const revision = ref('')
 const changed = computed(() => JSON.stringify(draft.value) !== initial.value)
-const conflict = computed(() => JSON.stringify(saved.value) !== initial.value)
+const conflict = computed(() => props.overview.revision !== revision.value || JSON.stringify(saved.value) !== initial.value)
 function revert() {
   draft.value = { ...saved.value }
   initial.value = JSON.stringify(saved.value)
+  revision.value = props.overview.revision
 }
 watch(saved, () => {
   if (!initial.value || !changed.value) revert()
@@ -42,8 +44,9 @@ function choose(key) {
 const missingProcessScope = computed(() => draft.value.sensors && !draft.value.processes_sec)
 const invalidInterval = computed(() => collectors.find(([key, , min]) => draft.value[key] !== 0 && draft.value[key] < min))
 function save() {
+  if (props.busy || conflict.value || !changed.value) return
   const { profile } = draft.value
-  emit('save', profile === 'custom' ? { ...draft.value } : { profile })
+  emit('save', profile === 'custom' ? { ...draft.value } : { profile }, revision.value)
 }
 defineExpose({ revert })
 </script>

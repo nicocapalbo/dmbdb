@@ -41,7 +41,7 @@ export function useSecurityMonitor() {
     }
   }
 
-  async function refresh() {
+  async function refresh({ initialized = false } = {}) {
     if (refreshing.value || busy.value || disposed || document.hidden) return
     clearTimeout(timer)
     snapshotRequest = new AbortController()
@@ -68,6 +68,16 @@ export function useSecurityMonitor() {
       if (options.signal.aborted) return
       if (!data?.settings || !data.health || !data.inventory || !data.presets || !data.coverage || !data.counts) {
         throw new Error('Invalid overview')
+      }
+      if (typeof data.installation_id !== 'string' || !data.revision || typeof data.revision !== 'string') {
+        forget()
+        error.value = 'Security requires a backend with installation and policy revision checks.'
+        return
+      }
+      if (overview.value && overview.value.installation_id !== data.installation_id && !initialized) {
+        forget()
+        error.value = 'The DUMB installation changed. Reload monitoring data before acting.'
+        return
       }
       overview.value = data
       lastSync.value = Date.now() / 1000
@@ -100,8 +110,12 @@ export function useSecurityMonitor() {
     }
   }
 
-  async function submit(payload, save = false) {
+  async function submit(payload, revision) {
+    const save = revision !== undefined
     if (!overview.value || disposed || busy.value) return false
+    const installation = overview.value.installation_id
+    const request = save ? { settings: payload, expected_revision: revision } : payload
+    let initialized = false
     busy.value = true
     message.value = error.value = ''
     clearTimeout(timer)
@@ -109,14 +123,14 @@ export function useSecurityMonitor() {
     mutation = new AbortController()
     try {
       const { data } = await axios({
-        method: save ? 'put' : 'post', data: payload, timeout, signal: mutation.signal,
+        method: save ? 'put' : 'post', data: { ...request, expected_installation_id: installation }, timeout, signal: mutation.signal,
         url: endpoint + (save ? 'settings' : 'action'),
       })
       if (disposed || mutation.signal.aborted) return false
       if (!save && !data?.ok) throw new Error('Action not confirmed')
       if (save) {
         if (data?.profile !== payload.profile) throw new Error('Policy not confirmed')
-        overview.value = { ...overview.value, settings: data }
+        initialized = installation === ''
       }
       if (payload.action === 'scan_network') {
         scan.value = { rows: data.network || [], coverage: data.coverage?.network, time: Date.now() / 1000 }
@@ -127,6 +141,11 @@ export function useSecurityMonitor() {
       message.value = save ? 'Settings saved.' : 'Action completed.'
       return true
     } catch (exception) {
+      if (exception.response?.status === 409) {
+        forget()
+        error.value = 'Installation or policy changed. Reload and review the latest data before retrying.'
+        return false
+      }
       report(exception, ({
         404: 'That record is no longer available. Refresh before retrying.',
         422: 'Check the selected values and limits before retrying.',
@@ -135,7 +154,7 @@ export function useSecurityMonitor() {
       return false
     } finally {
       busy.value = false
-      await refresh()
+      if (overview.value) await refresh({ initialized })
     }
   }
 

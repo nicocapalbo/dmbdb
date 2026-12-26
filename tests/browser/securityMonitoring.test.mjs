@@ -25,7 +25,8 @@ const finding = {
   last_seen: 1767225600, first_seen: 1767225540, count: 2,
 }
 const socket = { key: 'socket', service: 'Media', severity: 'info', scope: 'private', summary: 'TCP peer 192.0.2.4', direction: 'unknown' }
-let api, frontend, child, origin, state
+let api, frontend, child, origin, state, traefik
+const unexpected = []
 const listen = async server => {
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
@@ -58,14 +59,17 @@ before(async () => {
     state.calls.push({ method: req.method, path: req.url, payload })
     if (path === '/security/status') return send({ version: 1, available: state.available })
     if (state.denied) return send({}, 403)
+    if (path === '/security/overview' && state.holdRefresh) await state.holdRefresh
     if (path === '/security/overview') return send({
-      installation_id: 'fixture-monitor', settings: state.settings, presets, health: { state: 'monitoring', last_scan: 1767225600 },
+      installation_id: state.installation, revision: state.revision, settings: state.settings, presets, health: { state: 'monitoring', last_scan: 1767225600 },
       coverage: { network: 'Shared namespace' }, counts: { high: 1 }, findings: [finding],
       inventory: { network: [socket], processes: [] },
     })
     if (path === '/security/history' && req.method === 'POST') return send({ items: [finding], total: 1 })
     if (path === '/security/settings' && req.method === 'PUT') {
-      state.settings = presets[payload.profile] || payload
+      if (payload.expected_revision !== state.revision || payload.expected_installation_id !== state.installation) return send({}, 409)
+      state.settings = presets[payload.settings.profile] || payload.settings
+      state.revision += 'x'
       return send(state.settings)
     }
     if (path === '/security/action' && req.method === 'POST') return send({ ok: true, network: [socket] })
@@ -73,10 +77,15 @@ before(async () => {
   })
   api.on('upgrade', (_request, socket) => socket.destroy())
   const apiUrl = await listen(api)
+  traefik = http.createServer((req, res) => {
+    if (req.headers.authorization || req.url.includes('security')) unexpected.push('Security request or bearer on service upstream')
+    res.writeHead(404).end()
+  })
+  const traefikUrl = await listen(traefik)
   if (built) {
     child = spawn(process.execPath, ['.output/server/index.mjs'], {
       env: { PATH: process.env.PATH, NODE_ENV: 'production', NITRO_HOST: '127.0.0.1', NITRO_PORT: '0',
-        DUMB_API_URL: apiUrl, DMB_API_URL: apiUrl, DUMB_TRAEFIK_URL: apiUrl },
+        DUMB_API_URL: apiUrl, DMB_API_URL: apiUrl, DUMB_TRAEFIK_URL: traefikUrl },
       stdio: ['ignore', 'pipe', 'ignore'],
     })
     let output = ''
@@ -87,7 +96,7 @@ before(async () => {
     }
     assert.ok(origin, 'Packaged dashboard did not start')
   } else {
-    const harness = await loadProxyHarness({ apiUrl, traefikUrl: apiUrl })
+    const harness = await loadProxyHarness({ apiUrl, traefikUrl })
     const bundle = await buildVueComponentHarness(`
       import { createApp } from 'vue'
       import Security from '~/pages/dumb-security.vue'
@@ -114,11 +123,12 @@ after(async () => {
   }
   await close(frontend)
   await close(api)
+  await close(traefik)
 })
 
 for (const [name, engine] of [['Chromium', chromium], ['Firefox', firefox]]) {
   test(name + ': gated Security views, investigations, privacy and settings', { timeout: 90000 }, async t => {
-    state = { supported: false, available: false, calls: [], settings: disabled }
+    state = { supported: false, available: false, calls: [], settings: disabled, installation: 'fixture-monitor', revision: 'a' }
     const browser = await engine.launch()
     t.after(() => browser.close())
     const page = await browser.newPage({ viewport: { width: 1190, height: 880 } })
@@ -158,8 +168,17 @@ for (const [name, engine] of [['Chromium', chromium], ['Firefox', firefox]]) {
     await main.getByLabel('Network (0 or').fill('1')
     assert.equal(await main.getByRole('button', { name: 'Save settings' }).isDisabled(), true)
     await main.getByLabel('Network (0 or').fill('12')
-    await click('Save settings')
-    await main.getByText('Settings saved.').waitFor()
+    let release
+    state.holdRefresh = new Promise(resolve => { release = resolve })
+    try {
+      await click('Save settings')
+      await main.getByText('Settings saved.').waitFor()
+      assert.equal(await main.getByLabel('Network (0 or').isDisabled(), true)
+    } finally { release() }
+    await main.getByLabel('Network (0 or').fill('14')
+    assert.equal(await main.getByLabel('Network (0 or').inputValue(), '14')
+    await click('Discard changes')
+    assert.equal(await main.getByLabel('Network (0 or').inputValue(), '12')
     assert.deepEqual(state.settings, { ...presets.standard, profile: 'custom', network_sec: 12 })
     await click('Overview')
     await main.locator('summary').first().click()
@@ -168,7 +187,7 @@ for (const [name, engine] of [['Chromium', chromium], ['Firefox', firefox]]) {
     await click('Confirm add exception')
     await main.getByRole('dialog').waitFor({ state: 'hidden' })
     assert.deepEqual(state.calls.find(call => call.path === '/security/action').payload,
-      { action: 'suppress', reason: 'Approved local helper', id: 7, hours: 24 })
+      { action: 'suppress', expected_installation_id: 'fixture-monitor', reason: 'Approved local helper', id: 7, hours: 24 })
     await click('Related activity')
     await main.getByText('1 matching record', { exact: true }).waitFor()
     assert.equal(state.calls.filter(call => call.path === '/security/history').at(-1).payload.service, 'Media')
@@ -203,6 +222,22 @@ for (const [name, engine] of [['Chromium', chromium], ['Firefox', firefox]]) {
         assert.ok(await main.evaluate(el => el.scrollWidth <= el.clientWidth + 1), view + ' fits a narrow screen')
       }
     }
+    await click('Settings')
+    await click('Purge history')
+    state.installation = 'replacement'
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await main.getByText(/DUMB installation changed/).waitFor()
+    assert.equal(await main.getByRole('dialog').count(), 0)
+    assert.ok(!state.calls.some(call => call.payload?.action === 'purge'))
+    await click('Retry')
+    await click('Settings')
+    await click('Standard')
+    state.revision = 'another-policy'
+    await click('Save settings')
+    await main.getByText(/Installation or policy changed/).waitFor()
+    assert.equal(state.settings.profile, 'minimal')
+    await click('Retry')
+    await main.getByText('Unresolved findings').waitFor()
     await page.evaluate(() => window.dispatchEvent(new StorageEvent('storage', { key: 'dumb_access_token' })))
     await main.getByText(/session changed/).waitFor()
     assert.equal(await main.locator('summary').count(), 0)
@@ -212,6 +247,7 @@ for (const [name, engine] of [['Chromium', chromium], ['Firefox', firefox]]) {
     await click('Refresh snapshot')
     await main.getByText(/requires a signed-in/).waitFor()
     assert.equal(await main.locator('summary').count(), 0)
+    assert.deepEqual(unexpected, [])
     assert.deepEqual(errors, [])
   })
 }

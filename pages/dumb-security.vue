@@ -13,6 +13,7 @@ const {
 const tabs = ['overview', 'activity', 'network', 'processes', 'accounts', 'integrity', 'posture', 'audit', 'findings', 'settings']
 const tab = ref('overview')
 const settings = ref(null)
+const saving = ref(false)
 const panel = ref(null)
 const isHistory = computed(() => ['activity', 'findings', 'audit'].includes(tab.value))
 const freshFilters = () => ({ section: '', q: '', service: '', rule: '', status: '', severity: '', period: '', since: '', until: '' })
@@ -92,7 +93,7 @@ function related(row) {
   priorFilters.value = previous
 }
 function ask(action, row) {
-  request.value = { action, row }
+  request.value = { action, row, installation: overview.value.installation_id }
   reason.value = ''
   hours.value = 24
   nextTick(() => dialog.value?.showModal())
@@ -113,14 +114,20 @@ async function act(payload) {
   }
 }
 async function confirmAction() {
+  if (!request.value || request.value.installation !== overview.value?.installation_id) return
   const { action, row } = request.value
   const payload = { action }
   if (row) payload.id = row.id
   if (action === 'suppress') Object.assign(payload, { hours: hours.value, reason: reason.value.trim() })
   await act(payload)
 }
-async function save(payload) {
-  if (await submit(payload, true)) settings.value?.revert()
+async function save(payload, revision) {
+  saving.value = true
+  try {
+    if (await submit(payload, revision) && !error.value) settings.value?.revert()
+  } finally {
+    saving.value = false
+  }
 }
 </script>
 
@@ -285,7 +292,7 @@ async function save(payload) {
         </section>
 
         <div v-show="tab === 'settings'">
-          <SecuritySettings ref="settings" :overview="overview" :busy="busy" @save="save" @action="ask" />
+          <SecuritySettings ref="settings" :overview="overview" :busy="busy || saving" @save="save" @action="ask" />
         </div>
       </div>
       <dialog ref="dialog" aria-labelledby="security-confirm" class="sec-panel" @close="request = null">
