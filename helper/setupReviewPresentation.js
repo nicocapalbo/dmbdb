@@ -63,4 +63,4 @@ export const setupReviewRemainingActions = plan => (plan?.actions || []).filter(
   && !(action.automation === 'after_input' && action.explicit_only !== true && action.explicit_consent !== true
     && Array.isArray(action.missing_inputs) && action.missing_inputs.length === 0
     && action.execution === 'planned')
-  && !['applied', 'already_present', 'user_confirmed'].includes(action.execution))
+  && !['applied', 'already_present', 'not_applicable', 'user_confirmed'].includes(action.execution))
