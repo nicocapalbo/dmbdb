@@ -23,6 +23,9 @@ const limits = [
 ]
 const saved = computed(() => props.overview.settings)
 const draft = ref({})
+const guestAvailable = computed(() => props.overview.lxc_guest_available === true)
+const guestUnavailable = computed(() => !guestAvailable.value && draft.value.lxc_guest === true)
+const showGuestScope = computed(() => guestAvailable.value || saved.value.lxc_guest === true || guestUnavailable.value)
 const initial = ref('')
 const revision = ref('')
 const changed = computed(() => JSON.stringify(draft.value) !== initial.value)
@@ -38,15 +41,24 @@ watch(saved, () => {
 
 function choose(key) {
   const preset = props.overview.presets[key]
-  if (preset) draft.value = { ...preset, profile: key }
-  else draft.value = { ...draft.value, profile: key }
+  const next = { ...(preset || draft.value), profile: key }
+  // Scope is an independent consent, never inherited from preset defaults.
+  if (showGuestScope.value) next.lxc_guest = key !== 'disabled' && draft.value.lxc_guest === true
+  draft.value = next
 }
 const missingProcessScope = computed(() => draft.value.sensors && !draft.value.processes_sec)
 const invalidInterval = computed(() => collectors.find(([key, , min]) => draft.value[key] !== 0 && draft.value[key] < min))
 function save() {
-  if (props.busy || conflict.value || !changed.value) return
+  if (props.busy || conflict.value || !changed.value || guestUnavailable.value) return
   const { profile } = draft.value
-  emit('save', profile === 'custom' ? { ...draft.value } : { profile }, revision.value)
+  const payload = profile === 'custom' ? { ...draft.value } : { profile }
+  // Earlier Security v1 controllers reject unknown policy keys.
+  if (typeof props.overview.lxc_guest_available === 'boolean') {
+    payload.lxc_guest = profile !== 'disabled' && draft.value.lxc_guest === true
+  } else {
+    delete payload.lxc_guest
+  }
+  emit('save', payload, revision.value)
 }
 defineExpose({ revert })
 </script>
@@ -63,6 +75,17 @@ defineExpose({ revert })
     </div>
     <p>{{ profiles[draft.profile] }}</p>
     <template v-if="draft.profile !== 'disabled'">
+      <div v-if="showGuestScope">
+        <h3>Monitoring scope</h3>
+        <label class="check">
+          <input type="checkbox" v-model="draft.lxc_guest" aria-describedby="lxc-scope"
+            :disabled="busy || (!guestAvailable && !draft.lxc_guest)" />
+          Include this dedicated LXC
+        </label>
+        <p id="lxc-scope">Enable only for a guest dedicated to DUMB. Active collectors can inspect all guest processes, their network sockets and Linux accounts, including unrelated services. This does not monitor the Proxmox host.</p>
+        <p v-if="guestUnavailable" role="alert">Guest-wide monitoring is unavailable. DUMB has fallen back to installation-only monitoring. Clear this option before saving changes.</p>
+        <p>With this off, native monitoring covers only the DUMB controller and its descendants. Existing records remain subject to retention.</p>
+      </div>
       <h3>Collection intervals</h3>
       <p>Seconds between scans. Set an interval to 0 to turn off that collector. Editing a value selects Custom.</p>
       <p v-if="draft.profile === 'minimal'">Minimal checks listeners with processes and shows connections on demand. Switching to Custom with Network set to 0 also stops scheduled listener checks.</p>
@@ -113,7 +136,7 @@ defineExpose({ revert })
     </template>
     <p v-if="conflict" role="alert">Monitoring settings changed elsewhere. Reload before editing again.</p>
     <div class="sec-flow">
-      <button type="submit" class="sec-primary" :disabled="busy || !changed || conflict || missingProcessScope || (draft.profile !== 'disabled' && !!invalidInterval)">Save settings</button>
+      <button type="submit" class="sec-primary" :disabled="busy || !changed || conflict || guestUnavailable || missingProcessScope || (draft.profile !== 'disabled' && !!invalidInterval)">Save settings</button>
       <button type="button" :disabled="busy || !(changed || conflict)" @click="revert">{{ conflict ? 'Reload settings' : 'Discard changes' }}</button>
       <span v-if="changed">Unsaved changes</span>
     </div>
