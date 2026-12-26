@@ -19,6 +19,11 @@ export default () => ({
   },
   processService: {
     async getCapabilities() { return input.capabilities },
+    async fetchProcesses() {
+      record('inventory')
+      if (input.inventoryError) throw { response: { status: 503 } }
+      return structuredClone(input.processes || [])
+    },
     async getHealthCheck() { return { status: 'healthy' } },
     async getCoreServices() { return { core_services: input.coreCatalog } },
     async getOptionalServices() { return { optional_services: input.optionalCatalog || [] } },
@@ -56,7 +61,21 @@ export default () => ({
       }
       return run()
     },
-    async recheckSetupRun(id) { record('recheck', id); return run() },
+    async recheckSetupRun(id) {
+      record('recheck', id)
+      if (input.recheckDelay) await new Promise(resolve => setTimeout(resolve, input.recheckDelay))
+      if (input.holdRecheck) {
+        while (input.releaseRecheck !== true) await new Promise(resolve => setTimeout(resolve, 10))
+        input.releaseRecheck = false
+      }
+      if (input.recheckError) throw { response: { status: 503 } }
+      if (input.recheckResult?.run) Object.assign(input.run, structuredClone(input.recheckResult.run))
+      for (const [actionId, result] of Object.entries(input.recheckResult?.actions || {})) {
+        const target = input.run.actions?.find(item => item.id === actionId)
+        if (target) Object.assign(target, structuredClone(result))
+      }
+      return run()
+    },
     async retrySetupRun(id) { record('retry', id); return run() },
     async startCoreServices(payload) {
       record('legacy-start', payload)
@@ -98,7 +117,7 @@ store.$patch({
   arrangementValues: structuredClone(input.arrangementValues || {}),
 })
 const app = createApp({ render: () => h('div', [
-  location.hash === '#preferences' ? h(ChecklistPreferences) : location.hash.startsWith('#service:') ? h(StatusPanel, { processName: decodeURIComponent(location.hash.slice(9)) }) : h(location.hash === '#status' ? StatusPanel : location.hash === '#walkthrough' ? ConnectionsPage : Wizard),
+  location.hash === '#preferences' ? h(ChecklistPreferences) : location.hash.startsWith('#service:') ? h(StatusPanel, { processName: decodeURIComponent(location.hash.slice(9)) }) : location.hash === '#status' && input.duplicateStatusPanels ? h('div', [h(StatusPanel, { guidedEntry: true }), h(StatusPanel, { guidedEntry: true })]) : h(location.hash === '#status' ? StatusPanel : location.hash === '#walkthrough' ? ConnectionsPage : Wizard),
   h(Major, { open: nativeState.value.majorOpen, onClose: () => { nativeState.value = { ...nativeState.value, majorOpen: false } } }),
 ]) })
 app.use(pinia)
@@ -109,6 +128,7 @@ globalThis.setupWizard = {
   snapshot: () => ({
     step: store.currentWizardStep, reviewStep: store.reviewStep, logsStep: store.logsStep,
     payload: store.reviewPayload, run: setup.run,
+    autoRecheckResults: { ...setup.autoRecheckResults }, setupActionBusy: setup.actionBusy,
     plan: setup.plan, loading: setup.loading, choices: store.arrangementValues, guide: store.arrangementGuideState, guideReady: store.arrangementGuideReady,
     requests: globalThis.__setupWizardRequests, storage: snapshotStorage(), navigation: globalThis.__setupNavigation, needsOnboarding: store.needsOnboarding,
     native: states.get('infinidysk-v2-workflows-v1')?.value,
@@ -116,6 +136,7 @@ globalThis.setupWizard = {
   jump: id => { store.step = store.wizardSteps.findIndex(step => step.id === id) + 1 },
   setNativeJob: job => { nativeState.value = { ...nativeState.value, majorJob: job } },
   refreshSetup: () => setup.refresh(),
+  retrySetupRunCheck: id => setup.retryHistoricalRecheck(id),
   setSetupBusy: value => { setup.actionBusy = value },
   setSetupError: value => { setup.error = value },
   setSetupHold: value => { setup.installationHold = value },
@@ -131,14 +152,12 @@ export async function createSetupWizardFixture() {
       plugin.onResolve({ filter: /^[~@]\// }, args => {
         const file = args.path.slice(2)
         if (file === 'services/useService.js') return { path: 'backend', namespace: 'setup-fixture' }
-        if (file === 'stores/processes.js') return { path: 'processes', namespace: 'setup-fixture' }
         if (file === 'composables/useWebSocket.js') return { path: 'socket', namespace: 'setup-fixture' }
         if (file === 'stores/ui.js') return { path: 'ui', namespace: 'setup-fixture' }
         return { path: path.resolve(root, file.endsWith('.js') || file.endsWith('.vue') ? file : file + '.js') }
       })
       plugin.onLoad({ filter: /.*/, namespace: 'setup-fixture' }, args => ({
         contents: args.path === 'backend' ? backend
-          : args.path === 'processes' ? "export const useProcessesStore = () => ({ projectName: 'DUMB', getProcesses: async () => [] })"
           : args.path === 'socket' ? "export const useWebSocket = () => ({ on() {}, reset() {} })"
           : "export const useUiStore = () => ({ loadLogTimestampFormat() {}, logTimestampFormat: 'iso' })",
         loader: 'js',

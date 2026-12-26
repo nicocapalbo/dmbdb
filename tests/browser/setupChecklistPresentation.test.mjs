@@ -36,6 +36,19 @@ const input = () => ({
     arrangement_schema: { fields: [{ key: 'infinidysk::provider', resource_id: 'infinidysk', service_key: 'infinidysk', label: 'Provider name', type: 'string', required: true }] },
   },
 })
+const syncInput = ({ processes = [{ config_key: 'sonarr', instance_name: 'Series', config: { enabled: true } }], duplicateStatusPanels = true, recheckError = false, inventoryError = false, holdRecheck = false } = {}) => ({
+  capabilities: { setup_arrangements: true }, coreServices: [], coreCatalog: [], plan: { actions: [], services: [], checks: [] },
+  duplicateStatusPanels, processes, recheckError, inventoryError, holdRecheck, releaseRecheck: false,
+  run: {
+    run_id: 'sync-checklist', status: 'partial', values: {},
+    services: [
+      { id: 'sonarr.Series', service_key: 'sonarr', instance_key: 'sonarr.Series', process_name: 'Sonarr Series' },
+      { id: 'remote-plex', service_key: 'plex', external: true, process_name: 'Remote Plex' },
+    ],
+    actions: [task('saved-pending', 'sonarr', { label: 'Check the saved Sonarr connection', automation: 'automatic' })],
+  },
+  recheckResult: { actions: { 'saved-pending': { execution: 'already_present', verification: 'passed' } } },
+})
 const mutations = snapshot => snapshot.requests.filter(request => ['action', 'start', 'legacy-start', 'retry', 'recheck', 'complete'].includes(request.method))
 
 async function open(type, values = input(), suffix = '/#status') {
@@ -45,7 +58,7 @@ async function open(type, values = input(), suffix = '/#status') {
   page.on('pageerror', error => errors.push(error.message))
   await page.addInitScript(value => { window.__setupWizardInput = value }, values)
   await page.goto(fixture.origin + suffix)
-  await page.locator('[data-setup-summary]').waitFor()
+  await page.locator('[data-setup-summary]').first().waitFor()
   return { browser, page, errors }
 }
 async function capture(page, browser, label) {
@@ -55,6 +68,136 @@ async function capture(page, browser, label) {
 }
 
 for (const [name, type] of [['chromium', chromium], ['firefox', firefox]]) {
+  test(name + ': saved run inventory drift is visible, retry compares again, and a fresh review is offered', { timeout: 30000 }, async () => {
+    const values = syncInput({ processes: [{ config_key: 'radarr', config: { enabled: true } }] })
+    const { browser, page, errors } = await open(type, values)
+    try {
+      const state = page.locator('[data-setup-inventory-state]').first()
+      await state.waitFor()
+      await page.waitForFunction(() => document.querySelector('[data-setup-inventory-state]')?.dataset.setupInventoryState === 'changed')
+      assert.match(await state.innerText(), /historical for the current service inventory/)
+      assert.match(await page.locator('[data-setup-inventory-changes]').first().innerText(), /Sonarr Series \(missing\)/)
+      await page.getByRole('link', { name: 'Review current setup', exact: true }).first().waitFor()
+      assert.equal((await page.evaluate(() => setupWizard.snapshot())).requests.filter(request => request.method === 'recheck').length, 0)
+      await page.evaluate(() => { window.__setupWizardInput.processes = [{ config_key: 'sonarr', instance_name: 'Series', config: { enabled: true } }] })
+      await state.getByRole('button', { name: 'Retry comparison', exact: true }).click()
+      await page.waitForFunction(() => setupWizard.snapshot().requests.some(request => request.method === 'recheck'))
+      const snapshot = await page.evaluate(() => setupWizard.snapshot())
+      assert.equal(snapshot.requests.filter(request => request.method === 'recheck').length, 1)
+      assert.deepEqual(errors, [])
+    } finally { await browser.close() }
+  })
+
+  test(name + ': one read-only inventory match rechecks once across panels and only its response completes a task', { timeout: 30000 }, async () => {
+    const values = syncInput({ holdRecheck: true })
+    const { browser, page, errors } = await open(type, values)
+    try {
+      const state = page.locator('[data-setup-inventory-state]').first()
+      await page.waitForFunction(() => setupWizard.snapshot().requests.some(request => request.method === 'recheck'))
+      assert.equal(await state.getAttribute('data-setup-inventory-state'), 'matches')
+      assert.equal((await page.evaluate(() => setupWizard.snapshot())).run.actions[0].execution, 'waiting_input', 'a request alone must not update task completion')
+      await page.evaluate(() => { window.__setupWizardInput.releaseRecheck = true })
+      await page.waitForFunction(() => setupWizard.snapshot().run.actions[0].execution === 'already_present')
+      const snapshot = await page.evaluate(() => setupWizard.snapshot())
+      assert.equal(snapshot.requests.filter(request => request.method === 'recheck').length, 1)
+      assert.equal(snapshot.run.actions[0].verification, 'passed')
+      assert.match(await page.locator('[data-setup-summary]').first().innerText(), /No unfinished tasks.*1 checked/s)
+      assert.match(await state.innerText(), /Task statuses below reflect DUMB’s read-only recheck response/)
+      assert.deepEqual(errors, [])
+    } finally { await browser.close() }
+  })
+
+  test(name + ': a collapsed dashboard checklist waits for deliberate opening before rechecking a matched run', { timeout: 30000 }, async () => {
+    const values = syncInput({ duplicateStatusPanels: false, holdRecheck: true })
+    const { browser, page, errors } = await open(type, values)
+    try {
+      const panel = page.locator('[data-setup-status]')
+      const state = panel.locator('[data-setup-inventory-state]')
+      await page.waitForFunction(() => setupWizard.snapshot().requests.some(request => request.method === 'inventory'))
+      await page.waitForFunction(() => document.querySelector('[data-setup-inventory-state]')?.dataset.setupInventoryState === 'matches')
+      assert.equal((await page.evaluate(() => setupWizard.snapshot())).requests.filter(request => request.method === 'recheck').length, 0, 'a collapsed dashboard summary must not operate during unrelated App polling')
+      await panel.locator('[data-setup-toggle]').click()
+      await page.waitForFunction(() => setupWizard.snapshot().requests.filter(request => request.method === 'recheck').length === 1)
+      assert.equal((await page.evaluate(() => setupWizard.snapshot())).run.actions[0].execution, 'waiting_input')
+      await page.evaluate(() => { window.__setupWizardInput.releaseRecheck = true })
+      await page.waitForFunction(() => setupWizard.snapshot().run.actions[0].execution === 'already_present')
+      assert.match(await state.innerText(), /Task statuses below reflect DUMB’s read-only recheck response/)
+      assert.deepEqual(errors, [])
+    } finally { await browser.close() }
+  })
+
+  test(name + ': the onboarding checklist handoff keeps its deliberate read-only recheck', { timeout: 30000 }, async () => {
+    const values = syncInput({ duplicateStatusPanels: false, holdRecheck: true })
+    const { browser, page, errors } = await open(type, values, '/?view=checklist#walkthrough')
+    try {
+      assert.equal(await page.locator('[data-setup-full-checklist]').count(), 1)
+      await page.waitForFunction(() => setupWizard.snapshot().requests.filter(request => request.method === 'recheck').length === 1)
+      assert.equal((await page.evaluate(() => setupWizard.snapshot())).run.actions[0].execution, 'waiting_input')
+      await page.evaluate(() => { window.__setupWizardInput.releaseRecheck = true })
+      await page.waitForFunction(() => setupWizard.snapshot().run.actions[0].execution === 'already_present')
+      assert.equal((await page.evaluate(() => setupWizard.snapshot())).requests.filter(request => request.method === 'recheck').length, 1)
+      assert.deepEqual(errors, [])
+    } finally { await browser.close() }
+  })
+
+  test(name + ': failed read-only recheck retains historical tasks and exposes the error', { timeout: 30000 }, async () => {
+    const values = syncInput({ recheckError: true, holdRecheck: true })
+    const { browser, page, errors } = await open(type, values)
+    try {
+      await page.waitForFunction(() => setupWizard.snapshot().requests.some(request => request.method === 'recheck'))
+      assert.equal((await page.evaluate(() => setupWizard.snapshot())).run.actions[0].execution, 'waiting_input')
+      await page.evaluate(() => { window.__setupWizardInput.releaseRecheck = true })
+      await page.locator('[data-setup-error]').first().waitFor()
+      const snapshot = await page.evaluate(() => setupWizard.snapshot())
+      assert.equal(snapshot.requests.filter(request => request.method === 'recheck').length, 1)
+      assert.equal(snapshot.run.actions[0].execution, 'waiting_input')
+      assert.equal(await page.locator('[data-setup-inventory-state]').first().getAttribute('data-setup-inventory-state'), 'matches')
+      assert.match(await page.locator('[data-setup-inventory-state]').first().innerText(), /task recheck did not complete.*remains historical/s)
+      await page.evaluate(() => { window.__setupWizardInput.recheckError = false })
+      await page.evaluate(() => { window.__setupWizardInput.releaseRecheck = false })
+      await page.locator('[data-setup-inventory-state]').first().getByRole('button', { name: 'Retry task check', exact: true }).click()
+      await page.waitForFunction(() => setupWizard.snapshot().requests.filter(request => request.method === 'recheck').length === 2)
+      assert.equal((await page.evaluate(() => setupWizard.snapshot())).run.actions[0].execution, 'waiting_input', 'the retry request must not complete the task before its response')
+      await page.evaluate(() => { window.__setupWizardInput.releaseRecheck = true })
+      await page.waitForFunction(() => setupWizard.snapshot().run.actions[0].execution === 'already_present')
+      const retried = await page.evaluate(() => setupWizard.snapshot())
+      assert.equal(retried.run.run_id, 'sync-checklist')
+      assert.equal(retried.run.actions[0].verification, 'passed')
+      assert.match(await page.locator('[data-setup-inventory-state]').first().innerText(), /Task statuses below reflect DUMB’s read-only recheck response/)
+      assert.deepEqual(errors, [])
+    } finally { await browser.close() }
+  })
+
+  test(name + ': inventory errors stay unknown until a retry returns a reliable snapshot', { timeout: 30000 }, async () => {
+    const values = syncInput({ inventoryError: true })
+    const { browser, page, errors } = await open(type, values)
+    try {
+      const state = page.locator('[data-setup-inventory-state]').first()
+      await page.waitForFunction(() => document.querySelector('[data-setup-inventory-state]')?.dataset.setupInventoryState === 'unknown')
+      assert.match(await state.innerText(), /could not be compared.*retained/s)
+      assert.equal((await page.evaluate(() => setupWizard.snapshot())).requests.filter(request => request.method === 'recheck').length, 0)
+      await page.evaluate(() => { window.__setupWizardInput.inventoryError = false })
+      await state.getByRole('button', { name: 'Retry comparison', exact: true }).click()
+      await page.waitForFunction(() => setupWizard.snapshot().requests.some(request => request.method === 'recheck'))
+      assert.equal((await page.evaluate(() => setupWizard.snapshot())).requests.filter(request => request.method === 'recheck').length, 1)
+      assert.deepEqual(errors, [])
+    } finally { await browser.close() }
+  })
+
+  test(name + ': an active setup run waits before comparing or sending a recheck', { timeout: 30000 }, async () => {
+    const values = syncInput()
+    values.run.status = 'running'
+    const { browser, page, errors } = await open(type, values)
+    try {
+      const state = page.locator('[data-setup-inventory-state]').first()
+      await page.waitForFunction(() => setupWizard.snapshot().requests.some(request => request.method === 'inventory'))
+      assert.equal(await state.getAttribute('data-setup-inventory-state'), 'checking')
+      assert.match(await state.innerText(), /run is active.*wait until it finishes/)
+      assert.equal((await page.evaluate(() => setupWizard.snapshot())).requests.filter(request => request.method === 'recheck').length, 0)
+      assert.deepEqual(errors, [])
+    } finally { await browser.close() }
+  })
+
   test(name + ': checklist starts compact and app/status browsing never operates on services', { timeout: 60000 }, async () => {
     const { browser, page, errors } = await open(type)
     try {
