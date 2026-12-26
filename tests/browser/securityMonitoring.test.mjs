@@ -61,6 +61,7 @@ before(async () => {
     if (state.denied) return send({}, 403)
     if (path === '/security/overview' && state.holdRefresh) await state.holdRefresh
     if (path === '/security/overview') return send({
+      lxc_guest_available: state.lxcAvailable,
       installation_id: state.installation, revision: state.revision, settings: state.settings, presets, health: { state: 'monitoring', last_scan: 1767225600 },
       coverage: { network: 'Shared namespace' }, counts: { high: 1 }, findings: [finding],
       inventory: { network: [socket], processes: [] },
@@ -68,7 +69,9 @@ before(async () => {
     if (path === '/security/history' && req.method === 'POST') return send({ items: [finding], total: 1 })
     if (path === '/security/settings' && req.method === 'PUT') {
       if (payload.expected_revision !== state.revision || payload.expected_installation_id !== state.installation) return send({}, 409)
-      state.settings = presets[payload.settings.profile] || payload.settings
+      if (state.lxcAvailable === undefined && 'lxc_guest' in payload.settings) return send({}, 422)
+      if (!state.lxcAvailable && payload.settings.lxc_guest) return send({}, 422)
+      state.settings = { ...presets[payload.settings.profile], ...payload.settings }
       state.revision += 'x'
       return send(state.settings)
     }
@@ -161,6 +164,7 @@ for (const [name, engine] of [['Chromium', chromium], ['Firefox', firefox]]) {
     await click('Retry')
     await click('Configure monitoring')
     await click('Custom')
+    assert.equal(await main.getByLabel('Include this dedicated LXC').count(), 0)
     await main.getByLabel('Accept external sensor events').check()
     await main.getByText(/External sensors require process attribution/).waitFor()
     assert.equal(await main.getByRole('button', { name: 'Save settings' }).isDisabled(), true)
@@ -247,7 +251,75 @@ for (const [name, engine] of [['Chromium', chromium], ['Firefox', firefox]]) {
     await click('Refresh snapshot')
     await main.getByText(/requires a signed-in/).waitFor()
     assert.equal(await main.locator('summary').count(), 0)
+    for (const call of state.calls.filter(call => call.method === 'PUT')) {
+      assert.equal('lxc_guest' in call.payload.settings, false)
+    }
     assert.deepEqual(unexpected, [])
     assert.deepEqual(errors, [])
+  })
+
+  test(name + ': LXC monitoring needs consent, preserves it across active profiles and permits fallback opt-out', { timeout: 90000 }, async t => {
+    state = {
+      supported: true, available: true, calls: [], installation: 'fixture-monitor', revision: 'a',
+      lxcAvailable: true, settings: { ...disabled, lxc_guest: false },
+    }
+    const browser = await engine.launch()
+    t.after(() => browser.close())
+    const page = await browser.newPage({ viewport: { width: 390, height: 780 } })
+    page.setDefaultTimeout(12000)
+    await page.route('**/*', route => new URL(route.request().url()).origin === origin
+      ? route.continue() : route.fulfill({ status: 200, json: [] }))
+    await page.addInitScript(() => {
+      localStorage.setItem('dumb_access_token', 'fixture-dashboard')
+      localStorage.setItem('dumb_remember_me', 'true')
+    })
+    await page.goto(origin + '/dumb-security')
+    const main = page.locator('main.security')
+    const option = main.getByRole('checkbox', { name: 'Include this dedicated LXC' })
+    const button = name => main.getByRole('button', { name, exact: true })
+    const save = async () => {
+      const previous = state.revision
+      await button('Save settings').click()
+      await main.getByText('Unsaved changes').waitFor({ state: 'hidden' })
+      const { payload } = state.calls.filter(call => call.method === 'PUT').at(-1)
+      assert.equal(payload.expected_revision, previous)
+      assert.equal(payload.expected_installation_id, state.installation)
+      return payload.settings
+    }
+    await button('Configure monitoring').click()
+    assert.equal(await option.count(), 0)
+    await button('Standard').click()
+    assert.equal(await option.isChecked(), false)
+    await main.getByText(/including unrelated services/).waitFor()
+    await option.check()
+    await button('Minimal').click()
+    assert.equal(await option.isChecked(), true)
+    assert.deepEqual(await save(), { profile: 'minimal', lxc_guest: true })
+    await button('Standard').click()
+    await main.getByLabel('Network (0 or').fill('12')
+    assert.equal(await option.isChecked(), true)
+    assert.deepEqual(await save(), { ...presets.standard, profile: 'custom', network_sec: 12, lxc_guest: true })
+
+    state.lxcAvailable = false
+    await button('Refresh snapshot').click()
+    await main.getByText(/Guest-wide monitoring is unavailable/).waitFor()
+    assert.equal(await option.isChecked(), true)
+    await button('Minimal').click()
+    assert.equal(await button('Save settings').isDisabled(), true)
+    await option.uncheck()
+    assert.equal(await option.isDisabled(), true)
+    assert.deepEqual(await save(), { profile: 'minimal', lxc_guest: false })
+    await option.waitFor({ state: 'hidden' })
+
+    state.lxcAvailable = true
+    await button('Refresh snapshot').click()
+    await option.check()
+    assert.deepEqual(await save(), { profile: 'minimal', lxc_guest: true })
+    await button('Disabled').click()
+    assert.equal(await option.count(), 0)
+    assert.deepEqual(await save(), { profile: 'disabled', lxc_guest: false })
+    await button('Standard').click()
+    assert.equal(await option.isChecked(), false)
+    assert.deepEqual(unexpected, [])
   })
 }
