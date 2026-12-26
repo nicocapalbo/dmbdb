@@ -5,11 +5,18 @@
         <h2 class="flex min-w-0 items-start gap-2 text-base font-semibold text-[var(--app-accent)] sm:text-lg">
           <span class="material-symbols-rounded mt-0.5 shrink-0 text-[var(--app-accent)]">shield_lock</span>
           <span class="min-w-0 break-words">
-            {{ status?.managed?.configured ? 'Authelia integration' : 'Set up this DUMB-managed Authelia instance' }}
+            {{ statusMode === 'configured'
+              ? 'Authelia integration'
+              : statusMode === 'unconfigured'
+                ? 'Set up this DUMB-managed Authelia instance'
+                : 'Authelia integration status' }}
           </span>
         </h2>
         <p class="mt-1 text-sm text-[var(--app-text-muted)]">
-          <template v-if="status?.managed?.configured">
+          <template v-if="statusMode === 'unknown'">
+            DUMB has not confirmed the Authelia setup state. Setup actions stay unavailable until status loads.
+          </template>
+          <template v-else-if="statusMode === 'configured'">
             Bootstrap is complete. The optional DUMB sign-in, TPA sign-in, and
             ForwardAuth tools remain available whenever you reopen this panel.
           </template>
@@ -22,7 +29,7 @@
       </div>
       <div class="flex w-full flex-wrap items-center justify-between gap-3 sm:w-auto sm:shrink-0 sm:justify-start">
         <button
-          v-if="!loading && setupExpanded"
+          v-if="!loading && statusMode !== 'unknown' && setupExpanded"
           type="button"
           class="dumb-button text-sm"
           @click="collapseSetup"
@@ -41,6 +48,18 @@
     </div>
 
     <div v-if="loading" class="mt-4 text-sm text-[var(--app-text-muted)]">Loading integration status…</div>
+    <div v-else-if="statusMode === 'unknown'" class="dumb-panel dumb-panel--quiet mt-4 grid gap-3 p-3">
+      <div>
+        <p class="authelia-status-heading font-semibold">Unable to verify Authelia status</p>
+        <p class="mt-1 text-sm text-[var(--app-text-muted)]">
+          Bootstrap and integration actions remain unavailable until DUMB returns a valid status.
+        </p>
+        <p v-if="message" class="authelia-status-error mt-2 text-sm">{{ message }}</p>
+      </div>
+      <button type="button" class="dumb-button dumb-button--primary w-full sm:w-auto" :disabled="busy" @click="retryStatus">
+        Retry status
+      </button>
+    </div>
     <div
       v-else-if="!setupExpanded"
       class="dumb-panel dumb-panel--quiet mt-4 grid gap-3 p-3"
@@ -777,6 +796,11 @@
 
 <script setup>
 import axios from 'axios'
+import {
+  autheliaIntegrationRepository,
+  managedAutheliaStatusMode,
+} from '~/services/autheliaIntegration.js'
+import { createUniqueRequestKey } from '~/helper/uniqueRequestKey.js'
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 
 const props = defineProps({
@@ -793,6 +817,7 @@ const props = defineProps({
 const loading = ref(true)
 const busy = ref(false)
 const status = ref(null)
+const statusMode = computed(() => managedAutheliaStatusMode(status.value))
 const message = ref('')
 const messageKind = ref('info')
 const bootstrapGroups = ref('admins')
@@ -1019,7 +1044,16 @@ const applyTpaRouteSuggestion = (force = false) => {
   }
 }
 
-const loadTpaDomains = async () => {
+let loadGeneration = 0
+
+const retryStatus = () => {
+  message.value = ''
+  messageKind.value = 'info'
+  return load({ fresh: true, bypassPending: true })
+}
+
+const loadTpaDomains = async ({ fresh = false, bypassPending = false, bypassKey = null, generation = loadGeneration } = {}) => {
+  if (generation !== loadGeneration) return
   if (!status.value?.tpa?.enabled) {
     tpaDomains.value = []
     tpaRouteApplications.value = []
@@ -1029,7 +1063,8 @@ const loadTpaDomains = async () => {
   tpaDomainsLoading.value = true
   tpaDomainsError.value = ''
   try {
-    const result = (await axios.get('/api/integrations/authelia/tpa-domains')).data
+    const result = await autheliaIntegrationRepository.getTpaDomains({ fresh, bypassPending, bypassKey })
+    if (generation !== loadGeneration) return
     tpaDomains.value = Array.isArray(result?.domains) ? result.domains : []
     tpaRouteApplications.value = Array.isArray(result?.route_applications)
       ? result.route_applications
@@ -1049,19 +1084,24 @@ const loadTpaDomains = async () => {
     applyDumbRouteSuggestion(false)
     applyTpaRouteSuggestion(false)
   } catch (error) {
+    if (generation !== loadGeneration) return
     tpaDomains.value = []
     tpaRouteApplications.value = []
     selectedTpaDomainId.value = ''
     tpaDomainsError.value = error.response?.data?.detail || 'Unable to discover TPA domains.'
   } finally {
-    tpaDomainsLoading.value = false
+    if (generation === loadGeneration) tpaDomainsLoading.value = false
   }
 }
 
-const load = async () => {
+const load = async ({ fresh = false, bypassPending = false, bypassKey = null } = {}) => {
+  const generation = ++loadGeneration
+  const effectiveBypassKey = bypassKey ?? createUniqueRequestKey('integration')
   loading.value = true
   try {
-    status.value = (await axios.get('/api/integrations/authelia/status')).data
+    const loadedStatus = await autheliaIntegrationRepository.getStatus({ fresh, bypassPending, bypassKey: effectiveBypassKey })
+    if (generation !== loadGeneration) return
+    status.value = loadedStatus
     if (!status.value?.managed?.verification_code_helper) {
       clearVerificationCode()
     }
@@ -1087,12 +1127,15 @@ const load = async () => {
         dumbForm.dumb_public_url = currentUrl.origin
       }
     }
-    await loadTpaDomains()
+    await loadTpaDomains({ fresh, bypassPending, bypassKey: effectiveBypassKey, generation })
   } catch (error) {
+    if (generation !== loadGeneration) return
+    tpaDomainsLoading.value = false
+    tpaDomainsError.value = 'Unable to refresh Authelia status; retry discovery after status recovers.'
     messageKind.value = 'error'
     message.value = error.response?.data?.detail || 'Unable to load Authelia integration status.'
   } finally {
-    loading.value = false
+    if (generation === loadGeneration) loading.value = false
   }
 }
 
@@ -1105,7 +1148,7 @@ const run = async (action, successMessage) => {
     message.value = typeof successMessage === 'function'
       ? successMessage(result)
       : successMessage
-    await load()
+    await load({ fresh: true, bypassPending: true })
   } catch (error) {
     messageKind.value = 'error'
     message.value = error.response?.data?.detail || error.message || 'The integration action failed.'
@@ -1133,7 +1176,7 @@ const bootstrap = () => run(async () => {
       ).data
     } catch (error) {
       const detail = error.response?.data?.detail || 'TPA route configuration failed.'
-      await load()
+      await load({ fresh: true, bypassPending: true })
       setupExpanded.value = false
       throw new Error(`Authelia is configured and started, but TPA route setup failed: ${detail}`)
     }
@@ -1268,6 +1311,14 @@ onBeforeUnmount(clearVerificationCode)
 </script>
 
 <style scoped>
+.authelia-status-heading {
+  color: color-mix(in srgb, var(--app-text) 85%, var(--app-warning));
+}
+
+.authelia-status-error {
+  color: color-mix(in srgb, var(--app-text) 82%, var(--app-danger));
+}
+
 .wizard-step {
   min-width: 0;
   border: 1px solid var(--app-border);

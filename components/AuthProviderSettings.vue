@@ -280,6 +280,11 @@
 
 <script setup>
 import axios from 'axios'
+import {
+  autheliaIntegrationRepository,
+  getVerifiedManagedAutheliaIssuerUrl,
+} from '~/services/autheliaIntegration.js'
+import { createUniqueRequestKey } from '~/helper/uniqueRequestKey.js'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { authRepository } from '@/services/auth'
 import { useAuthStore } from '@/stores/auth'
@@ -314,6 +319,7 @@ const secretConfigured = ref(false)
 const currentProviderSource = ref('')
 const selectedPresetId = ref('external-authelia')
 const managedAutheliaStatus = ref(null)
+const managedAutheliaStatusError = ref('')
 const scopesText = ref('openid profile email groups')
 const allowedGroupsText = ref('')
 const form = reactive({
@@ -445,48 +451,86 @@ const applySelectedPreset = () => {
   applyPreset(selectedPresetId.value)
 }
 
-const loadManagedAuthelia = async () => {
+let loadGeneration = 0
+
+const loadManagedAuthelia = async ({ fresh = false, bypassPending = false, bypassKey = null, generation = loadGeneration } = {}) => {
+  if (generation !== loadGeneration) return
   managedAutheliaStatus.value = null
+  managedAutheliaStatusError.value = ''
   if (!props.managedAutheliaSupported) return
   try {
-    managedAutheliaStatus.value = (
-      await axios.get('/api/integrations/authelia/status')
-    ).data
+    const loadedStatus = await autheliaIntegrationRepository.getStatus({ fresh, bypassPending, bypassKey })
+    if (generation === loadGeneration) managedAutheliaStatus.value = loadedStatus
   } catch (error) {
-    console.warn('Managed Authelia status is unavailable:', error)
+    if (generation === loadGeneration) {
+      managedAutheliaStatusError.value = error.response?.data?.detail || error.message || 'Managed Authelia status is unavailable.'
+      console.warn('Managed Authelia status is unavailable:', error)
+    }
   }
 }
 
 const ensureManagedAutheliaRoute = async () => {
-  if (managedAutheliaStatus.value?.tpa?.enabled !== true) return null
-
-  const issuerHost = new URL(managedAutheliaIssuer.value).hostname.toLowerCase()
-  const discovery = (await axios.get('/api/integrations/authelia/tpa-domains')).data
+  const saveBypassKey = createUniqueRequestKey('auth-provider-save')
+  let integrationStatus
+  try {
+    integrationStatus = await autheliaIntegrationRepository.getStatus({
+      fresh: true,
+      bypassPending: true,
+      bypassKey: saveBypassKey,
+    })
+    managedAutheliaStatus.value = integrationStatus
+    managedAutheliaStatusError.value = ''
+  } catch (error) {
+    throw new Error(
+      error.response?.data?.detail
+        || 'Managed Authelia status could not be verified before linking.',
+    )
+  }
+  const issuerUrl = getVerifiedManagedAutheliaIssuerUrl(integrationStatus)
+  const issuerHost = new URL(issuerUrl).hostname.toLowerCase()
+  if (integrationStatus?.tpa?.enabled !== true) {
+    return { issuerUrl, routeResult: null }
+  }
+  const discovery = await autheliaIntegrationRepository.getTpaDomains({
+    fresh: true,
+    bypassPending: true,
+    bypassKey: saveBypassKey,
+  })
   const applications = Array.isArray(discovery?.route_applications)
     ? discovery.route_applications
     : []
-  if (!applications.includes('authelia')) return null
+  if (!applications.includes('authelia')) return { issuerUrl, routeResult: null }
 
   const domains = Array.isArray(discovery?.domains) ? discovery.domains : []
   const domain = domains.find((candidate) => {
     const root = String(candidate?.domain || '').toLowerCase()
     return root && (issuerHost === root || issuerHost.endsWith(`.${root}`))
   })
-  if (!domain?.id) return null
+  if (!domain?.id) return { issuerUrl, routeResult: null }
 
-  return (
+  const routeResult = (
     await axios.post('/api/integrations/authelia/tpa-route', {
       domain_id: domain.id,
       application: 'authelia',
     })
   ).data
+  return { issuerUrl, routeResult }
 }
 
-const load = async () => {
+const load = async ({ fresh = false, bypassPending = false, bypassKey = null } = {}) => {
+  const generation = ++loadGeneration
+  const effectiveBypassKey = bypassKey ?? createUniqueRequestKey('auth-provider')
   loading.value = true
   try {
-    await loadManagedAuthelia()
+    await loadManagedAuthelia({
+      fresh,
+      bypassPending,
+      bypassKey: effectiveBypassKey,
+      generation,
+    })
+    if (generation !== loadGeneration) return
     const result = await auth.getAuthProvider()
+    if (generation !== loadGeneration) return
     const oidc = result?.oidc || {}
     Object.assign(form, {
       ...form,
@@ -522,10 +566,11 @@ const load = async () => {
       }
     }
   } catch (error) {
+    if (generation !== loadGeneration) return
     messageKind.value = 'error'
     message.value = error.response?.data?.detail || 'Unable to load provider settings.'
   } finally {
-    loading.value = false
+    if (generation === loadGeneration) loading.value = false
   }
 }
 
@@ -554,13 +599,13 @@ const save = async () => {
   try {
     const redirect = form.mode !== 'local' ? callbackUrl() : null
     if (form.mode !== 'local' && managedAutheliaSelected.value) {
-      const routeResult = await ensureManagedAutheliaRoute()
+      const { issuerUrl, routeResult } = await ensureManagedAutheliaRoute()
       await axios.post('/api/integrations/authelia/link-dumb', {
         source: 'managed',
         mode: form.mode,
         provider_name: form.provider_name,
         dumb_public_url: redirect.origin,
-        issuer_url: form.issuer_url,
+        issuer_url: issuerUrl,
         discovery_url: form.discovery_url,
         client_id: 'dumb',
         client_secret: '',
@@ -588,7 +633,7 @@ const save = async () => {
     await authStore.checkAuthStatus()
     messageKind.value = 'success'
     form.client_secret = ''
-    await load()
+    await load({ fresh: true, bypassPending: true })
   } catch (error) {
     messageKind.value = 'error'
     message.value = error.response?.data?.detail || error.message || 'Unable to save provider.'

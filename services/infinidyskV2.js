@@ -1,14 +1,16 @@
 import axios from 'axios'
+import { capabilitiesRepository, createCapabilitiesRepository } from './capabilities.js'
 
 // These workflows never fall back to the v1 namespace or database endpoints.
 export const infinidyskV2Repository = (client = axios) => {
+  const capabilities = client === axios ? capabilitiesRepository : createCapabilitiesRepository(client)
   const base = '/api/process/infinidysk-v2'
   const get = async path => (await client.get(`${base}${path}`, { timeout: 15000 })).data
   // A transport timeout does not cancel the backend worker. The controller
   // reconciles durable status and never automatically repeats a mutation.
   const post = async (path, payload, timeout = 60000) => (await client.post(`${base}${path}`, payload, { timeout })).data
   return {
-    capabilities: async () => (await client.get('/api/process/capabilities', { timeout: 15000 })).data,
+    capabilities: () => capabilities.getCapabilities(15000),
     status: () => get('/status'),
     // Legacy previews can inventory a large library. Modern backends use the
     // short admission + polling API; neither path imposes a total scan deadline.

@@ -88,6 +88,7 @@ import { useInfiniDyskMigrationState } from '~/composables/useInfiniDyskMigratio
 import { useInfiniDyskV2State } from '~/composables/useInfiniDyskV2State.js'
 import { infinidyskRcloneOptimizerAllowed, infinidyskV2ConfigChangeReason, infinidyskV2EmbeddedSupported, infinidyskV2NeedsAttention, infinidyskV2NoticeVisible, infinidyskV2Support } from '~/helper/infinidyskV2.js'
 import axios from 'axios'
+import { autheliaIntegrationRepository } from '~/services/autheliaIntegration.js'
 import Ajv from 'ajv'
 import addFormats from 'ajv-formats'
 
@@ -3539,7 +3540,7 @@ const loadIdentityPublicUrls = async ({ reset = true } = {}) => {
   identityPublicUrlsLoading.value = true
   if (isAutheliaService.value || isTpaService.value) {
     try {
-      const { data: status } = await axios.get('/api/integrations/authelia/status')
+      const status = await autheliaIntegrationRepository.getStatus()
       identityPublicUrls.authelia = safePublicHttpsUrl(status?.managed?.public_url)
       identityPublicUrls.tpa = safePublicHttpsUrl(status?.tpa?.public_url)
     } catch (error) {
@@ -3548,7 +3549,7 @@ const loadIdentityPublicUrls = async ({ reset = true } = {}) => {
     }
   }
   try {
-    const { data: discovery } = await axios.get('/api/integrations/authelia/tpa-domains')
+    const discovery = await autheliaIntegrationRepository.getTpaDomains()
     tpaPublicRoutes.value = Array.isArray(discovery?.public_routes)
       ? discovery.public_routes
       : []

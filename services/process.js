@@ -1,6 +1,7 @@
 import axios from "axios";
-import { extractRestartInfo } from "~/helper/restartInfo.js";
-import { exclusiveAction } from '~/helper/serviceActionGuard.js'
+import { extractRestartInfo } from "../helper/restartInfo.js";
+import { exclusiveAction } from '../helper/serviceActionGuard.js'
+import { capabilitiesRepository } from './capabilities.js'
 
 const withMigrationCompatibilityFallback = async (request, legacyRequest) => {
   try {
@@ -11,7 +12,7 @@ const withMigrationCompatibilityFallback = async (request, legacyRequest) => {
   }
 }
 
-export const processRepository = () => ({
+export const processRepository = ({ capabilities = capabilitiesRepository } = {}) => ({
   async getCleanuparrNativeCredentials(instance) {
     const { data } = await axios.get('/api/process/cleanuparr-native-credentials', { params: { instance }, headers: { 'Cache-Control': 'no-store' }, timeout: 15000 })
     return data
@@ -156,8 +157,7 @@ export const processRepository = () => ({
     return data
   },
   async getCapabilities({ timeout = 15000 } = {}) {
-    const { data } = await axios.get('/api/process/capabilities', { timeout })
-    return data
+    return capabilities.getCapabilities(timeout)
   },
   async getStartupStatus({ signal } = {}) {
     const { data } = await axios.get('/api/process/startup-status', { timeout: 15000, signal })
