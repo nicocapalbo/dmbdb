@@ -50,8 +50,8 @@ jobs:
           python-version: '3.12'
       - name: Install the locked pnpm parser for planning only
         run: |
-          printf '%s\n' 'PyYAML==6.0.5 --hash=sha256:16aa9de7f6e3f71936a4bd131b00fe968a35c5964ae7a2af6395c69686860426' |
-            python -m pip install --no-cache-dir --disable-pip-version-check --no-deps --only-binary=:all: --require-hashes -r -
+          printf '%s\n' 'PyYAML==6.0.5 --hash=sha256:16aa9de7f6e3f71936a4bd131b00fe968a35c5964ae7a2af6395c69686860426' > "$RUNNER_TEMP/dependabot-parser.txt"
+          python -m pip install --no-cache-dir --disable-pip-version-check --no-deps --only-binary=:all: --require-hashes -r "$RUNNER_TEMP/dependabot-parser.txt"
       - name: Inspect immutable changes and current CI
         id: plan
         env:
