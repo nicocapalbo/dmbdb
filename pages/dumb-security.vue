@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, reactive, ref, watch } from 'vue'
 import SecuritySettings from '~/components/SecuritySettings.vue'
 import SecurityRecords from '~/components/SecurityRecords.vue'
 import { useSecurityMonitor } from '~/composables/useSecurityMonitor.js'
@@ -96,6 +96,15 @@ function ask(action, row) {
   reason.value = ''
   hours.value = 24
   nextTick(() => dialog.value?.showModal())
+}
+const scanCooling = ref(false)
+let scanTimer
+onUnmounted(() => clearTimeout(scanTimer))
+function scanNetwork() {
+  if (scanCooling.value || busy.value) return
+  scanCooling.value = true
+  scanTimer = setTimeout(() => { scanCooling.value = false }, 5000)
+  void act({ action: 'scan_network' })
 }
 async function act(payload) {
   if (await submit(payload)) {
@@ -241,7 +250,7 @@ async function save(payload) {
           <p v-if="reading" role="status">Reading history…</p>
           <template v-if="history">
             <div class="sec-flow">
-              <span>{{ history.total }} matching records</span>
+              <span>{{ history.total }} matching {{ history.total === 1 ? 'record' : 'records' }}</span>
               <button v-if="offset" type="button" @click="searchHistory(offset - pageSize, false)">Previous</button>
               <button v-if="offset + pageSize < history.total" type="button" @click="searchHistory(offset + pageSize, false)">Next</button>
             </div>
@@ -266,9 +275,9 @@ async function save(payload) {
           <p v-if="tab === 'network' && onDemand">Connections are on demand. {{ scan ? 'Snapshot taken ' + formatTime(scan.time) : 'No on-demand snapshot yet.' }}</p>
           <div class="sec-flow">
             <label>Filter snapshot<input type="search" v-model="search[tab]" placeholder="Search observed details" /></label>
-            <button v-if="tab === 'network' && onDemand" type="button" :disabled="busy" @click="act({ action: 'scan_network' })">Scan now</button>
+            <button v-if="tab === 'network' && onDemand" type="button" :disabled="busy || scanCooling" @click="scanNetwork">Scan now</button>
             <button type="button" @click="selectTab('activity', { section: tab })">View history</button>
-            <span>{{ matches.length }} observations</span>
+            <span>{{ matches.length }} {{ matches.length === 1 ? 'observation' : 'observations' }}</span>
             <button v-if="livePage" type="button" @click="livePage -= pageSize">Previous</button>
             <button v-if="livePage + pageSize < matches.length" type="button" @click="livePage += pageSize">Next</button>
           </div>
@@ -326,6 +335,8 @@ async function save(payload) {
 .security .sec-flow {
   display: flex; gap: .65rem; align-items: center; flex-wrap: wrap; margin-top: 1rem;
 }
+.security nav.sec-flow { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: .35rem; }
+.security nav.sec-flow button { padding-inline: .2rem; font-size: .825rem; }
 .security .status-line { color: var(--app-text-muted); font-size: .8rem; }
 .security h2 { font-size: 1.1rem; font-weight: 650; }
 .security h3 { font-size: 1rem; font-weight: 600; margin: 1.5rem 0 .3rem; }
@@ -371,10 +382,18 @@ async function save(payload) {
 .security .bar { display: grid; grid-template-columns: 8rem 1fr 3rem; gap: .6rem; align-items: center; margin-top: .6rem; }
 .security .bar meter { width: 100%; }
 .security .bar strong { text-align: right; }
+@container security (max-width: 925px) {
+  .security nav.sec-flow { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+@container security (max-width: 460px) {
+  .security nav.sec-flow { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .security nav.sec-flow button { grid-column: span 2; }
+  .security nav.sec-flow button:nth-child(n+7) { grid-column: span 3; }
+}
 @container security (max-width: 690px) {
   .security .summaries { grid-template-columns: 1fr; gap: 0; }
-  .security .severity-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 5rem), 1fr)); }
-  .security .severity-grid button { padding: .5rem; }
+  .security .severity-grid { gap: .25rem; }
+  .security .severity-grid button { font-size: .72rem; padding: .35rem .1rem; align-items: center; }
   .security .sec-flow button { min-height: 2.75rem; }
   .security :is(input, select) { font-size: 1rem; }
   .security .bar { grid-template-columns: minmax(4rem, 1fr) 1fr 2rem; }

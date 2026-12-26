@@ -12,7 +12,7 @@ const profiles = {
   custom: 'Choose collectors, retention, sensitivity and delivery independently.',
 }
 const collectors = [
-  ['processes_sec', 'Processes and listeners', 2], ['network_sec', 'Connections', 2],
+  ['processes_sec', 'Processes', 2], ['network_sec', 'Network', 2],
   ['accounts_sec', 'Accounts and groups', 60], ['posture_sec', 'Security posture', 60],
   ['integrity_sec', 'File integrity', 300], ['files_sec', 'Open files', 15],
 ]
@@ -39,6 +39,7 @@ function choose(key) {
   if (preset) draft.value = { ...preset, profile: key }
   else draft.value = { ...draft.value, profile: key }
 }
+const missingProcessScope = computed(() => draft.value.sensors && !draft.value.processes_sec)
 const invalidInterval = computed(() => collectors.find(([key, , min]) => draft.value[key] !== 0 && draft.value[key] < min))
 function save() {
   const { profile } = draft.value
@@ -61,6 +62,9 @@ defineExpose({ revert })
     <template v-if="draft.profile !== 'disabled'">
       <h3>Collection intervals</h3>
       <p>Seconds between scans. Set an interval to 0 to turn off that collector. Editing a value selects Custom.</p>
+      <p v-if="draft.profile === 'minimal'">Minimal checks listeners with processes and shows connections on demand. Switching to Custom with Network set to 0 also stops scheduled listener checks.</p>
+      <p v-else-if="!draft.network_sec">All scheduled listener and connection checks are off. Set Network to at least 2 seconds to monitor both.</p>
+      <p v-else>Network controls both listener and connection checks.</p>
       <fieldset :disabled="busy" @input="draft.profile = 'custom'" @change="draft.profile = 'custom'">
         <div class="sec-grid">
           <label v-for="[key, label, min] in collectors" :key="key">{{ label }} (0 or ≥ {{ min }} s)
@@ -101,11 +105,12 @@ defineExpose({ revert })
         <p>Optional authenticated push only. Configure the token on the server, not in this dashboard.</p>
         <p>Token: {{ overview.sensor_configured ? 'Configured' : 'Not configured' }} · Installation ID: {{ overview.installation_id || 'Unavailable' }}</p>
         <label class="check"><input type="checkbox" v-model="draft.sensors" /> Accept external sensor events</label>
+        <p v-if="missingProcessScope" role="alert">External sensors require process attribution. Set Processes to at least 2 seconds before saving.</p>
       </fieldset>
     </template>
     <p v-if="conflict" role="alert">Monitoring settings changed elsewhere. Reload before editing again.</p>
     <div class="sec-flow">
-      <button type="submit" class="sec-primary" :disabled="busy || !changed || conflict || (draft.profile !== 'disabled' && !!invalidInterval)">Save settings</button>
+      <button type="submit" class="sec-primary" :disabled="busy || !changed || conflict || missingProcessScope || (draft.profile !== 'disabled' && !!invalidInterval)">Save settings</button>
       <button type="button" :disabled="busy || !(changed || conflict)" @click="revert">{{ conflict ? 'Reload settings' : 'Discard changes' }}</button>
       <span v-if="changed">Unsaved changes</span>
     </div>
