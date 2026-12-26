@@ -199,6 +199,7 @@ const isDumbMainNavigationPath = (pathname) => {
   if (!pathname) return false;
   return pathname === '/' ||
     pathname === '/login' ||
+    pathname === '/dumb-security' ||
     pathname.startsWith('/services/') ||
     pathname === '/services' ||
     pathname.startsWith('/_nuxt/') ||
@@ -658,6 +659,19 @@ export default defineEventHandler(async (event) => {
         proxyReq.removeHeader('cookie');
         if (filtered.headers.cookie) proxyReq.setHeader('cookie', filtered.headers.cookie);
       } },
+    });
+  }
+
+  // TPA owns /api/security in an embedded context. Keep the dashboard's
+  // separate, bounded namespace on the trusted DUMB backend regardless of
+  // stale embedded cookies or referers. Only the dashboard bearer is needed.
+  if (/^\/api\/dumb-security\/(?:status|overview|history|settings|action)(?:\?|$)/.test(event.node.req.url)) {
+    event.node.req.url = event.node.req.url.replace('/api/dumb-security/', '/api/security/');
+    delete event.node.req.headers.cookie;
+    delete event.node.req.headers['x-dumb-ui-service'];
+    event.node.res.setHeader('Cache-Control', 'no-store');
+    return new Promise((resolve, reject) => {
+      apiProxy(event.node.req, event.node.res, error => error ? reject(error) : resolve());
     });
   }
 

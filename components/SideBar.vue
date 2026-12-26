@@ -7,6 +7,7 @@ import { serviceBrandUrl, serviceSymbol, serviceSymbolColor } from '~/helper/ser
 import { serviceDisplayName } from '~/helper/cliDebridIdentity.js'
 import { dashboardInstallableNames } from '~/helper/dashboardUpdates.js'
 import { useDashboardPreferences } from '~/composables/useDashboardPreferences.js'
+import { securitySupported } from '~/helper/securityMonitoring.js'
 import useService from '~/services/useService.js'
 
 const processesStore = useProcessesStore()
@@ -54,6 +55,7 @@ watch(paletteQuery, () => { paletteCursor.value = 0 })
 const pendingShortcutProcess = ref('')
 const sidebarPrefsHydrating = ref(true)
 const aiAssistantSupported = ref(false)
+const showSecurity = ref(false)
 let sidebarPrefsSaveTimer = null
 
 const emit = defineEmits(['toggleSideBar'])
@@ -185,8 +187,10 @@ watch(paletteItems, items => {
 const loadSidebarCapabilities = async () => {
   try {
     const caps = await processService.getCapabilities()
+    showSecurity.value = securitySupported(caps)
     aiAssistantSupported.value = caps?.ai_diagnostics === true
   } catch {
+    showSecurity.value = false
     aiAssistantSupported.value = false
   }
 }
@@ -458,7 +462,7 @@ const closeSidebar = () => {
 
 onMounted(() => {
   window.addEventListener('keydown', onGlobalKeydown)
-  if (!minimalMode.value) void loadSidebarCapabilities()
+  void loadSidebarCapabilities()
   ;(async () => {
     try {
       const prefs = await uiStore.getSidebarPreferences()
@@ -606,6 +610,10 @@ watch([
           <span class="material-symbols-rounded !text-[20px]" aria-hidden="true">device_hub</span>
           Live service map
         </NuxtLink>
+        <NuxtLink v-if="showSecurity" to="/dumb-security" active-class="sidebar-service-link--active" class="nav-item" @click="closeSidebar">
+          <span class="material-symbols-rounded !text-[20px]" aria-hidden="true">shield</span>
+          Security
+        </NuxtLink>
         <button
           type="button"
           class="nav-item sidebar-updates-link"
@@ -623,7 +631,7 @@ watch([
           >{{ availableUpdateCount }}</span>
         </button>
         <NuxtLink
-          v-if="aiAssistantSupported"
+          v-if="aiAssistantSupported && !minimalMode"
           :to="{ name: 'ai' }"
           class="nav-item" active-class="sidebar-service-link--active"
           title="Open stack-wide AI diagnostics."

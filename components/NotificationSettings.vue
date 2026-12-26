@@ -21,6 +21,7 @@ const manualStatus = ref('')
 
 const eventLabels = {
   manual: 'Manual messages',
+  'security.finding': 'Security finding',
   'dumb.startup.ready': 'DUMB startup ready',
   'dumb.startup.degraded': 'Degraded DUMB startup',
   'service.preinstall.failed': 'Service preinstall failure',
@@ -66,6 +67,10 @@ const severityRank = {
 }
 
 const eventGuidance = {
+  'security.finding': {
+    severityLabel: 'Warning or Critical',
+    description: 'Requires notifications in Security settings. Critical findings route as Critical, others as Warning. Installation-wide: leave the service filter empty.',
+  },
   manual: {
     severityLabel: 'Selected when sent',
     description: 'Operator messages sent from this page. Manual messages bypass routing, severity, cooldown, and the global switch, but skip disabled destinations.',
@@ -235,7 +240,8 @@ const config = reactive({
   },
 })
 
-const eventTypes = ref(Object.keys(eventLabels))
+// Only offer monitoring if the backend actually advertises the event.
+const eventTypes = ref(Object.keys(eventLabels).filter(key => key !== 'security.finding'))
 
 const uuid = () => {
   if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID().replaceAll('-', '')
