@@ -110,6 +110,20 @@ matching stable dashboard release closes it, even if dev CI is delayed. A newer
 unreleased ready trailer defers closure. Promote dev to main preserving
 commit history. A dashboard build does not publish a DUMB container.
 
+### Dependabot pull requests
+
+When enabled, automation can merge an eligible Dependabot PR into `dev`
+only after the full checks pass against the current base. It checks the
+actual manifest and pnpm lockfile, including transitive changes, not the
+group name. Only allowlisted patches and selected low-risk minors qualify.
+Major versions, GitHub Actions, sensitive packages, CLI tools and
+unexplained lockfile changes need manual review. One ineligible update
+holds the whole group.
+
+Maintainers can apply the `manual merge` label to a PR to keep it out of
+automatic merging. The `manual status` label controls issue coordination instead.
+Removing a hold does not waive any checks or publish a release.
+
 ## Basic workflow
 
 1. Fork the repository.
